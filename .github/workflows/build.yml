@@ -111,6 +111,86 @@ jobs:
           cd "$PROJECT_DIR"
           flutter pub get
 
+      - name: Migrate llama_flutter_android to AGP 9 built-in Kotlin
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os
+
+          pub_cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          gradle_files = sorted(pub_cache.glob(
+              "hosted/*/llama_flutter_android-*/android/build.gradle.kts"
+          ))
+
+          if not gradle_files:
+              raise SystemExit(
+                  "ERROR: llama_flutter_android Gradle file was not found after flutter pub get."
+              )
+
+          for gradle_file in gradle_files:
+              lines = gradle_file.read_text(encoding="utf-8").splitlines()
+
+              # Keep the Android Gradle plugin available to this library module,
+              # but align it with the root project and remove the legacy KGP classpath.
+              lines = [
+                  line for line in lines
+                  if line.strip() != "// Define extra properties BEFORE buildscript"
+                  and not line.strip().startswith('extra["kotlinVersion"]')
+                  and 'org.jetbrains.kotlin:kotlin-gradle-plugin:' not in line
+              ]
+              lines = [
+                  line.replace(
+                      'com.android.tools.build:gradle:8.9.1',
+                      'com.android.tools.build:gradle:9.3.2',
+                  )
+                  for line in lines
+              ]
+
+              # AGP 9 compiles Kotlin itself; the legacy plugin must not be applied.
+              plugin_lines = [i for i, line in enumerate(lines)
+                              if line.strip() in ('id("kotlin-android")',
+                                                  'id("org.jetbrains.kotlin.android")')]
+              for i in reversed(plugin_lines):
+                  del lines[i]
+
+              # Built-in Kotlin inherits JVM target 11 from compileOptions.targetCompatibility.
+              options_index = next(
+                  (i for i, line in enumerate(lines) if line.strip() == "kotlinOptions {"),
+                  None,
+              )
+              if options_index is not None:
+                  indent = len(lines[options_index]) - len(lines[options_index].lstrip())
+                  options_end = next(
+                      (i for i in range(options_index + 1, len(lines))
+                       if len(lines[i]) - len(lines[i].lstrip()) == indent
+                       and lines[i].strip() == "}"),
+                      None,
+                  )
+                  if options_end is None:
+                      raise SystemExit(f"ERROR: Unclosed kotlinOptions block in {gradle_file}")
+                  del lines[options_index:options_end + 1]
+
+              updated = "\n".join(lines).rstrip() + "\n"
+              updated = updated.replace(
+                  "org.jetbrains.kotlin:kotlin-stdlib:2.1.0",
+                  "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+              )
+              if "kotlin-android" in updated or "kotlinOptions" in updated:
+                  raise SystemExit(f"ERROR: Legacy Kotlin configuration remains in {gradle_file}")
+              if "kotlin-gradle-plugin:" in updated:
+                  raise SystemExit(f"ERROR: Legacy Kotlin Gradle classpath remains in {gradle_file}")
+              if 'classpath("com.android.tools.build:gradle:9.3.2")' not in updated:
+                  raise SystemExit(f"ERROR: Android Gradle plugin was not aligned to 9.3.2 in {gradle_file}")
+              if 'id("com.android.library")' not in updated:
+                  raise SystemExit(f"ERROR: Android library plugin was not preserved in {gradle_file}")
+
+              gradle_file.write_text(updated, encoding="utf-8")
+              print(f"Patched for AGP 9 built-in Kotlin: {gradle_file}")
+          PYTHON
+
       - name: Validate BrowseIt release keystore from repository
         id: signing
         shell: bash
