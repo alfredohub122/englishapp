@@ -132,7 +132,11 @@ class LooplyDrawer extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Expanded(
-                    child: ListView(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: LooplyDrawerBridge.showHomeAction,
+                      builder: (context, showHome, _) => showHome
+                          ? const SizedBox.shrink()
+                          : ListView(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         children: [
                         _DrawerOption(
@@ -201,6 +205,7 @@ class LooplyDrawer extends StatelessWidget {
                           ),
                         ),
                         ],
+                      ),
                     ),
                   ),
                 ],

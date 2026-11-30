@@ -27,6 +27,10 @@ import java.io.File
 import android.util.Base64
 import android.content.Context
 import android.content.Intent
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.os.Environment
+import java.io.FileInputStream
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
@@ -171,6 +175,57 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/public_downloads")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "publishFile") {
+                    result.notImplemented()
+                } else {
+                    var insertedUri: Uri? = null
+                    try {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            result.success(false)
+                        } else {
+                            val sourcePath = call.argument<String>("path").orEmpty()
+                            val displayName = call.argument<String>("name")?.takeIf { it.isNotBlank() }
+                                ?: File(sourcePath).name
+                            val mimeType = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                                ?: "application/octet-stream"
+                            val source = File(sourcePath)
+                            if (!source.isFile) throw IllegalArgumentException("O ficheiro transferido já não existe.")
+
+                            val collection = when {
+                                mimeType.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                mimeType.startsWith("video/") -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                mimeType.startsWith("audio/") -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                                else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                            }
+                            val relativePath = when {
+                                mimeType.startsWith("image/") -> Environment.DIRECTORY_PICTURES + "/BrowseIt"
+                                mimeType.startsWith("video/") -> Environment.DIRECTORY_MOVIES + "/BrowseIt"
+                                mimeType.startsWith("audio/") -> Environment.DIRECTORY_MUSIC + "/BrowseIt"
+                                else -> Environment.DIRECTORY_DOWNLOADS + "/BrowseIt"
+                            }
+                            val values = ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                            }
+                            insertedUri = contentResolver.insert(collection, values)
+                                ?: throw IllegalStateException("O Android não permitiu guardar o ficheiro em armazenamento partilhado.")
+                            contentResolver.openOutputStream(insertedUri!!, "w")?.use { output ->
+                                FileInputStream(source).use { input -> input.copyTo(output) }
+                            } ?: throw IllegalStateException("Não foi possível escrever o ficheiro no armazenamento do telemóvel.")
+                            val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                            contentResolver.update(insertedUri!!, published, null, null)
+                            result.success(insertedUri!!.toString())
+                        }
+                    } catch (error: Exception) {
+                        insertedUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                        result.error("public_download_error", error.message ?: "Não foi possível copiar o ficheiro para o telemóvel.", null)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/native_extensions")
             .setMethodCallHandler { call, result ->
                 try {

@@ -1224,6 +1224,7 @@ class DownloadsController extends ChangeNotifier {
   bool _nativeBridgeAttached = false;
 
   static const MethodChannel _nativeDownloadChannel = MethodChannel('looply/native_downloads');
+  static const MethodChannel _publicDownloadChannel = MethodChannel('looply/public_downloads');
 
   List<DownloadEntry> get entries => List.unmodifiable(_entries.reversed);
 
@@ -1576,6 +1577,19 @@ class DownloadsController extends ChangeNotifier {
       entry.filename = canonicalName;
       entry.mimeType = resolvedMime ?? entry.mimeType ?? _guessMimeType(canonicalName);
       entry.localPath = savedFile.path;
+      // Mantém uma cópia privada para a biblioteca interna do BrowseIt e,
+      // em Android 10+, publica também o ficheiro na pasta pública do telefone
+      // (Downloads/Pictures/Movies/Music/BrowseIt), para aparecer nas apps do sistema.
+      try {
+        await _publicDownloadChannel.invokeMethod<Object?>('publishFile', <String, Object?>{
+          'path': savedFile.path,
+          'name': canonicalName,
+          'mimeType': entry.mimeType,
+        });
+      } catch (_) {
+        // A transferência interna continua válida mesmo que o fabricante do
+        // Android bloqueie a publicação na biblioteca partilhada.
+      }
       entry.progress = 1;
       entry.status = DownloadStatus.completed;
     } catch (error) {

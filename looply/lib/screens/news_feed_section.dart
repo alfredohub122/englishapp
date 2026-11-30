@@ -25,12 +25,6 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _failed = false;
-      });
-    }
     final articles = await NewsService.fetchLatest();
     if (!mounted) return;
     setState(() {
@@ -53,9 +47,7 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
 
   void _open(NewsArticle article) {
     Navigator.of(context).push<void>(
-      CupertinoPageRoute<void>(
-        builder: (_) => NewsArticleScreen(article: article),
-      ),
+      CupertinoPageRoute<void>(builder: (_) => NewsArticleScreen(article: article)),
     );
   }
 
@@ -65,96 +57,52 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
     final muted = mutedText(context);
     final surface = settingsCardColor(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(5, 0, 2, 10),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Notícias',
-                  style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-              ),
-              Text('Angola e mundo', style: TextStyle(color: muted, fontSize: 11.5)),
-              const SizedBox(width: 5),
-              Tooltip(
-                message: 'Atualizar notícias',
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: _loading ? null : _load,
-                    child: SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: Center(
-                        child: _loading
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                            : AppMaterialIcon(AppIcons.arrowClockwise, color: muted, size: 19),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (_loading && _articles.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 27),
-            decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)),
-            child: const Center(child: CircularProgressIndicator.adaptive()),
-          )
-        else if (_failed)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-            decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)),
-            child: Column(
-              children: <Widget>[
-                AppMaterialIcon(AppIcons.wifiSlash, size: 24, color: muted),
-                const SizedBox(height: 8),
-                Text('Não foi possível carregar as notícias.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Text('Verifica a ligação e tenta novamente.', style: TextStyle(color: muted, fontSize: 11.5)),
-                const SizedBox(height: 9),
-                TextButton(onPressed: _load, child: const Text('Tentar novamente')),
-              ],
+    if (_loading && _articles.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 35),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)),
+        child: const Center(child: CircularProgressIndicator.adaptive()),
+      );
+    }
+
+    if (_failed) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)),
+        child: Column(children: [
+          AppMaterialIcon(AppIcons.wifiSlash, size: 25, color: muted),
+          const SizedBox(height: 9),
+          Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('As notícias voltam a ser carregadas quando abrires novamente esta página.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
+        ]),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(25)),
+      child: Column(
+        children: [
+          for (var index = 0; index < _articles.length; index++) ...[
+            _NewsTile(
+              article: _articles[index],
+              relativeDate: _relativeDate(_articles[index].publishedAt),
+              onTap: () => _open(_articles[index]),
             ),
-          )
-        else
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-            decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(25)),
-            child: Column(
-              children: <Widget>[
-                for (var index = 0; index < _articles.length && index < 8; index++) ...<Widget>[
-                  _NewsTile(
-                    article: _articles[index],
-                    relativeDate: _relativeDate(_articles[index].publishedAt),
-                    onTap: () => _open(_articles[index]),
-                  ),
-                  if (index < _articles.length - 1 && index < 7)
-                    Divider(height: 1, indent: 2, endIndent: 2, color: lineColor(context)),
-                ],
-              ],
-            ),
-          ),
-      ],
+            if (index < _articles.length - 1)
+              Divider(height: 1, indent: 2, endIndent: 2, color: lineColor(context)),
+          ],
+        ],
+      ),
     );
   }
 }
 
 class _NewsTile extends StatelessWidget {
-  const _NewsTile({
-    required this.article,
-    required this.relativeDate,
-    required this.onTap,
-  });
+  const _NewsTile({required this.article, required this.relativeDate, required this.onTap});
 
   final NewsArticle article;
   final String relativeDate;
@@ -167,53 +115,54 @@ class _NewsTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
+            children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      article.publisher,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w600),
-                    ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .1)),
+                  const SizedBox(height: 5),
+                  Text(article.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w650)),
+                  if (article.summary.isNotEmpty) ...[
                     const SizedBox(height: 5),
-                    Text(
-                      article.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: text, fontSize: 13.5, height: 1.3, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(relativeDate, style: TextStyle(color: muted, fontSize: 10.5)),
+                    Text(article.summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11.5, height: 1.32)),
                   ],
+                  const SizedBox(height: 7),
+                  Text(relativeDate, style: TextStyle(color: muted, fontSize: 10.5)),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  width: 112,
+                  height: 98,
+                  child: article.imageUrl == null
+                      ? ColoredBox(
+                          color: pillColor(context),
+                          child: Center(child: AppMaterialIcon(AppIcons.browser, color: muted, size: 25)),
+                        )
+                      : Image.network(
+                          article.imageUrl!,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                          loadingBuilder: (context, child, progress) => progress == null
+                              ? child
+                              : ColoredBox(
+                                  color: pillColor(context),
+                                  child: const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
+                                ),
+                          errorBuilder: (_, __, ___) => ColoredBox(
+                            color: pillColor(context),
+                            child: Center(child: AppMaterialIcon(AppIcons.browser, color: muted, size: 25)),
+                          ),
+                        ),
                 ),
               ),
-              if (article.imageUrl != null) ...<Widget>[
-                const SizedBox(width: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(13),
-                  child: SizedBox(
-                    width: 88,
-                    height: 82,
-                    child: Image.network(
-                      article.imageUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => ColoredBox(
-                        color: pillColor(context),
-                        child: Center(child: AppMaterialIcon(AppIcons.globe, color: muted, size: 22)),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

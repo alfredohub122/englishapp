@@ -139,87 +139,118 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: <Widget>[
-            if (article.imageUrl != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Image.network(
-                    article.imageUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: article.imageUrl == null
+                    ? ColoredBox(
+                        color: surface,
+                        child: Center(child: AppMaterialIcon(AppIcons.globe, size: 36, color: muted)),
+                      )
+                    : Image.network(
+                        article.imageUrl!,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.high,
+                        loadingBuilder: (context, child, progress) => progress == null
+                            ? child
+                            : ColoredBox(
+                                color: surface,
+                                child: const Center(child: CircularProgressIndicator.adaptive()),
+                              ),
+                        errorBuilder: (_, __, ___) => ColoredBox(
+                          color: surface,
+                          child: Center(child: AppMaterialIcon(AppIcons.globe, size: 36, color: muted)),
+                        ),
+                      ),
               ),
-            if (article.imageUrl != null) const SizedBox(height: 18),
-            Row(
-              children: <Widget>[
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: surface,
-                  child: Text(
-                    article.publisher.isEmpty ? 'N' : article.publisher.substring(0, 1).toUpperCase(),
-                    style: TextStyle(color: text, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.fromLTRB(17, 17, 17, 18),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(23),
+                border: Border.all(color: lineColor(context).withOpacity(.65)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
                     children: <Widget>[
-                      Text(article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700)),
-                      Text(_dateLabel(article.publishedAt), style: TextStyle(color: muted, fontSize: 11.5)),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
+                        child: Center(
+                          child: Text(
+                            article.publisher.isEmpty ? 'F' : article.publisher.substring(0, 1).toUpperCase(),
+                            style: TextStyle(color: text, fontWeight: FontWeight.w800, fontSize: 14),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700)),
+                            Text(_dateLabel(article.publishedAt), style: TextStyle(color: muted, fontSize: 11.5)),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Abrir publicação original',
+                        onPressed: () => openOrbitTab(context, article.url, title: article.publisher),
+                        icon: AppMaterialIcon(AppIcons.openInNew, color: muted, size: 21),
+                      ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Abrir publicação original',
-                  onPressed: () => openOrbitTab(context, article.url, title: article.publisher),
-                  icon: AppMaterialIcon(AppIcons.openInNew, color: muted, size: 21),
-                ),
-              ],
-            ),
-            const SizedBox(height: 15),
-            Text(
-              article.title,
-              style: TextStyle(color: text, fontSize: 25, height: 1.16, fontWeight: FontWeight.w700, letterSpacing: -.45),
-            ),
-            const SizedBox(height: 13),
-            if (article.summary.isNotEmpty)
-              Text(
-                article.summary,
-                style: TextStyle(color: text.withOpacity(.88), fontSize: 16, height: 1.55),
+                  const SizedBox(height: 16),
+                  Text(
+                    article.title,
+                    style: TextStyle(color: text, fontSize: 25, height: 1.16, fontWeight: FontWeight.w750, letterSpacing: -.45),
+                  ),
+                  if (article.summary.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 14),
+                    Divider(color: lineColor(context), height: 1),
+                    const SizedBox(height: 14),
+                    Text(
+                      article.summary,
+                      style: TextStyle(color: text.withOpacity(.9), fontSize: 15.5, height: 1.55),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => openOrbitTab(context, article.url, title: article.publisher),
+                      icon: const AppMaterialIcon(AppIcons.openInNew, size: 19),
+                      label: const Text('Ler artigo completo'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            const SizedBox(height: 18),
-            OutlinedButton.icon(
-              onPressed: () => openOrbitTab(context, article.url, title: article.publisher),
-              icon: const AppMaterialIcon(AppIcons.openInNew, size: 19),
-              label: const Text('Ler artigo completo no editor'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: text,
-                side: BorderSide(color: lineColor(context)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              ),
             ),
-            const SizedBox(height: 25),
-            Divider(color: lineColor(context), height: 1),
-            const SizedBox(height: 17),
+            const SizedBox(height: 24),
             Row(
               children: <Widget>[
-                Expanded(
-                  child: Text('Comentários', style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w700)),
+                Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w750))),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(99)),
+                  child: Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
                 ),
-                Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Os comentários ficam guardados apenas neste dispositivo.',
-              style: TextStyle(color: muted, fontSize: 11.5),
-            ),
+            const SizedBox(height: 5),
+            Text('Os comentários ficam guardados apenas neste dispositivo.', style: TextStyle(color: muted, fontSize: 11.5)),
             const SizedBox(height: 12),
             if (_loadingComments)
               const Padding(
@@ -227,14 +258,20 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
                 child: Center(child: CircularProgressIndicator.adaptive()),
               )
             else if (_comments.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
                 child: Center(
                   child: Text('Ainda não há comentários. Começa a conversa.', style: TextStyle(color: muted, fontSize: 13)),
                 ),
               )
             else
-              ..._comments.map((comment) => _commentTile(comment, text, muted, surface)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
+                child: Column(children: _comments.map((comment) => _commentTile(comment, text, muted, surface)).toList()),
+              ),
           ],
         ),
         bottomNavigationBar: SafeArea(

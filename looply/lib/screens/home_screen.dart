@@ -19,7 +19,7 @@ import '../widgets/drawer_menu_button.dart';
 import 'search_screen.dart';
 import 'news_feed_section.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     this.onOpenDrawer,
@@ -42,6 +42,34 @@ class HomeScreen extends StatelessWidget {
   final Map<String, GlobalKey> recentTabPreviewKeys;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final ScrollController _scrollController = ScrollController();
+  bool _compactAppBar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_handleScroll);
+  }
+
+  void _handleScroll() {
+    final compact = _scrollController.hasClients && _scrollController.offset > 76;
+    if (compact != _compactAppBar && mounted) {
+      setState(() => _compactAppBar = compact);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final bg = pageBg(context);
     final topInset = MediaQuery.of(context).padding.top;
@@ -49,17 +77,18 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: bg,
       bottomNavigationBar: _HomeBottomBar(
-        onHome: onHome,
-        onOpenTabs: onOpenTabs,
-        onNewTab: onNewTab,
-        onOpenAiSearch: onOpenAiSearch,
-        onOpenUtilities: onOpenUtilities,
-        newTabButtonKey: newTabButtonKey,
+        onHome: widget.onHome,
+        onOpenTabs: widget.onOpenTabs,
+        onNewTab: widget.onNewTab,
+        onOpenAiSearch: widget.onOpenAiSearch,
+        onOpenUtilities: widget.onOpenUtilities,
+        newTabButtonKey: widget.newTabButtonKey,
       ),
       body: Stack(
         children: [
           SafeArea(
             child: ListView(
+              controller: _scrollController,
               physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
               padding: EdgeInsets.fromLTRB(12, topInset > 0 ? 68 : 72, 12, 28),
               children: [
@@ -67,7 +96,7 @@ class HomeScreen extends StatelessWidget {
                 const _HomeSearchInput(),
                 const SizedBox(height: 12),
                 const SizedBox(height: 4),
-                RecentTabPreviewsCard(previewKeys: recentTabPreviewKeys),
+                RecentTabPreviewsCard(previewKeys: widget.recentTabPreviewKeys),
                 const SizedBox(height: 18),
                 const NewsFeedSection(),
               ],
@@ -77,7 +106,10 @@ class HomeScreen extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            child: LooplyHomeAppBar(onOpenDrawer: onOpenDrawer),
+            child: LooplyHomeAppBar(
+              onOpenDrawer: widget.onOpenDrawer,
+              compact: _compactAppBar,
+            ),
           ),
         ],
       ),
@@ -87,9 +119,10 @@ class HomeScreen extends StatelessWidget {
 
 // Barra superior com drawer, logótipo e avatar PNG.
 class LooplyHomeAppBar extends StatelessWidget {
-  const LooplyHomeAppBar({super.key, this.onOpenDrawer});
+  const LooplyHomeAppBar({super.key, this.onOpenDrawer, this.compact = false});
 
   final VoidCallback? onOpenDrawer;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -98,69 +131,133 @@ class LooplyHomeAppBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final logoColor = isDark ? Colors.white : Colors.black;
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
       padding: EdgeInsets.only(top: topInset),
-      decoration: BoxDecoration(color: bg),
+      decoration: BoxDecoration(
+        color: bg,
+        boxShadow: compact
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? .28 : .10),
+                  blurRadius: 16,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : const <BoxShadow>[],
+      ),
       child: SizedBox(
         height: 64,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: LooplyDrawerMenuButton(
-                  onPressed: onOpenDrawer ?? () => drawer_menu.showLooplyDrawer(context),
-                ),
-              ),
-              // O canvas Lottie é quadrado; o recorte central conserva a
-              // palavra BrowseIt numa escala legível, sem deformar o vetor.
-              IgnorePointer(
-                child: SizedBox(
-                  width: 112,
-                  height: 50,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      minWidth: 126,
-                      maxWidth: 126,
-                      minHeight: 126,
-                      maxHeight: 126,
-                      alignment: Alignment.center,
-                      child: Lottie.asset(
-                        'assets/animations/browseit_logo.json',
-                        key: const ValueKey<String>('browseit-home-logo-lottie'),
-                        width: 126,
-                        height: 126,
-                        fit: BoxFit.contain,
-                        animate: true,
-                        repeat: false,
-                        delegates: LottieDelegates(
-                          values: [
-                            ValueDelegate.color(
-                              const ['**', 'Black fill · Even-Odd'],
-                              value: logoColor,
-                            ),
-                            ValueDelegate.strokeColor(
-                              const ['**', 'Write-on stroke'],
-                              value: logoColor,
-                            ),
-                          ],
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: compact
+              ? const Padding(
+                  key: ValueKey<String>('browseit-compact-appbar-search'),
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: _CompactHomeSearchInput(),
+                )
+              : Padding(
+                  key: const ValueKey<String>('browseit-expanded-appbar'),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: LooplyDrawerMenuButton(
+                          onPressed: onOpenDrawer ?? () => drawer_menu.showLooplyDrawer(context),
                         ),
                       ),
-                    ),
+                      IgnorePointer(
+                        child: SizedBox(
+                          width: 112,
+                          height: 50,
+                          child: ClipRect(
+                            child: OverflowBox(
+                              minWidth: 126,
+                              maxWidth: 126,
+                              minHeight: 126,
+                              maxHeight: 126,
+                              alignment: Alignment.center,
+                              child: Lottie.asset(
+                                'assets/animations/browseit_logo.json',
+                                key: const ValueKey<String>('browseit-home-logo-lottie'),
+                                width: 126,
+                                height: 126,
+                                fit: BoxFit.contain,
+                                animate: true,
+                                repeat: false,
+                                delegates: LottieDelegates(
+                                  values: [
+                                    ValueDelegate.color(const ['**', 'Black fill · Even-Odd'], value: logoColor),
+                                    ValueDelegate.strokeColor(const ['**', 'Write-on stroke'], value: logoColor),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Align(
+                        alignment: Alignment.centerRight,
+                        child: _HomeAvatarButton(),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactHomeSearchInput extends StatelessWidget {
+  const _CompactHomeSearchInput();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: pillColor(context),
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
+          CupertinoPageRoute<void>(
+            builder: (_) => const SearchScreen(autoFocusDelay: Duration.zero),
+          ),
+        ),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              ValueListenableBuilder<bool>(
+                valueListenable: aiSearchModeEnabled,
+                builder: (context, aiEnabled, _) => ValueListenableBuilder<SearchEngine>(
+                  valueListenable: activeSearchEngine,
+                  builder: (context, engine, __) => Image.asset(
+                    searchEngineAsset(aiEnabled ? 'AI Search' : engine.name),
+                    width: 23,
+                    height: 23,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Icon(Icons.search_rounded, size: 22, color: mutedText(context)),
                   ),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    _HomeAvatarButton(),
-                  ],
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  appText('search_hint'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: mutedText(context), fontSize: 14),
                 ),
               ),
+              const SizedBox(width: 13),
             ],
           ),
         ),

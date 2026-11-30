@@ -14,7 +14,7 @@ import 'search_screen.dart';
 import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
-import '../services/ai_search_service.dart';
+import '../services/local_ai_models_service.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/drawer_menu_button.dart';
@@ -339,14 +339,16 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
     _scrollToBottom();
 
     try {
-      final imagePayload = image == null
-          ? const <BrowseItAiImage>[]
-          : <BrowseItAiImage>[
-              BrowseItAiImage(name: image.name, mimeType: image.mimeType, bytes: image.bytes),
-            ];
-      final answer = await BrowseItAiSearchService.search(
+      await LocalAiModelsService.restoreSelected();
+      final localModelId = LocalAiModelsService.activeModelId.value;
+      if (localModelId == null) {
+        throw StateError('Para usar a IA, abre Definições > Modelos de IA, descarrega um modelo e seleciona-o. As perguntas ficam no dispositivo.');
+      }
+      if (image != null) {
+        throw StateError('Os modelos locais disponíveis nesta versão trabalham com texto. Remove a imagem para continuar.');
+      }
+      final answer = await LocalAiModelsService.generate(
         clean,
-        images: imagePayload,
         onToken: (token) => _queueStreamToken(token, request),
       );
       if (!mounted || request != _requestId) return;

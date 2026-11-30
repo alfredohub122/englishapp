@@ -22,6 +22,7 @@ import 'auth_screen.dart';
 import 'profile_screen.dart';
 import 'security_screen.dart';
 import 'extensions_screen.dart';
+import 'ai_models_screen.dart';
 import '../widgets/material_symbols.dart';
 
 // Cards de Settings usam o tom do inputbar no tema escuro e um
@@ -116,6 +117,20 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 const _DefaultBrowserSettingsTile(),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _SettingsSection(
+              title: 'Inteligência artificial',
+              children: [
+                _SettingsTile(
+                  icon: Icons.memory_rounded,
+                  label: 'Modelos de IA',
+                  subtitle: 'Descarregar e usar modelos locais com llama.cpp',
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(builder: (_) => const AiModelsScreen()),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),
