@@ -126,7 +126,7 @@ class _NewsTile extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .1)),
                   const SizedBox(height: 5),
-                  Text(article.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w650)),
+                  Text(article.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w600)),
                   if (article.summary.isNotEmpty) ...[
                     const SizedBox(height: 5),
                     Text(article.summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11.5, height: 1.32)),
