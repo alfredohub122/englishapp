@@ -116,7 +116,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
           color: text,
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        title: Text('Modelos de IA', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w650)),
+        title: Text('Modelos de IA', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w600)),
       ),
       body: SafeArea(
         top: false,

@@ -211,7 +211,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
                   const SizedBox(height: 16),
                   Text(
                     article.title,
-                    style: TextStyle(color: text, fontSize: 25, height: 1.16, fontWeight: FontWeight.w750, letterSpacing: -.45),
+                    style: TextStyle(color: text, fontSize: 25, height: 1.16, fontWeight: FontWeight.w700, letterSpacing: -.45),
                   ),
                   if (article.summary.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 14),
@@ -241,7 +241,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             const SizedBox(height: 24),
             Row(
               children: <Widget>[
-                Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w750))),
+                Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w700))),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(99)),
