@@ -381,7 +381,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
               ..._results.map(_listingCard),
             ],
             const SizedBox(height: 10),
-          ]))),
+          ])),
         ])),
       ),
     );
@@ -413,7 +413,141 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   Widget _listingCard(_UserScriptListing item) {
     final installed = _isInstalled('greasyfork-${item.id}');
     final working = _workingId == 'greasyfork-${item.id}';
-    return GestureDetector(onTap: () => showModalBottomSheet<void>(context: context, backgroundColor: settingsCardColor(context), showDragHandle: true, builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700)), const SizedBox(height: 10), Text(item.description.isEmpty ? 'Sem descrição disponível.' : item.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)), const SizedBox(height: 12), Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 11)), const SizedBox(height: 17), GestureDetector(onTap: installed || working ? null : () { Navigator.pop(sheetContext); _installListing(item); }, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Center(child: Text(installed ? 'Instalada' : working ? 'A instalar…' : 'Instalar', style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600))))])))), child: Container(margin: const EdgeInsets.only(bottom: 7), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Row(children: [Container(width: 39, height: 39, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(11)), child: Center(child: AppSvgIcon('extensions', color: mainText(context), size: 22))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 10.5))])), AppSvgIcon(installed ? 'check' : 'chevron-right', color: installed ? const Color(0xFF23956F) : mutedText(context), size: 19)])));
+
+    return GestureDetector(
+      onTap: () {
+        showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: settingsCardColor(context),
+          showDragHandle: true,
+          builder: (sheetContext) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: TextStyle(
+                      color: mainText(context),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    item.description.isEmpty
+                        ? 'Sem descrição disponível.'
+                        : item.description,
+                    style: TextStyle(
+                      color: mutedText(context),
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '${item.totalInstalls} instalações',
+                    style: TextStyle(
+                      color: mutedText(context),
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 17),
+                  GestureDetector(
+                    onTap: installed || working
+                        ? null
+                        : () {
+                            Navigator.pop(sheetContext);
+                            _installListing(item);
+                          },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      decoration: BoxDecoration(
+                        color: mainText(context),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Text(
+                          installed
+                              ? 'Instalada'
+                              : working
+                                  ? 'A instalar…'
+                                  : 'Instalar',
+                          style: TextStyle(
+                            color: pageBg(context),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: settingsCardColor(context),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 39,
+              height: 39,
+              decoration: BoxDecoration(
+                color: pillColor(context),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Center(
+                child: AppSvgIcon(
+                  'extensions',
+                  color: mainText(context),
+                  size: 22,
+                ),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: mainText(context),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    '${item.totalInstalls} instalações',
+                    style: TextStyle(
+                      color: mutedText(context),
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AppSvgIcon(
+              installed ? 'check' : 'chevron-right',
+              color: installed ? const Color(0xFF23956F) : mutedText(context),
+              size: 19,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
 }
