@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
@@ -1357,7 +1358,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private fun tintMenuOptionsButton(color: Int) {
         if (!::moreButton.isInitialized) return
         val icon = (moreButton as? ViewGroup)?.getChildAt(0) as? TextView ?: return
-        icon.setTextColor(color)
+        icon.compoundDrawables.filterNotNull().forEach { drawable ->
+            drawable.setColorFilter(color, PorterDuff.Mode.SRC_IN)
+        }
     }
 
     /** O mesmo fundo, raio e cor de acento dos diálogos Flutter do BrowseIt. */

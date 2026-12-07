@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/app_svg_icon.dart';
 import '../localization.dart';
 import '../security/browser_security_service.dart';
 import '../theme.dart';
@@ -204,7 +205,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
               IconButton(
                 tooltip: appText('remove_block'),
                 onPressed: () => _removeSite(host),
-                icon: AppMaterialIcon(AppIcons.trash, color: muted, size: 21),
+                icon: AppSvgIcon('trash', color: const Color(0xFFE44848), size: 21),
               ),
             ],
           ),

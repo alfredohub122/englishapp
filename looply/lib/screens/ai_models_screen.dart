@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/local_ai_models_service.dart';
 import '../theme.dart';
-import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 
 class AiModelsScreen extends StatefulWidget {
   const AiModelsScreen({super.key});
@@ -15,8 +15,9 @@ class AiModelsScreen extends StatefulWidget {
 
 class _AiModelsScreenState extends State<AiModelsScreen> {
   Map<String, bool> _installed = <String, bool>{};
-  final Map<String, double> _progress = <String, double>{};
   final Set<String> _busy = <String>{};
+  final Map<String, double> _progress = <String, double>{};
+  bool _loading = true;
 
   @override
   void initState() {
@@ -25,64 +26,48 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
   }
 
   Future<void> _refresh() async {
-    await LocalAiModelsService.restoreSelected();
-    final installed = await LocalAiModelsService.installedModels();
-    if (mounted) setState(() => _installed = installed);
+    try {
+      await LocalAiModelsService.restoreSelected();
+      final installed = await LocalAiModelsService.installedModels();
+      if (!mounted) return;
+      setState(() { _installed = installed; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _download(LocalAiModelDefinition model) async {
     if (_busy.contains(model.id)) return;
-    setState(() {
-      _busy.add(model.id);
-      _progress[model.id] = 0;
-    });
+    setState(() { _busy.add(model.id); _progress[model.id] = 0; });
     try {
-      await LocalAiModelsService.download(
-        model.id,
-        onProgress: (value) {
-          if (mounted) setState(() => _progress[model.id] = value);
-        },
-      );
+      await LocalAiModelsService.download(model.id, onProgress: (value) {
+        if (mounted) setState(() => _progress[model.id] = value);
+      });
       await _refresh();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${model.name} foi descarregado para o armazenamento privado do BrowseIt.')),
-      );
+      _message('${model.name} descarregado.');
     } catch (error) {
-      if (!mounted) return;
-      final message = error.toString().replaceFirst(RegExp(r'^(Exception|HttpException|FileSystemException):\s*'), '');
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      _message('Não foi possível descarregar o modelo: $error');
     } finally {
-      if (mounted) {
-        setState(() {
-          _busy.remove(model.id);
-          _progress.remove(model.id);
-        });
-      }
+      if (mounted) setState(() { _busy.remove(model.id); _progress.remove(model.id); });
     }
   }
 
   Future<void> _activate(LocalAiModelDefinition model) async {
     try {
       await LocalAiModelsService.setActiveModel(model.id);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${model.name} está selecionado para a IA local.')),
-        );
-        setState(() {});
-      }
+      if (mounted) setState(() {});
+      _message('${model.name} selecionado.');
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      _message(error.toString());
     }
   }
 
-  Future<void> _remove(LocalAiModelDefinition model) async {
+  Future<void> _delete(LocalAiModelDefinition model) async {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Apagar modelo?'),
-        content: Text('O ficheiro ${model.name} será removido do armazenamento privado do BrowseIt.'),
+        content: Text('O ficheiro local de ${model.name} será removido.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
           TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Apagar')),
@@ -95,217 +80,75 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
     if (mounted) setState(() {});
   }
 
+  void _message(String value) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  void _showDetails(LocalAiModelDefinition model) {
+    final installed = _installed[model.id] == true;
+    final selected = LocalAiModelsService.activeModelId.value == model.id;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: settingsCardColor(context),
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) {
+        final busy = _busy.contains(model.id);
+        return SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Container(width: 54, height: 54, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(15)), child: const Center(child: AppSvgIcon('ai-models', size: 31))), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)), Text('${model.parameters} parâmetros · ${model.quantization}', style: TextStyle(color: mutedText(context), fontSize: 12))]))]),
+          const SizedBox(height: 16),
+          Text(model.description, style: TextStyle(color: mainText(context), fontSize: 14, height: 1.5)),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, children: [_ModelTag(model.sizeLabel), _ModelTag(model.publisher), if (selected) const _ModelTag('Ativo')]),
+          const SizedBox(height: 18),
+          if (busy) ...[LinearProgressIndicator(value: (_progress[model.id] ?? 0) > 0 ? _progress[model.id] : null, minHeight: 5), const SizedBox(height: 8), Text('A transferir ${((_progress[model.id] ?? 0) * 100).round()}%', style: TextStyle(color: mutedText(context), fontSize: 12))]
+          else if (!installed) _ActionButton(label: 'Descarregar · ${model.sizeLabel}', icon: 'downloads', onTap: () async { await _download(model); if (mounted) setSheetState(() {}); })
+          else if (selected) const _ActionButton(label: 'Modelo selecionado', icon: 'check', enabled: false)
+          else _ActionButton(label: 'Usar este modelo', icon: 'play', onTap: () async { await _activate(model); if (mounted) setSheetState(() {}); }),
+          if (installed) ...[const SizedBox(height: 7), GestureDetector(onTap: () async { Navigator.pop(sheetContext); await _delete(model); }, child: const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Center(child: Text('Apagar modelo', style: TextStyle(color: Color(0xFFE34B4B), fontWeight: FontWeight.w600)))))],
+        ])));
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bg = pageBg(context);
     final text = mainText(context);
     final muted = mutedText(context);
-    final surface = settingsCardColor(context);
-
     return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(
-        toolbarHeight: 64,
-        automaticallyImplyLeading: false,
-        backgroundColor: bg,
-        foregroundColor: text,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: AppBackButton(
-          tooltip: 'Voltar',
-          color: text,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        title: Text('Modelos de IA', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w600)),
-      ),
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator.adaptive(
-          onRefresh: _refresh,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: lineColor(context).withOpacity(.7)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
-                      child: Icon(Icons.offline_bolt_rounded, color: text, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('IA no próprio telemóvel', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 5),
-                        Text(
-                          'Os modelos só são descarregados quando pedires. Ficam na pasta privada da aplicação, não na pasta pública de transferências, e funcionam sem internet depois da instalação.',
-                          style: TextStyle(color: muted, fontSize: 12.5, height: 1.4),
-                        ),
-                      ]),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
-              Text('Modelos leves', style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              for (final model in LocalAiModelsService.catalog)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _ModelCard(
-                    model: model,
-                    installed: _installed[model.id] ?? false,
-                    selected: LocalAiModelsService.activeModelId.value == model.id,
-                    busy: _busy.contains(model.id),
-                    progress: _progress[model.id] ?? 0,
-                    onDownload: () => unawaited(_download(model)),
-                    onActivate: () => unawaited(_activate(model)),
-                    onRemove: () => unawaited(_remove(model)),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Text(
-                'A execução é feita com llama.cpp e modelos GGUF. O Qwen 2.5 0.5B é o primeiro modelo disponível; outros modelos leves podem ser adicionados ao catálogo sem os incluir no APK.',
-                style: TextStyle(color: muted, fontSize: 11.5, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-      ),
+      backgroundColor: pageBg(context),
+      body: SafeArea(child: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 13), child: Row(children: [GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', size: 25, color: text)), const SizedBox(width: 13), Expanded(child: Text('Modelos de IA', style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700))), const AppSvgIcon('ai-models', size: 26)])),
+        Expanded(child: RefreshIndicator.adaptive(onRefresh: _refresh, child: _loading ? const Center(child: CircularProgressIndicator.adaptive()) : ListView(padding: const EdgeInsets.fromLTRB(17, 2, 17, 28), children: [
+          const SizedBox(height: 4),
+          for (final model in LocalAiModelsService.catalog) _ModelRow(model: model, installed: _installed[model.id] == true, selected: LocalAiModelsService.activeModelId.value == model.id, busy: _busy.contains(model.id), onTap: () => _showDetails(model)),
+        ]))),
+      ])),
     );
   }
 }
 
-class _ModelCard extends StatelessWidget {
-  const _ModelCard({
-    required this.model,
-    required this.installed,
-    required this.selected,
-    required this.busy,
-    required this.progress,
-    required this.onDownload,
-    required this.onActivate,
-    required this.onRemove,
-  });
-
+class _ModelRow extends StatelessWidget {
+  const _ModelRow({required this.model, required this.installed, required this.selected, required this.busy, required this.onTap});
   final LocalAiModelDefinition model;
-  final bool installed;
-  final bool selected;
-  final bool busy;
-  final double progress;
-  final VoidCallback onDownload;
-  final VoidCallback onActivate;
-  final VoidCallback onRemove;
-
+  final bool installed, selected, busy;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final surface = settingsCardColor(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: selected ? accentColor(context).withOpacity(.65) : lineColor(context).withOpacity(.7), width: selected ? 1.3 : .8),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Container(
-              width: 54,
-              height: 54,
-              color: Colors.white,
-              padding: const EdgeInsets.all(5),
-              child: Image.network(
-                model.iconUrl,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Icon(Icons.memory_rounded, size: 30, color: Colors.black87),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(model.name, style: TextStyle(color: text, fontSize: 15.5, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 3),
-              Text('${model.publisher} · ${model.parameters} parâmetros', style: TextStyle(color: muted, fontSize: 11.5)),
-              const SizedBox(height: 7),
-              Wrap(spacing: 6, runSpacing: 5, children: [
-                _MetaChip(label: model.quantization),
-                _MetaChip(label: model.sizeLabel),
-                if (selected) const _MetaChip(label: 'Ativo', selected: true),
-              ]),
-            ]),
-          ),
-          if (installed)
-            IconButton(
-              tooltip: 'Apagar modelo',
-              visualDensity: VisualDensity.compact,
-              onPressed: onRemove,
-              icon: Icon(Icons.delete_outline_rounded, color: muted, size: 21),
-            ),
-        ]),
-        const SizedBox(height: 12),
-        Text(model.description, style: TextStyle(color: muted, fontSize: 12.5, height: 1.35)),
-        const SizedBox(height: 13),
-        if (busy) ...[
-          LinearProgressIndicator(value: progress > 0 ? progress : null, minHeight: 5, borderRadius: BorderRadius.circular(99)),
-          const SizedBox(height: 8),
-          Text(progress > 0 ? 'A descarregar ${(progress * 100).round()}%' : 'A iniciar transferência…', style: TextStyle(color: muted, fontSize: 11.5)),
-        ] else if (!installed)
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onDownload,
-              icon: const Icon(Icons.download_rounded, size: 19),
-              label: Text('Descarregar · ${model.sizeLabel}'),
-            ),
-          )
-        else
-          SizedBox(
-            width: double.infinity,
-            child: selected
-                ? OutlinedButton.icon(
-                    onPressed: null,
-                    icon: const Icon(Icons.check_circle_rounded, size: 18),
-                    label: const Text('Modelo selecionado'),
-                  )
-                : FilledButton.icon(
-                    onPressed: onActivate,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 19),
-                    label: const Text('Usar este modelo'),
-                  ),
-          ),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16)), child: Row(children: [Container(width: 43, height: 43, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: const Center(child: AppSvgIcon('ai-models', size: 24))), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)), const SizedBox(height: 3), Text('${model.parameters} · ${model.sizeLabel}', style: TextStyle(color: mutedText(context), fontSize: 11))])), if (selected) const Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)) else if (busy) const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) else if (installed) const AppSvgIcon('check', color: Color(0xFF23956F), size: 19) else AppSvgIcon('chevron-right', color: mutedText(context), size: 19)])));
 }
 
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.label, this.selected = false});
+class _ModelTag extends StatelessWidget {
+  const _ModelTag(this.label);
   final String label;
-  final bool selected;
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: selected ? accentColor(context).withOpacity(.13) : pillColor(context),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(label, style: TextStyle(color: selected ? accentColor(context) : mutedText(context), fontSize: 10.5, fontWeight: FontWeight.w600)),
-    );
-  }
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(9)), child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 11)));
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({required this.label, required this.icon, this.onTap, this.enabled = true});
+  final String label, icon;
+  final VoidCallback? onTap;
+  final bool enabled;
+  @override
+  Widget build(BuildContext context) => GestureDetector(onTap: enabled ? onTap : null, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: enabled ? mainText(context) : pillColor(context), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, color: enabled ? pageBg(context) : mutedText(context), size: 19), const SizedBox(width: 8), Text(label, style: TextStyle(color: enabled ? pageBg(context) : mutedText(context), fontSize: 13, fontWeight: FontWeight.w600))])));
 }

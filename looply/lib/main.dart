@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/rendering.dart';
@@ -16,7 +15,6 @@ import 'screens/home_screen.dart';
 import 'screens/orbit_browser_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/utilities_screen.dart';
-import 'widgets/drawer_menu.dart' as drawer_menu hide TabsGridScreen;
 import 'session_store.dart';
 import 'shell/shell_tab_request.dart';
 import 'shell/tabs_grid_screen.dart';
@@ -126,22 +124,6 @@ class LooplyApp extends StatelessWidget {
                                 child: child ?? const SizedBox.shrink(),
                               ),
                               const Positioned.fill(child: GlobalSitesFloatingButton()),
-                              // Offstage mantém os glifos Rounded necessários à Activity
-                              // Kotlin dentro da fonte submetida ao icon tree-shaker.
-                              Positioned(
-                                left: -10000,
-                                top: -10000,
-                                child: ExcludeSemantics(
-                                  child: Offstage(
-                                    child: Row(
-                                      children: [
-                                        for (final symbol in AppIcons.nativeBrowserGlyphs)
-                                          Icon(symbol, size: 24, weight: 400, opticalSize: 24),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -232,7 +214,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   final List<IconData> _screenIcons = const [AppIcons.house];
   late final AnimationController _morphController;
   late final AnimationController _browserFadeController;
-  late final AnimationController _drawerController;
   late final Animation<double> _browserFadeOpacity;
   OverlayEntry? _morphEntry;
   ImageProvider? _morphImage;
@@ -276,13 +257,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     ShellTabRequest.instance.addListener(_handleShellTabRequest);
     _defaultBrowserIntentChannel.setMethodCallHandler(_handleDefaultBrowserIntent);
     _morphController = AnimationController(vsync: this, duration: const Duration(milliseconds: 430));
-    _drawerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 560),
-      reverseDuration: const Duration(milliseconds: 520),
-    );
-    drawer_menu.LooplyDrawerBridge.open = _openShellDrawer;
-    drawer_menu.LooplyDrawerBridge.close = _closeShellDrawer;
     _browserFadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 420),
@@ -341,9 +315,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     _removeSnapshotOverlay();
     _morphController.dispose();
     _browserFadeController.dispose();
-    _drawerController.dispose();
-    drawer_menu.LooplyDrawerBridge.open = null;
-    drawer_menu.LooplyDrawerBridge.close = null;
     super.dispose();
   }
 
@@ -393,15 +364,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
 
     if (type == 'drawer_page') {
       _restoreBaseActivity(returnTo);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final pageKey = saved['page']?.toString() ?? '';
-        unawaited(drawer_menu.restoreDrawerPageActivity(
-          context,
-          pageKey: pageKey,
-          returnTo: returnTo,
-        ));
-      });
       return;
     }
 
@@ -525,56 +487,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     _browserPlatformReady.putIfAbsent(tab.id, Completer<void>.new);
     _previewKeys.putIfAbsent(tab.id, GlobalKey.new);
     _cardKeys.putIfAbsent(tab.id, GlobalKey.new);
-  }
-
-  void _animateDrawerTo(double target, {double velocity = 0, double drawerWidth = 304}) {
-    if (!mounted) return;
-    final distance = (target - _drawerController.value).abs();
-    if (distance <= .001) return;
-    _drawerController.stop();
-    final speed = velocity.abs();
-    final milliseconds = speed > 80
-        ? (distance * drawerWidth / speed * 1000).round().clamp(230, 430).toInt()
-        : (distance * 455).round().clamp(260, 455).toInt();
-    unawaited(_drawerController.animateTo(
-      target,
-      duration: Duration(milliseconds: milliseconds),
-      curve: Curves.easeInOutCubicEmphasized,
-    ));
-  }
-
-  void _openShellDrawer() => _animateDrawerTo(1);
-
-  void _closeShellDrawer() => _animateDrawerTo(0);
-
-  void _onDrawerDragStart(DragStartDetails details) {
-    _drawerController.stop();
-  }
-
-  void _onDrawerDragUpdate(DragUpdateDetails details, double drawerWidth) {
-    if (drawerWidth <= 0) return;
-    _drawerController.value =
-        (_drawerController.value + details.delta.dx / drawerWidth)
-            .clamp(0.0, 1.0)
-            .toDouble();
-  }
-
-  void _onDrawerDragEnd(DragEndDetails details, double drawerWidth) {
-    final velocity = details.velocity.pixelsPerSecond.dx;
-    final progress = _drawerController.value;
-    final target = velocity > 420
-        ? 1.0
-        : velocity < -420
-            ? 0.0
-            : progress >= .42
-                ? 1.0
-                : 0.0;
-    _animateDrawerTo(target, velocity: velocity, drawerWidth: drawerWidth);
-  }
-
-  double _drawerWidth(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    return math.min(320.0, math.min(screenWidth * .82, screenWidth - 24)).toDouble();
   }
 
   void _activateBrowserTab(BrowserTab tab) {
@@ -1447,7 +1359,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     // continua independente e inalterado.
     final shellPages = <Widget>[
       HomeScreen(
-        onOpenDrawer: _openShellDrawer,
         recentTabPreviewKeys: _homePreviewKeys,
         newTabButtonKey: _newTabButtonKey,
         onOpenTabs: () => unawaited(_openTabsGrid()),
@@ -1598,64 +1509,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
       ),
     );
 
-    final drawerWidth = _drawerWidth(context);
-    final drawerGestureEnabled = _selectedTab == 0 &&
-        _activeBrowserTabId == null && !_showingTabsGrid;
-    final drawerPanel = drawer_menu.LooplyDrawer(
-      width: drawerWidth,
-      onClose: _closeShellDrawer,
-    );
-    return AnimatedBuilder(
-      animation: _drawerController,
-      child: shellPage,
-      builder: (context, child) {
-        final progress = _drawerController.value.clamp(0.0, 1.0).toDouble();
-        final isDrawerOpen = progress > .001;
-        return Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: drawerWidth,
-              child: drawerPanel,
-            ),
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onHorizontalDragStart: drawerGestureEnabled ? _onDrawerDragStart : null,
-                onHorizontalDragUpdate: drawerGestureEnabled
-                    ? (details) => _onDrawerDragUpdate(details, drawerWidth)
-                    : null,
-                onHorizontalDragEnd: drawerGestureEnabled ? (details) => _onDrawerDragEnd(details, drawerWidth) : null,
-                child: Transform.translate(
-                  offset: Offset(drawerWidth * progress, 0),
-                  child: child!,
-                ),
-              ),
-            ),
-            if (isDrawerOpen)
-              Positioned(
-                left: drawerWidth * progress,
-                top: 0,
-                right: 0,
-                bottom: 0,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _closeShellDrawer,
-                  onHorizontalDragStart: _onDrawerDragStart,
-                  onHorizontalDragUpdate: (details) =>
-                      _onDrawerDragUpdate(details, drawerWidth),
-                  onHorizontalDragEnd: (details) => _onDrawerDragEnd(details, drawerWidth),
-                  child: ColoredBox(
-                    color: Colors.black.withOpacity(.07 * progress),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
+    return shellPage;
   }
 }

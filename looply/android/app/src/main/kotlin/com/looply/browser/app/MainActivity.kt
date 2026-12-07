@@ -28,6 +28,10 @@ import android.util.Base64
 import android.content.Context
 import android.content.Intent
 import android.content.ContentValues
+import android.content.ContentUris
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.database.Cursor
 import android.provider.MediaStore
 import android.os.Environment
 import java.io.FileInputStream
@@ -123,6 +127,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingOrbitBrowserResult: MethodChannel.Result? = null
     private var nativeStatsChannel: MethodChannel? = null
     private var nativeUiChannel: MethodChannel? = null
+    private var mediaLibraryChannel: MethodChannel? = null
+    private var mediaPlayerChannel: MethodChannel? = null
+    private var localMediaPlayer: MediaPlayer? = null
     private lateinit var appPreferences: SharedPreferences
     private var deviceBiometricPrompt: BiometricPrompt? = null
     private var deviceAuthenticationResult: MethodChannel.Result? = null
@@ -259,6 +266,45 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
+        mediaLibraryChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/media_library").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "query" -> queryMediaLibrary(call.argument<String>("kind").orEmpty(), result)
+                    "open" -> openMediaItem(call, result)
+                    "save" -> saveMediaItem(call, result)
+                    "openPath" -> openPickedFile(call, result)
+                    "savePath" -> savePickedPath(call, result)
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        mediaPlayerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/media_player").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> playLocalAudio(call.argument<String>("uri").orEmpty(), result)
+                    "pause" -> {
+                        runCatching { localMediaPlayer?.pause() }
+                        result.success(true)
+                    }
+                    "resume" -> {
+                        val resumed = runCatching { localMediaPlayer?.start(); true }.getOrDefault(false)
+                        result.success(resumed)
+                    }
+                    "seekTo" -> {
+                        val position = call.argument<Int>("position") ?: 0
+                        runCatching { localMediaPlayer?.seekTo(position.coerceAtLeast(0)) }
+                        result.success(true)
+                    }
+                    "state" -> result.success(mediaPlayerState())
+                    "stop" -> {
+                        releaseLocalMediaPlayer()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
         nativeUiChannel?.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "setAppThemeMode" -> {
@@ -378,6 +424,9 @@ class MainActivity : FlutterFragmentActivity() {
         deviceBiometricPrompt = null
         nativeStatsChannel = null
         nativeUiChannel = null
+        mediaLibraryChannel = null
+        mediaPlayerChannel = null
+        releaseLocalMediaPlayer()
         nativeDownloadChannel = null
         nativeDownloadBridgeReady = false
         defaultBrowserIntentChannel = null
@@ -777,6 +826,284 @@ class MainActivity : FlutterFragmentActivity() {
             pendingOrbitBrowserResult = null
             result.error("native_browser_unavailable", error.message, null)
         }
+    }
+
+    private fun queryMediaLibrary(kind: String, result: MethodChannel.Result) {
+        val permission = when (kind.lowercase()) {
+            "audio" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+            "video" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+            "image", "images", "photo", "photos" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+            else -> {
+                result.error("invalid_media_kind", "Tipo de biblioteca desconhecido.", null)
+                return
+            }
+        }
+        requestRuntimePermissions(arrayOf(permission)) { granted ->
+            if (!granted) {
+                result.error("media_permission_denied", "Permissão de acesso aos ficheiros multimédia não concedida.", null)
+                return@requestRuntimePermissions
+            }
+            try {
+                result.success(readMediaLibrary(kind.lowercase()))
+            } catch (error: Exception) {
+                result.error("media_query_failed", error.message ?: "Não foi possível ler a biblioteca multimédia.", null)
+            }
+        }
+    }
+
+    private fun readMediaLibrary(kind: String): List<Map<String, Any?>> {
+        val collection = when (kind) {
+            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val baseColumns = arrayListOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_ADDED,
+        )
+        when (kind) {
+            "audio" -> baseColumns.addAll(listOf(
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.DURATION,
+            ))
+            "video" -> baseColumns.add(MediaStore.Video.Media.DURATION)
+            else -> baseColumns.addAll(listOf(MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT))
+        }
+        val items = ArrayList<Map<String, Any?>>()
+        val order = "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+        contentResolver.query(collection, baseColumns.toTypedArray(), null, null, order)?.use { cursor ->
+            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+            val mimeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+            val sizeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+            val dateIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+            val titleIndex = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+            val artistIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+            val albumIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+            val durationIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
+            val widthIndex = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
+            val heightIndex = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idIndex)
+                val uri = ContentUris.withAppendedId(collection, id)
+                val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+                val title = if (titleIndex >= 0) cursor.getString(titleIndex).orEmpty().ifBlank { name } else name
+                items.add(hashMapOf(
+                    "id" to id.toString(),
+                    "uri" to uri.toString(),
+                    "name" to name,
+                    "title" to title,
+                    "artist" to if (artistIndex >= 0) cursor.getString(artistIndex).orEmpty() else "",
+                    "album" to if (albumIndex >= 0) cursor.getString(albumIndex).orEmpty() else "",
+                    "mimeType" to if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else "",
+                    "size" to if (sizeIndex >= 0) cursor.getLong(sizeIndex) else 0L,
+                    "dateAdded" to if (dateIndex >= 0) cursor.getLong(dateIndex) else 0L,
+                    "duration" to if (durationIndex >= 0) cursor.getLong(durationIndex) else 0L,
+                    "width" to if (widthIndex >= 0) cursor.getInt(widthIndex) else 0,
+                    "height" to if (heightIndex >= 0) cursor.getInt(heightIndex) else 0,
+                ))
+            }
+        }
+        return items
+    }
+
+    private fun openMediaItem(call: MethodCall, result: MethodChannel.Result) {
+        val rawUri = call.argument<String>("uri")?.takeIf { it.isNotBlank() }
+        if (rawUri == null) {
+            result.error("invalid_media_uri", "O endereço do ficheiro está vazio.", null)
+            return
+        }
+        val uri = runCatching { Uri.parse(rawUri) }.getOrNull()
+        if (uri == null || uri.scheme != "content") {
+            result.error("invalid_media_uri", "O ficheiro multimédia não tem um endereço válido.", null)
+            return
+        }
+        try {
+            val name = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: "browseit-media"
+            val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                ?: contentResolver.getType(uri).orEmpty()
+            val cached = copyUriToViewerCache(uri, name)
+            launchNativeViewer(cached, name, mime, result)
+        } catch (error: Exception) {
+            result.error("media_open_failed", error.message ?: "Não foi possível abrir o ficheiro.", null)
+        }
+    }
+
+    private fun openPickedFile(call: MethodCall, result: MethodChannel.Result) {
+        val rawPath = call.argument<String>("path")?.takeIf { it.isNotBlank() }
+        if (rawPath == null) {
+            result.error("invalid_file_path", "O caminho do ficheiro está vazio.", null)
+            return
+        }
+        try {
+            val source = File(rawPath).canonicalFile
+            if (!source.isFile) throw IllegalArgumentException("O ficheiro selecionado já não existe.")
+            val folder = File(cacheDir, "browseit-viewer").apply { mkdirs() }
+            val safeName = source.name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(120).ifBlank { "document" }
+            val target = File(folder, "${System.currentTimeMillis()}-$safeName")
+            source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase()).orEmpty()
+            launchNativeViewer(target, source.name, mime, result)
+        } catch (error: Exception) {
+            result.error("file_open_failed", error.message ?: "Não foi possível abrir o ficheiro selecionado.", null)
+        }
+    }
+
+    private fun copyUriToViewerCache(uri: Uri, name: String): File {
+        val folder = File(cacheDir, "browseit-viewer").apply { mkdirs() }
+        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(120).ifBlank { "media" }
+        val target = File(folder, "${System.currentTimeMillis()}-$safeName")
+        val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("O Android não conseguiu abrir este ficheiro.")
+        input.use { stream -> target.outputStream().use { output -> stream.copyTo(output) } }
+        return target
+    }
+
+    private fun launchNativeViewer(file: File, name: String, mime: String, result: MethodChannel.Result) {
+        val viewer = Intent(this, NativeFileViewerActivity::class.java).apply {
+            putExtra(NativeFileViewerActivity.EXTRA_PATH, file.canonicalPath)
+            putExtra(NativeFileViewerActivity.EXTRA_NAME, name)
+            putExtra(NativeFileViewerActivity.EXTRA_MIME, mime)
+        }
+        startActivity(viewer)
+        overridePendingTransition(R.anim.browser_slide_up, R.anim.browser_stay)
+        result.success(true)
+    }
+
+    private fun savePickedPath(call: MethodCall, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("media_save_unsupported", "Guardar na galeria exige Android 10 ou superior.", null)
+            return
+        }
+        val rawPath = call.argument<String>("path")?.takeIf { it.isNotBlank() }
+        if (rawPath == null) {
+            result.error("invalid_file_path", "O caminho do ficheiro está vazio.", null)
+            return
+        }
+        var inserted: Uri? = null
+        try {
+            val source = File(rawPath).canonicalFile
+            if (!source.isFile) throw IllegalArgumentException("O ficheiro selecionado já não existe.")
+            val name = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: source.name
+            val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase()).orEmpty()
+            val isVideo = mime.startsWith("video/")
+            if (!isVideo && !mime.startsWith("image/")) throw IllegalArgumentException("Seleciona uma imagem ou um vídeo.")
+            val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val relativePath = if (isVideo) Environment.DIRECTORY_MOVIES + "/BrowseIt/Status Saver" else Environment.DIRECTORY_PICTURES + "/BrowseIt/Status Saver"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            inserted = contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("O Android não permitiu guardar este ficheiro.")
+            source.inputStream().use { input ->
+                contentResolver.openOutputStream(inserted!!, "w")?.use { output -> input.copyTo(output) }
+                    ?: throw IllegalStateException("Não foi possível escrever o ficheiro na galeria.")
+            }
+            contentResolver.update(inserted!!, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            result.success(true)
+        } catch (error: Exception) {
+            inserted?.let { runCatching { contentResolver.delete(it, null, null) } }
+            result.error("media_save_failed", error.message ?: "Não foi possível guardar este ficheiro.", null)
+        }
+    }
+
+    private fun saveMediaItem(call: MethodCall, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("media_save_unsupported", "Guardar diretamente na galeria exige Android 10 ou superior.", null)
+            return
+        }
+        val rawUri = call.argument<String>("uri")?.takeIf { it.isNotBlank() }
+        if (rawUri == null) {
+            result.error("invalid_media_uri", "O endereço do ficheiro está vazio.", null)
+            return
+        }
+        var inserted: Uri? = null
+        try {
+            val sourceUri = Uri.parse(rawUri)
+            val name = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: "BrowseIt-status"
+            val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                ?: contentResolver.getType(sourceUri).orEmpty().ifBlank { "application/octet-stream" }
+            val (collection, relativePath) = when {
+                mime.startsWith("video/") -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to (Environment.DIRECTORY_MOVIES + "/BrowseIt/Status Saver")
+                else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to (Environment.DIRECTORY_PICTURES + "/BrowseIt/Status Saver")
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            inserted = contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("O Android não permitiu guardar este ficheiro.")
+            val input = contentResolver.openInputStream(sourceUri) ?: throw IllegalStateException("Não foi possível ler o ficheiro original.")
+            input.use { source ->
+                contentResolver.openOutputStream(inserted!!, "w")?.use { output -> source.copyTo(output) }
+                    ?: throw IllegalStateException("Não foi possível guardar o ficheiro.")
+            }
+            contentResolver.update(inserted!!, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            result.success(true)
+        } catch (error: Exception) {
+            inserted?.let { runCatching { contentResolver.delete(it, null, null) } }
+            result.error("media_save_failed", error.message ?: "Não foi possível guardar este ficheiro.", null)
+        }
+    }
+
+    private fun playLocalAudio(rawUri: String, result: MethodChannel.Result) {
+        if (rawUri.isBlank()) {
+            result.error("invalid_audio_uri", "O endereço da música está vazio.", null)
+            return
+        }
+        releaseLocalMediaPlayer()
+        try {
+            val player = MediaPlayer()
+            localMediaPlayer = player
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            player.setDataSource(this, Uri.parse(rawUri))
+            player.setOnPreparedListener { prepared ->
+                prepared.start()
+                result.success(hashMapOf("duration" to prepared.duration, "isPlaying" to true))
+            }
+            player.setOnErrorListener { _, what, extra ->
+                releaseLocalMediaPlayer()
+                result.error("audio_playback_failed", "Não foi possível reproduzir esta música ($what/$extra).", null)
+                true
+            }
+            player.setOnCompletionListener { mediaPlayerChannel?.invokeMethod("completed", null) }
+            player.prepareAsync()
+        } catch (error: Exception) {
+            releaseLocalMediaPlayer()
+            result.error("audio_playback_failed", error.message ?: "Não foi possível reproduzir esta música.", null)
+        }
+    }
+
+    private fun mediaPlayerState(): Map<String, Any> {
+        val player = localMediaPlayer
+        return hashMapOf(
+            "duration" to (runCatching { player?.duration ?: 0 }.getOrDefault(0)),
+            "position" to (runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)),
+            "isPlaying" to (runCatching { player?.isPlaying ?: false }.getOrDefault(false)),
+        )
+    }
+
+    private fun releaseLocalMediaPlayer() {
+        val player = localMediaPlayer
+        localMediaPlayer = null
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
     }
 
     private fun openNativeFileViewer(call: MethodCall, result: MethodChannel.Result) {

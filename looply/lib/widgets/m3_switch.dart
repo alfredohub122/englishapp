@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+
+import 'app_svg_icon.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 
 /// Wrapper público mantido para não alterar as chamadas existentes do app;
@@ -17,7 +19,7 @@ class M3ExpressiveSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     return M3ESwitch(
       value: value,
-      selectedIcon: Icon(M3EIcons.check),
+      selectedIcon: AppSvgIcon('check', size: 16),
       onChanged: onChanged,
     );
   }

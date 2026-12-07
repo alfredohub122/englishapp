@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:m3e_buttons/m3e_buttons.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
+import '../widgets/app_svg_icon.dart';
 import '../browser_library.dart';
 import '../shell/browser_navigation.dart';
 import '../theme.dart';
@@ -255,7 +256,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                                     width: 36,
                                     height: 36,
                                     decoration: BoxDecoration(shape: BoxShape.circle, color: accentColor(context)),
-                                    child: const Icon(AppIcons.check, color: Colors.white, size: 24, weight: 400, opticalSize: 24),
+                                    child: const AppSvgIcon('check', color: Colors.white, size: 24),
                                   ),
                                 ),
                               ],

@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 
+import '../widgets/app_svg_icon.dart';
 import '../localization.dart';
 import '../models.dart';
 import '../browser_library.dart';
@@ -690,7 +691,7 @@ class _DayStreakCardState extends State<_DayStreakCard> {
                               child: FadeTransition(opacity: animation, child: child),
                             ),
                             child: used
-                                ? const Icon(Symbols.check_rounded, key: ValueKey('check'), color: Colors.white, size: 24, weight: 400, opticalSize: 24)
+                                ? const AppSvgIcon('check', key: ValueKey('check'), color: Colors.white, size: 24)
                                 : const SizedBox.shrink(key: ValueKey('empty')),
                           ),
                         ),

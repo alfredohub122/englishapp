@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../widgets/app_svg_icon.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../localization.dart';
@@ -531,7 +532,7 @@ class _HistoryCard extends StatelessWidget {
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
-                        child: const Icon(Symbols.check_rounded, color: Colors.white, size: 24, weight: 400, opticalSize: 24),
+                        child: const AppSvgIcon('check', color: Colors.white, size: 24),
                       ),
                     ),
                   ],
@@ -560,7 +561,7 @@ class _HistoryCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(Symbols.open_in_new_rounded, size: 24, color: muted),
+              AppSvgIcon('link', size: 24, color: muted),
             ],
           ),
         ),

@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../localization.dart';
 import '../theme.dart';
-import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 
 class ExtensionsScreen extends StatefulWidget {
   const ExtensionsScreen({super.key});
@@ -29,8 +29,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   void initState() {
     super.initState();
     _loadInstalled();
-    _searchController.text = 'dark mode';
-    _search(_searchController.text);
+
   }
 
   @override
@@ -199,44 +198,12 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   Widget _builtinCard(_BuiltinExtension extension) {
     final installed = _isInstalled(extension.id);
     final working = _workingId == extension.id;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
-              child: Center(child: AppMaterialIcon(extension.icon, color: mainText(context), size: 21)),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(extension.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 3),
-                  Text(extension.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.25)),
-                  const SizedBox(height: 4),
-                  Text('Incluída no BrowseIt · ${extension.siteLabel}', style: TextStyle(color: mutedText(context), fontSize: 10)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            TextButton.icon(
-              onPressed: installed || working ? null : () => _installBuiltin(extension),
-              icon: working
-                  ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                  : AppMaterialIcon(installed ? AppIcons.check : AppIcons.downloadSimple, size: 17),
-              label: Text(installed ? 'Instalada' : working ? 'A instalar' : 'Baixar'),
-            ),
-          ],
-        ),
-      ),
-    );
+    return GestureDetector(onTap: () => _showBuiltinDetails(extension), child: Container(margin: const EdgeInsets.only(bottom: 7), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Row(children: [
+      Container(width: 42, height: 42, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Center(child: AppSvgIcon(extension.icon, color: mainText(context), size: 23))),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(extension.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), const SizedBox(height: 3), Text(extension.siteLabel, style: TextStyle(color: mutedText(context), fontSize: 11))])),
+      if (installed) const AppSvgIcon('check', color: Color(0xFF23956F), size: 19) else if (working) const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) else AppSvgIcon('chevron-right', color: mutedText(context), size: 19),
+    ])));
   }
 
   Future<void> _promptImportByUrl() async {
@@ -333,12 +300,50 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _showBuiltinDetails(_BuiltinExtension extension) {
+    final installed = _isInstalled(extension.id);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: settingsCardColor(context),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(21, 8, 21, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 48, height: 48, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(13)), child: Center(child: AppSvgIcon(extension.icon, size: 27, color: mainText(context)))),
+              const SizedBox(width: 13),
+              Expanded(child: Text(extension.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))),
+            ]),
+            const SizedBox(height: 15),
+            Text(extension.description, style: TextStyle(color: mainText(context), fontSize: 13.5, height: 1.5)),
+            const SizedBox(height: 10),
+            Text('Compatibilidade: ${extension.siteLabel}', style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+            const SizedBox(height: 18),
+            if (installed)
+              Row(children: [
+                Expanded(child: Text('Esta extensão já está instalada.', style: TextStyle(color: mutedText(context), fontSize: 12))),
+                GestureDetector(onTap: () async { Navigator.pop(sheetContext); await _removeInstalled(_installed.firstWhere((item) => item['id']?.toString() == extension.id)); }, child: const Text('Remover', style: TextStyle(color: Color(0xFFE34B4B), fontWeight: FontWeight.w600))),
+              ])
+            else
+              _extensionAction('Instalar extensão', 'downloads', () { Navigator.pop(sheetContext); _installBuiltin(extension); }),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _extensionAction(String label, String icon, VoidCallback onTap) => GestureDetector(
+    onTap: onTap,
+    child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, color: pageBg(context), size: 18), const SizedBox(width: 8), Text(label, style: TextStyle(color: pageBg(context), fontSize: 13, fontWeight: FontWeight.w600))])),
+  );
+
   @override
   Widget build(BuildContext context) {
     final bg = pageBg(context);
     final text = mainText(context);
+    final muted = mutedText(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: bg,
@@ -350,130 +355,34 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       ),
       child: Scaffold(
         backgroundColor: bg,
-        appBar: AppBar(
-          toolbarHeight: 64,
-          automaticallyImplyLeading: false,
-          backgroundColor: bg,
-          foregroundColor: text,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leading: AppBackButton(
-            tooltip: appText('back'),
-            color: text,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          title: const Text('Extensões', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600)),
-          actions: <Widget>[
-            IconButton(
-              tooltip: 'Instalar por URL',
-              onPressed: _promptImportByUrl,
-              icon: const AppMaterialIcon(AppIcons.plus, size: 24),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          children: [
-            Text(
-              'Scripts úteis para personalizar páginas no motor Chromium.',
-              style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            _CompatibilityNotice(),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Instaladas', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-                ),
-                Text('${_installed.length}', style: TextStyle(color: mutedText(context), fontSize: 12)),
-              ],
-            ),
-            const SizedBox(height: 9),
-            if (_loadingInstalled)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(child: CircularProgressIndicator.adaptive()),
-              )
-            else if (_installed.isEmpty)
-              _EmptyExtensionsCard(onImport: _promptImportByUrl)
-            else
-              ..._installed.map(_installedCard),
-            const SizedBox(height: 22),
-            Text('Extensões recomendadas', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text('Pequenas ferramentas UserScript prontas a instalar, sem precisares de introduzir ligações.', style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.35)),
-            const SizedBox(height: 9),
-            ..._builtinExtensions.map(_builtinCard),
-            const SizedBox(height: 16),
-            Text('Explorar loja online', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 9),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: _search,
-                    decoration: InputDecoration(
-                      hintText: 'Pesquisar scripts',
-                      prefixIcon: const AppMaterialIcon(AppIcons.magnifyingGlass, size: 21),
-                      filled: true,
-                      fillColor: settingsCardColor(context),
-                      isDense: true,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide(color: lineColor(context))),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Material(
-                  color: settingsCardColor(context),
-                  borderRadius: BorderRadius.circular(999),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: _searching ? null : () => _search(_searchController.text),
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: _searching
-                            ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                            : AppMaterialIcon(AppIcons.magnifyingGlass, color: text, size: 22),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (_searchError != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Text(_searchError!, style: TextStyle(color: mutedText(context), fontSize: 13)),
-              )
-            else if (_searching && _results.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator.adaptive()),
-              )
-            else if (_results.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Text('Não foram encontrados scripts para esta pesquisa.', style: TextStyle(color: mutedText(context), fontSize: 13)),
-              )
-            else
+        body: SafeArea(child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 13), child: Row(children: [
+            GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: text, size: 25)),
+            const SizedBox(width: 13),
+            Expanded(child: Text('Extensões', style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700))),
+            GestureDetector(onTap: _promptImportByUrl, child: AppSvgIcon('plus', color: text, size: 24)),
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(17, 0, 17, 10), child: Container(height: 45, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13), border: Border.all(color: lineColor(context).withOpacity(.5))), child: Row(children: [AppSvgIcon('search', color: muted, size: 19), const SizedBox(width: 9), Expanded(child: TextField(controller: _searchController, onSubmitted: _search, textInputAction: TextInputAction.search, style: TextStyle(color: text, fontSize: 14), decoration: InputDecoration(hintText: 'Pesquisar extensões', hintStyle: TextStyle(color: muted), border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero))), GestureDetector(onTap: _searching ? null : () => _search(_searchController.text), child: _searching ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : AppSvgIcon('search', color: text, size: 19))]))),
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(17, 0, 17, 26), children: [
+            Row(children: [Expanded(child: Text('Instaladas', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700))), Text('${_installed.length}', style: TextStyle(color: muted, fontSize: 12))]),
+            const SizedBox(height: 8),
+            if (_loadingInstalled) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
+            else if (_installed.isEmpty) _EmptyExtensionsCard(onImport: _promptImportByUrl)
+            else ..._installed.map(_installedCard),
+            const SizedBox(height: 18),
+            Text('Catálogo', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 7),
+            for (final extension in _builtinExtensions) _builtinCard(extension),
+            if (_searchError != null) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: muted, fontSize: 12))),
+            if (_results.isNotEmpty) ...[
+              const SizedBox(height: 17),
+              Text('Resultados da loja', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 7),
               ..._results.map(_listingCard),
-            const SizedBox(height: 12),
-            Text(
-              'Catálogo externo: Greasy Fork. Analisa a origem e o código antes de instalar. As alterações entram em vigor quando uma página é carregada novamente.',
-              style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.4),
-            ),
-          ],
-        ),
+            ],
+            const SizedBox(height: 10),
+          ]))),
+        ])),
       ),
     );
   }
@@ -482,84 +391,31 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     final name = item['name']?.toString() ?? 'Script';
     final description = item['description']?.toString() ?? '';
     final enabled = item['enabled'] == true;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 12, 7, 12),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
-              child: Center(child: AppMaterialIcon(AppIcons.browser, color: mainText(context), size: 20)),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  if (description.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.25)),
-                  ],
-                ],
-              ),
-            ),
-            Switch.adaptive(value: enabled, onChanged: (value) => _toggleInstalled(item, value)),
-            IconButton(
-              tooltip: 'Remover',
-              onPressed: () => _removeInstalled(item),
-              icon: AppMaterialIcon(AppIcons.trash, color: mutedText(context), size: 21),
-            ),
-          ],
-        ),
-      ),
-    );
+    return Container(margin: const EdgeInsets.only(bottom: 7), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 7, 10), child: Row(children: [
+      Container(width: 39, height: 39, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(11)), child: Center(child: AppSvgIcon('extensions', color: mainText(context), size: 22))),
+      const SizedBox(width: 11),
+      Expanded(child: GestureDetector(onTap: () => _showInstalledDetails(item), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), if (description.isNotEmpty) const SizedBox(height: 3), if (description.isNotEmpty) Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11))]))),
+      Switch.adaptive(value: enabled, onChanged: (value) => _toggleInstalled(item, value)),
+      GestureDetector(onTap: () => _removeInstalled(item), child: const Padding(padding: EdgeInsets.all(7), child: AppSvgIcon('trash', color: Color(0xFFE44848), size: 20))),
+    ])));
+  }
+
+  void _showInstalledDetails(Map<String, dynamic> item) {
+    showModalBottomSheet<void>(context: context, backgroundColor: settingsCardColor(context), showDragHandle: true, builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 10),
+      Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+      const SizedBox(height: 18),
+      GestureDetector(onTap: () { Navigator.pop(sheetContext); _removeInstalled(item); }, child: const Center(child: Text('Remover extensão', style: TextStyle(color: Color(0xFFE44848), fontWeight: FontWeight.w600)))),
+    ]))));
   }
 
   Widget _listingCard(_UserScriptListing item) {
     final installed = _isInstalled('greasyfork-${item.id}');
     final working = _workingId == 'greasyfork-${item.id}';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 12, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
-                ),
-                const SizedBox(width: 8),
-                Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 10.5)),
-              ],
-            ),
-            if (item.description.isNotEmpty) ...[
-              const SizedBox(height: 5),
-              Text(item.description, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.3)),
-            ],
-            const SizedBox(height: 9),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: installed || working ? null : () => _installListing(item),
-                icon: working
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                    : AppMaterialIcon(installed ? AppIcons.check : AppIcons.downloadSimple, size: 18),
-                label: Text(installed ? 'Instalado' : working ? 'A transferir' : 'Instalar'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return GestureDetector(onTap: () => showModalBottomSheet<void>(context: context, backgroundColor: settingsCardColor(context), showDragHandle: true, builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700)), const SizedBox(height: 10), Text(item.description.isEmpty ? 'Sem descrição disponível.' : item.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)), const SizedBox(height: 12), Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 11)), const SizedBox(height: 17), GestureDetector(onTap: installed || working ? null : () { Navigator.pop(sheetContext); _installListing(item); }, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Center(child: Text(installed ? 'Instalada' : working ? 'A instalar…' : 'Instalar', style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600))))])))), child: Container(margin: const EdgeInsets.only(bottom: 7), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Row(children: [Container(width: 39, height: 39, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(11)), child: Center(child: AppSvgIcon('extensions', color: mainText(context), size: 22))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 10.5))])), AppSvgIcon(installed ? 'check' : 'chevron-right', color: installed ? const Color(0xFF23956F) : mutedText(context), size: 19)])));
   }
+
 }
 
 class _UserScriptListing {
@@ -589,12 +445,12 @@ class _CompatibilityNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppMaterialIcon(AppIcons.info, size: 21, color: mainText(context)),
+          AppSvgIcon('info', size: 21, color: mainText(context)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               'O WebView usa Chromium, mas não inclui o runtime completo de extensões do Chrome. Esta loja instala UserScripts com @match/@include (padrões simples com *). APIs chrome.*, processos em segundo plano, @require e GM_* não são suportados.',
-              style: TextStyle(color: muted, fontSize: 11.5, height: 1.35),
+              style: TextStyle(color: muted, fontSize: 10.5, height: 1.3),
             ),
           ),
         ],
@@ -615,7 +471,7 @@ class _EmptyExtensionsCard extends StatelessWidget {
       decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
       child: Row(
         children: [
-          AppMaterialIcon(AppIcons.browser, color: mutedText(context), size: 22),
+          AppSvgIcon('extensions', color: mutedText(context), size: 22),
           const SizedBox(width: 10),
           Expanded(child: Text('Ainda não instalaste scripts.', style: TextStyle(color: mutedText(context), fontSize: 12))),
           TextButton(onPressed: onImport, child: const Text('Adicionar')),
@@ -640,7 +496,7 @@ class _BuiltinExtension {
   final String name;
   final String description;
   final String siteLabel;
-  final IconData icon;
+  final String icon;
   final String source;
 }
 
@@ -650,7 +506,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     name: 'Modo escuro com botão',
     description: 'Adiciona um botão discreto para alternar uma aparência escura em páginas compatíveis.',
     siteLabel: 'Vários sites',
-    icon: AppIcons.moon,
+    icon: 'theme',
     source: r'''// ==UserScript==
 // @name BrowseIt Night Toggle
 // @namespace browseit.local
@@ -695,7 +551,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     name: 'Limpar YouTube Shorts',
     description: 'Oculta prateleiras e blocos de Shorts para reduzir distrações no YouTube.',
     siteLabel: 'YouTube',
-    icon: AppIcons.playCircle,
+    icon: 'play',
     source: r'''// ==UserScript==
 // @name BrowseIt YouTube Shorts Cleaner
 // @namespace browseit.local
@@ -726,7 +582,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     name: 'Controlo rápido de velocidade',
     description: 'Botão flutuante para alternar a velocidade do vídeo entre 1× e 2×.',
     siteLabel: 'YouTube',
-    icon: AppIcons.gauge,
+    icon: 'speed',
     source: r'''// ==UserScript==
 // @name BrowseIt YouTube Speed Control
 // @namespace browseit.local
@@ -760,7 +616,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     name: 'Leitura confortável',
     description: 'Alarga a coluna do artigo e reduz elementos laterais na Wikipédia.',
     siteLabel: 'Wikipedia',
-    icon: AppIcons.bookmarksSimple,
+    icon: 'document',
     source: r'''// ==UserScript==
 // @name BrowseIt Wikipedia Reading Layout
 // @namespace browseit.local

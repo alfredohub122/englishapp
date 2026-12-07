@@ -17,8 +17,7 @@ import '../theme.dart';
 import '../services/local_ai_models_service.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
-import '../widgets/drawer_menu_button.dart';
-import '../widgets/drawer_menu.dart' as drawer_menu;
+import '../widgets/app_svg_icon.dart';
 
 enum _AiChatRole { user, assistant }
 enum _AiAttachmentAction { image, camera }
@@ -49,7 +48,7 @@ class _AiChatMessage {
   bool isStreaming;
 }
 
-/// Ecrã AI Search em estilo de conversa: apenas drawer no topo,
+/// Ecrã AI Search em estilo de conversa com navegação simples.
 /// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
 class AiSearchScreen extends StatefulWidget {
   const AiSearchScreen({super.key, this.initialQuery = ''});
@@ -75,7 +74,6 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
   void initState() {
     super.initState();
     _controller = TextEditingController();
-    drawer_menu.LooplyDrawerBridge.showHomeAction.value = true;
 
     final initial = widget.initialQuery.trim();
     if (initial.isNotEmpty) {
@@ -107,7 +105,6 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamBuffer.clear();
-    drawer_menu.LooplyDrawerBridge.showHomeAction.value = false;
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -474,8 +471,9 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              LooplyDrawerMenuButton(
-                onPressed: () => drawer_menu.showLooplyDrawerFromRoute(context),
+              GestureDetector(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: AppSvgIcon('back', color: iconColor, size: 24),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,

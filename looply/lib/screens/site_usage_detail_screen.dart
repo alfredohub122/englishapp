@@ -6,6 +6,7 @@ import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../widgets/app_svg_icon.dart';
 import '../browser_library.dart';
 import '../localization.dart';
 import '../models.dart';
@@ -505,7 +506,7 @@ class _SiteUsageItemContent extends StatelessWidget {
               size: M3EButtonSize.xs,
               shape: M3EButtonShape.round,
               tooltip: appText('open'),
-              child: Icon(Symbols.open_in_new_rounded, size: 24, color: muted),
+              child: AppSvgIcon('link', size: 24, color: muted),
             ),
           ],
         ),

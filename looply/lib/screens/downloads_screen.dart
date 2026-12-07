@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:m3e_buttons/m3e_buttons.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
+import '../widgets/app_svg_icon.dart';
 import '../models.dart';
 import '../browser_library.dart';
 import '../theme.dart';
@@ -758,7 +759,7 @@ class _MediaTileState extends State<_MediaTile> {
                 ),
               if (_isVideo)
                 const Center(
-                  child: Icon(Symbols.play_circle_rounded, color: Colors.white, size: 40),
+                  child: AppSvgIcon('play', color: Colors.white, size: 40),
                 ),
               Positioned(
                 left: 8,
@@ -787,7 +788,7 @@ class _MediaTileState extends State<_MediaTile> {
                     width: 26,
                     height: 26,
                     decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
-                    child: const Icon(Symbols.check_rounded, color: Colors.white, size: 24, weight: 400, opticalSize: 24),
+                    child: const AppSvgIcon('check', color: Colors.white, size: 24),
                   ),
                 ),
               ),
@@ -887,7 +888,7 @@ class _DownloadCard extends StatelessWidget {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
-                            child: const Icon(Symbols.check_rounded, color: Colors.white, size: 24, weight: 400, opticalSize: 24),
+                            child: const AppSvgIcon('check', color: Colors.white, size: 24),
                           ),
                         ),
                       ],
@@ -917,7 +918,7 @@ class _DownloadCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   if (entry.canOpenLocally)
-                    Icon(Symbols.open_in_new_rounded, color: muted, size: 24, weight: 400, opticalSize: 24)
+                    AppSvgIcon('link', color: muted, size: 24)
                   else if (isDownloading)
                     SizedBox(
                       width: 18,

@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-/// Ícones centralizados exclusivamente no conjunto oficial Material Symbols
-/// Rounded. Os aliases preservam a API anterior enquanto todas as telas
-/// passam a usar a mesma família tipográfica arredondada.
+import 'app_svg_icon.dart';
+
+/// Aliases legados mantidos para compatibilidade de chamadas existentes.
+/// A renderização visual dos controlos é feita com os SVGs do BrowseIt.
 class AppIcons {
   static const IconData arrowClockwise = Symbols.refresh_rounded;
   static const IconData arrowLeft = Symbols.arrow_back_rounded;
@@ -112,8 +113,7 @@ class AppIcons {
 }
 
 /// Wrapper compatível com os antigos pontos de utilização de ícones.
-/// Desenha diretamente a fonte Material Symbols Rounded, sem SVG, assets
-/// vetoriais próprios ou fallbacks personalizados.
+/// Resolve cada alias para o SVG correspondente do conjunto BrowseIt.
 class AppMaterialIcon extends StatelessWidget {
   const AppMaterialIcon(
     this.icon, {
@@ -142,22 +142,81 @@ class AppMaterialIcon extends StatelessWidget {
   final TextDirection? textDirection;
   final bool? applyTextScaling;
 
+  static final Map<int, String> _svgByCodePoint = <int, String>{
+    AppIcons.arrowClockwise.codePoint: 'refresh',
+    AppIcons.arrowLeft.codePoint: 'back',
+    AppIcons.arrowRight.codePoint: 'share',
+    AppIcons.arrowUp.codePoint: 'plus',
+    AppIcons.arrowUpLeft.codePoint: 'back',
+    AppIcons.bookmarkSimple.codePoint: 'bookmarks',
+    AppIcons.bookmarksSimple.codePoint: 'bookmarks',
+    AppIcons.browser.codePoint: 'search-engine',
+    AppIcons.calendar.codePoint: 'info',
+    AppIcons.caretDown.codePoint: 'chevron-down',
+    AppIcons.caretLeft.codePoint: 'back',
+    AppIcons.caretRight.codePoint: 'chevron-right',
+    AppIcons.caretUp.codePoint: 'chevron-down',
+    AppIcons.check.codePoint: 'check',
+    AppIcons.checkCircle.codePoint: 'check',
+    AppIcons.circle.codePoint: 'plus',
+    AppIcons.circleDot.codePoint: 'check',
+    AppIcons.clockCounterClockwise.codePoint: 'history',
+    AppIcons.statistics.codePoint: 'activity',
+    AppIcons.compass.codePoint: 'search-engine',
+    AppIcons.copy.codePoint: 'paper',
+    AppIcons.dotsThreeVertical.codePoint: 'more',
+    AppIcons.downloadSimple.codePoint: 'downloads',
+    AppIcons.envelopeSimple.codePoint: 'mail',
+    AppIcons.eye.codePoint: 'eye',
+    AppIcons.eyeSlash.codePoint: 'eye-off',
+    AppIcons.fileArrowUp.codePoint: 'import',
+    AppIcons.gauge.codePoint: 'speed',
+    AppIcons.gear.codePoint: 'settings',
+    AppIcons.globe.codePoint: 'search-engine',
+    AppIcons.house.codePoint: 'home-bold',
+    AppIcons.image.codePoint: 'photo',
+    AppIcons.playCircle.codePoint: 'play',
+    AppIcons.sportsEsports.codePoint: 'games',
+    AppIcons.info.codePoint: 'info',
+    AppIcons.link.codePoint: 'link',
+    AppIcons.list.codePoint: 'list',
+    AppIcons.listChecks.codePoint: 'list-select',
+    AppIcons.lockSimple.codePoint: 'shield-check',
+    AppIcons.magnifyingGlass.codePoint: 'search-engine',
+    AppIcons.mapPin.codePoint: 'info',
+    AppIcons.menu.codePoint: 'menu-options',
+    AppIcons.microphone.codePoint: 'mail',
+    AppIcons.moon.codePoint: 'moon',
+    AppIcons.palette.codePoint: 'theme',
+    AppIcons.pencilSimple.codePoint: 'paper',
+    AppIcons.plus.codePoint: 'plus',
+    AppIcons.sealCheck.codePoint: 'shield-check',
+    AppIcons.shield.codePoint: 'shield-check',
+    AppIcons.shieldCheck.codePoint: 'shield-check',
+    AppIcons.signIn.codePoint: 'profile',
+    AppIcons.signOut.codePoint: 'profile',
+    AppIcons.slidersHorizontal.codePoint: 'equalizer',
+    AppIcons.sparkles.codePoint: 'ai-models',
+    AppIcons.squaresFour.codePoint: 'games',
+    AppIcons.trash.codePoint: 'trash',
+    AppIcons.uploadSimple.codePoint: 'import',
+    AppIcons.wifiSlash.codePoint: 'adblock',
+    AppIcons.x.codePoint: 'close',
+    AppIcons.warningCircle.codePoint: 'info',
+    AppIcons.incognito.codePoint: 'incognito-bold',
+  };
+
   @override
   Widget build(BuildContext context) {
-    return Icon(
-      icon,
-      // Todos os glifos de interface usam a mesma métrica visual de 24dp.
-      // Apenas ilustrações explicitamente maiores preservam o tamanho pedido.
+    final svg = _svgByCodePoint[icon.codePoint] ?? 'info';
+    final iconColor = icon.codePoint == AppIcons.trash.codePoint
+        ? const Color(0xFFE44848)
+        : color;
+    return AppSvgIcon(
+      svg,
       size: size == null ? 24 : (size! <= 24 ? 24 : size!),
-      color: color,
-      fill: fill,
-      weight: weight ?? 400,
-      grade: grade,
-      opticalSize: opticalSize ?? 24,
-      shadows: shadows,
+      color: iconColor,
       semanticLabel: semanticLabel,
-      textDirection: textDirection,
-      applyTextScaling: applyTextScaling,
     );
   }
 }
