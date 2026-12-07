@@ -20,14 +20,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['pdf', 'txt', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'md'],
-        allowMultiple: true,
-        withData: false,
       );
-      if (result == null) return;
-      for (final file in result.files) {
+      if (files.isEmpty) return;
+      for (final file in files) {
         final path = file.path;
         if (path == null || path.isEmpty) continue;
         final ext = file.extension?.toLowerCase() ?? '';
@@ -76,9 +74,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           const SizedBox(height: 24),
           Text('Recentes nesta sessão', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          for (final file in _recent) GestureDetector(onTap: () { if (file.path != null) MediaLibraryService.openPath(file.path!, name: file.name, mimeType: 'application/octet-stream'); }, child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [const AppSvgIcon('document-text', color: Color(0xFFE0AD19), size: 24), const SizedBox(width: 12), Expanded(child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13))), const AppSvgIcon('chevron-right', color: mutedText(context), size: 18)])))
+          for (final file in _recent) GestureDetector(onTap: () { if (file.path != null) MediaLibraryService.openPath(file.path!, name: file.name, mimeType: 'application/octet-stream'); }, child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [const AppSvgIcon('document-text', color: Color(0xFFE0AD19), size: 24), const SizedBox(width: 12), Expanded(child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13))), AppSvgIcon('chevron-right', color: mutedText(context), size: 18)])))
         ],
-      ]))),
+      ])),
     ])),
   );
 }

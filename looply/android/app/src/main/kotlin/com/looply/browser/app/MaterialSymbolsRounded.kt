@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.widget.TextView
 import android.view.Gravity
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.PorterDuff
 import kotlin.math.roundToInt
 import java.util.Locale

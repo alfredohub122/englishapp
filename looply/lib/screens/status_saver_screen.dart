@@ -20,10 +20,10 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.media, allowMultiple: true, withData: false);
-      if (result == null) return;
+      final files = await FilePicker.pickFiles(type: FileType.media);
+      if (files.isEmpty) return;
       var count = 0;
-      for (final file in result.files) {
+      for (final file in files) {
         final path = file.path;
         if (path == null || path.isEmpty) continue;
         final extension = (file.extension ?? '').toLowerCase();
@@ -61,7 +61,7 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
         const SizedBox(height: 8),
         if (_saved.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 22), child: Text('Os ficheiros guardados aparecerão aqui.', style: TextStyle(color: mutedText(context), fontSize: 12.5)))
         else for (final file in _saved) Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(children: [AppSvgIcon(const {'mp4', 'mkv', 'mov', 'webm'}.contains((file.extension ?? '').toLowerCase()) ? 'video' : 'photo', color: const Color(0xFF2F9B77), size: 24), const SizedBox(width: 12), Expanded(child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13))), const AppSvgIcon('check', color: Color(0xFF2F9B77), size: 19)])),
-      ]))),
+      ])),
     ])),
   );
 }
