@@ -1,0 +1,1 @@
+Adicionar nesta pasta os SVGs oficiais: google.svg, bing.svg, duckduckgo.svg, yahoo.svg, brave.svg, ecosia.svg e ai-search.svg.
