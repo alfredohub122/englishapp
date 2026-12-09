@@ -23,6 +23,7 @@ import 'profile_screen.dart';
 import 'security_screen.dart';
 import 'extensions_screen.dart';
 import 'ai_models_screen.dart';
+import 'status_saver_screen.dart';
 import '../widgets/material_symbols.dart';
 
 // Cards de Settings usam o tom do inputbar no tema escuro e um
@@ -143,6 +144,14 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: 'Explorar, instalar e gerir scripts',
                   onTap: () => Navigator.of(context).push(
                     CupertinoPageRoute<void>(builder: (_) => const ExtensionsScreen()),
+                  ),
+                ),
+                _SettingsTile(
+                  icon: AppIcons.downloadSimple,
+                  label: 'Status Saver',
+                  subtitle: 'Gerir ficheiros e estados selecionados',
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(builder: (_) => const StatusSaverScreen()),
                   ),
                 ),
               ],

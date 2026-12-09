@@ -869,6 +869,7 @@ class MainActivity : FlutterFragmentActivity() {
                 MediaStore.Audio.Media.TITLE,
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.ALBUM_ID,
                 MediaStore.Audio.Media.DURATION,
             ))
             "video" -> baseColumns.add(MediaStore.Video.Media.DURATION)
@@ -885,6 +886,7 @@ class MainActivity : FlutterFragmentActivity() {
             val titleIndex = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
             val artistIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
             val albumIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+            val albumIdIndex = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
             val durationIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
             val widthIndex = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
             val heightIndex = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
@@ -893,6 +895,16 @@ class MainActivity : FlutterFragmentActivity() {
                 val uri = ContentUris.withAppendedId(collection, id)
                 val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
                 val title = if (titleIndex >= 0) cursor.getString(titleIndex).orEmpty().ifBlank { name } else name
+                val artworkBytes: ByteArray? = if (kind == "audio" && albumIdIndex >= 0) {
+                    runCatching {
+                        val albumId = cursor.getLong(albumIdIndex)
+                        val artworkUri = Uri.parse("content://media/external/audio/albumart/$albumId")
+                        contentResolver.openInputStream(artworkUri)?.use { stream ->
+                            val bytes = stream.readBytes()
+                            if (bytes.isNotEmpty() && bytes.size <= 1024 * 1024) bytes else null
+                        }
+                    }.getOrNull()
+                } else null
                 items.add(hashMapOf(
                     "id" to id.toString(),
                     "uri" to uri.toString(),
@@ -900,6 +912,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "title" to title,
                     "artist" to if (artistIndex >= 0) cursor.getString(artistIndex).orEmpty() else "",
                     "album" to if (albumIndex >= 0) cursor.getString(albumIndex).orEmpty() else "",
+                    "artwork" to artworkBytes,
                     "mimeType" to if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else "",
                     "size" to if (sizeIndex >= 0) cursor.getLong(sizeIndex) else 0L,
                     "dateAdded" to if (dateIndex >= 0) cursor.getLong(dateIndex) else 0L,

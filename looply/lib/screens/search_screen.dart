@@ -14,7 +14,7 @@ import '../shell/shell_tab_request.dart';
 import '../widgets/search_engine_picker.dart';
 import '../localization.dart';
 import '../widgets/material_symbols.dart';
-import '../widgets/search_engine_pngs.dart';
+import '../widgets/brand_svg_icon.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
@@ -350,28 +350,30 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         icon: AppMaterialIcon(icon, size: 21, color: color),
       );
 
-  Widget _searchEngineButton(Color muted) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: aiSearchModeEnabled,
-      builder: (context, aiEnabled, _) => IconButton(
-        tooltip: appText('search_engine'),
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-        onPressed: () => showSearchEnginePicker(context),
-        icon: ValueListenableBuilder<SearchEngine>(
-          valueListenable: activeSearchEngine,
-          builder: (context, engine, _) => Image.asset(
-            searchEngineAsset(aiEnabled ? 'AI Search' : engine.name),
-            width: 24,
-            height: 24,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (_, __, ___) => const SizedBox(width: 24, height: 24),
+  Widget _searchEngineButton(Color muted) => Builder(
+        builder: (buttonContext) => IconButton(
+          tooltip: appText('search_engine'),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 34, height: 38),
+          onPressed: () {
+            final box = buttonContext.findRenderObject() as RenderBox?;
+            final rect = box == null ? null : (box.localToGlobal(Offset.zero) & box.size);
+            showSearchEnginePicker(buttonContext, anchorRect: rect);
+          },
+          icon: ValueListenableBuilder<SearchEngine>(
+            valueListenable: activeSearchEngine,
+            builder: (context, engine, _) => ValueListenableBuilder<bool>(
+              valueListenable: aiSearchModeEnabled,
+              builder: (context, aiEnabled, __) => BrandSvgIcon(
+                folder: 'search-engines',
+                name: aiEnabled ? 'ai-search' : engine.name.toLowerCase().replaceAll(' ', '-'),
+                size: 21,
+                fallback: 'search-engine',
+              ),
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
   // Só aceita a imagem se a entidade for "ser humano" (P31=Q5) e o label
   // devolvido pelo Wikidata corresponder exactamente ao texto da sugestão.
@@ -733,10 +735,10 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                         tag: 'browseit-home-search-field',
                         child: Material(
                           color: pillColor(context),
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(12),
                           clipBehavior: Clip.antiAlias,
                           child: SizedBox(
-                            height: 48,
+                            height: 44,
                             child: Row(
                               children: [
                                 const SizedBox(width: 2),
@@ -747,7 +749,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                                     focusNode: _focusNode,
                                     textInputAction: TextInputAction.search,
                                     textAlignVertical: TextAlignVertical.center,
-                                    style: TextStyle(color: text, fontSize: 15),
+                                    style: TextStyle(color: text, fontSize: 14),
                                     cursorColor: accentColor(context),
                                     onSubmitted: _submitSearch,
                                     decoration: InputDecoration(

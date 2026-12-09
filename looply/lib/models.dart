@@ -499,6 +499,19 @@ class QuickSite {
 }
 
 
+const List<QuickSite> allSites = <QuickSite>[
+  QuickSite(name: 'Google', url: 'https://www.google.com', category: SiteCategory.destaque),
+  QuickSite(name: 'YouTube', url: 'https://www.youtube.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'Facebook', url: 'https://www.facebook.com', category: SiteCategory.social),
+  QuickSite(name: 'WeScore', url: 'https://www.wescore.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'X', url: 'https://x.com', category: SiteCategory.social),
+  QuickSite(name: 'BantuBet', url: 'https://www.bantubet.com', category: SiteCategory.apostas),
+  QuickSite(name: 'PremierBet', url: 'https://www.premierbet.com', category: SiteCategory.apostas),
+  QuickSite(name: 'Instagram', url: 'https://www.instagram.com', category: SiteCategory.social),
+  QuickSite(name: 'WhatsApp', url: 'https://web.whatsapp.com', category: SiteCategory.social),
+  QuickSite(name: 'Wikipedia', url: 'https://www.wikipedia.org', category: SiteCategory.produtividade),
+];
+
 class CustomSitesController extends ChangeNotifier {
   static const String _storageKey = 'looply_custom_sites_v1';
   final List<QuickSite> _sites = [];

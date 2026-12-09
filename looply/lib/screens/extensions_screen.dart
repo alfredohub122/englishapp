@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/brand_svg_icon.dart';
+import '../shell/browser_navigation.dart';
 
 class ExtensionsScreen extends StatefulWidget {
   const ExtensionsScreen({super.key});
@@ -364,7 +366,13 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
           ])),
           Padding(padding: const EdgeInsets.fromLTRB(17, 0, 17, 10), child: Container(height: 45, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13), border: Border.all(color: lineColor(context).withOpacity(.5))), child: Row(children: [AppSvgIcon('search', color: muted, size: 19), const SizedBox(width: 9), Expanded(child: TextField(controller: _searchController, onSubmitted: _search, textInputAction: TextInputAction.search, style: TextStyle(color: text, fontSize: 14), decoration: InputDecoration(hintText: 'Pesquisar extensões', hintStyle: TextStyle(color: muted), border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero))), GestureDetector(onTap: _searching ? null : () => _search(_searchController.text), child: _searching ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : AppSvgIcon('search', color: text, size: 19))]))),
           Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(17, 0, 17, 26), children: [
-            Row(children: [Expanded(child: Text('Instaladas', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700))), Text('${_installed.length}', style: TextStyle(color: muted, fontSize: 12))]),
+            Text('Extensões populares', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            for (final brand in _chromeExtensionBrands) _chromeBrandCard(brand),
+            const SizedBox(height: 10),
+            Container(padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Text('O motor WebView atual instala UserScripts. Extensões CRX da Chrome Web Store não são instaladas como no Chrome de computador.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.35))),
+            const SizedBox(height: 18),
+            Row(children: [Expanded(child: Text('Instaladas no BrowseIt', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700))), Text('${_installed.length}', style: TextStyle(color: muted, fontSize: 12))]),
             const SizedBox(height: 8),
             if (_loadingInstalled) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
             else if (_installed.isEmpty) _EmptyExtensionsCard(onImport: _promptImportByUrl)
@@ -384,6 +392,30 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
           ])),
         ])),
       ),
+    );
+  }
+
+  Widget _chromeBrandCard(_ChromeExtensionBrand brand) {
+    return GestureDetector(
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: settingsCardColor(context),
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 45, fallback: 'extensions'), const SizedBox(width: 13), Expanded(child: Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)))]),
+          const SizedBox(height: 12),
+          Text(brand.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+          const SizedBox(height: 10),
+          Text('Logótipo oficial: assets/icons/svg/extensions/${brand.asset}.svg', style: TextStyle(color: mutedText(context), fontSize: 11)),
+          const SizedBox(height: 15),
+          GestureDetector(onTap: () { Navigator.pop(sheetContext); openOrbitTab(context, 'https://chromewebstore.google.com/search/${Uri.encodeComponent(brand.name)}', title: 'Chrome Web Store'); }, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Center(child: Text('Ver na Chrome Web Store', style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600))))),
+        ])))),
+      child: Container(margin: const EdgeInsets.only(bottom: 7), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Row(children: [
+        BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 38, fallback: 'extensions'),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), Text(brand.category, style: TextStyle(color: mutedText(context), fontSize: 11))])),
+        AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),
+      ])),
     );
   }
 
@@ -633,6 +665,24 @@ class _BuiltinExtension {
   final String icon;
   final String source;
 }
+
+class _ChromeExtensionBrand {
+  const _ChromeExtensionBrand(this.name, this.asset, this.category, this.description);
+  final String name, asset, category, description;
+}
+
+const List<_ChromeExtensionBrand> _chromeExtensionBrands = <_ChromeExtensionBrand>[
+  _ChromeExtensionBrand('Bitwarden', 'bitwarden', 'Palavras-passe', 'Gestor de palavras-passe e preenchimento seguro de credenciais.'),
+  _ChromeExtensionBrand('LastPass', 'lastpass', 'Palavras-passe', 'Gestor de palavras-passe com cofre sincronizado.'),
+  _ChromeExtensionBrand('Dark Reader', 'dark-reader', 'Aparência', 'Modo escuro para páginas web.'),
+  _ChromeExtensionBrand('Todoist', 'todoist', 'Produtividade', 'Tarefas e listas de organização.'),
+  _ChromeExtensionBrand('Google Docs Offline', 'google-docs-offline', 'Produtividade', 'Acesso offline a documentos compatíveis.'),
+  _ChromeExtensionBrand('OneTab', 'onetab', 'Separadores', 'Organiza separadores guardando-os numa lista.'),
+  _ChromeExtensionBrand('Grammarly', 'grammarly', 'Escrita', 'Assistência de escrita e correção linguística.'),
+  _ChromeExtensionBrand('Consent-O-Matic', 'consent-o-matic', 'Privacidade', 'Ajuda a gerir pedidos de consentimento de cookies.'),
+  _ChromeExtensionBrand('Honey', 'honey', 'Compras', 'Ferramenta de cupões e ofertas em lojas compatíveis.'),
+  _ChromeExtensionBrand('The Camelizer', 'the-camelizer', 'Compras', 'Histórico de preços em páginas compatíveis.'),
+];
 
 const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
   _BuiltinExtension(

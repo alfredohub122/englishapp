@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MediaFileEntry {
   const MediaFileEntry({
@@ -15,6 +18,7 @@ class MediaFileEntry {
     required this.dateAdded,
     required this.width,
     required this.height,
+    this.artwork,
   });
 
   final String id;
@@ -29,6 +33,7 @@ class MediaFileEntry {
   final int dateAdded;
   final int width;
   final int height;
+  final Uint8List? artwork;
 
   factory MediaFileEntry.fromMap(Map<Object?, Object?> map) {
     int number(String key) => (map[key] as num?)?.toInt() ?? 0;
@@ -46,6 +51,7 @@ class MediaFileEntry {
       dateAdded: number('dateAdded'),
       width: number('width'),
       height: number('height'),
+      artwork: map['artwork'] is Uint8List ? map['artwork'] as Uint8List : null,
     );
   }
 
@@ -59,6 +65,17 @@ class MediaLibraryService {
   static const MethodChannel _player = MethodChannel('looply/media_player');
   static final ValueNotifier<MediaFileEntry?> currentTrack = ValueNotifier<MediaFileEntry?>(null);
   static final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);
+  static final ValueNotifier<String?> recentTrackId = ValueNotifier<String?>(null);
+  static const String _recentTrackKey = 'browseit_recently_played_track_v1';
+
+  static Future<void> restoreRecentTrackId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      recentTrackId.value = prefs.getString(_recentTrackKey);
+    } catch (_) {
+      recentTrackId.value = null;
+    }
+  }
 
   static Future<List<MediaFileEntry>> query(String kind) async {
     final rows = await _library.invokeListMethod<Object?>('query', {'kind': kind});
@@ -95,7 +112,12 @@ class MediaLibraryService {
   static Future<void> play(MediaFileEntry entry) async {
     final response = await _player.invokeMapMethod<String, dynamic>('play', {'uri': entry.uri});
     currentTrack.value = entry;
+    recentTrackId.value = entry.id;
     isPlaying.value = response?['isPlaying'] == true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_recentTrackKey, entry.id);
+    } catch (_) {}
   }
 
   static Future<void> pause() async {

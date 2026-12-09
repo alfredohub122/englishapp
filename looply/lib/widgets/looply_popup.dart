@@ -4,7 +4,7 @@ import 'package:m3e_menu/m3e_menu.dart' as m3e_menu;
 
 import '../theme.dart';
 import 'material_symbols.dart';
-import 'search_engine_pngs.dart';
+import 'brand_svg_icon.dart';
 
 class LooplyPopupAction<T> {
   const LooplyPopupAction({required this.value, required this.label, required this.icon});
@@ -73,7 +73,7 @@ class _LooplyPopupMenuButtonState<T> extends State<LooplyPopupMenuButton<T>> {
         m3e_menu.M3ECheckboxMenuButton(
           value: _aiValue,
           closeOnActivate: false,
-          leadingIcon: Image.asset(searchEngineAsset('AI Search'), width: 24, height: 24, fit: BoxFit.contain),
+          leadingIcon: const BrandSvgIcon(folder: 'search-engines', name: 'ai-search', size: 24, fallback: 'ai-models'),
           itemStyle: itemStyle,
           onChanged: (value) {
             final next = value ?? false;
