@@ -9,8 +9,9 @@ import 'package:material3_expressive_loading_indicator/material3_expressive_load
 import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
-import 'home_screen.dart';
+import '../shell/browser_navigation.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 
 class AllSitesScreen extends StatefulWidget {
@@ -213,11 +214,102 @@ class _CategorySection extends StatelessWidget {
               mainAxisExtent: 68,
             ),
             itemBuilder: (context, index) => Center(
-              child: QuickSiteTile(site: sites[index]),
+              child: _AllSitesQuickSiteTile(site: sites[index]),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+
+/// Atalho reutilizável da grelha de sites. Mantém a navegação do browser
+/// centralizada em openOrbitTab e não depende do widget privado do HomeScreen.
+class _AllSitesQuickSiteTile extends StatelessWidget {
+  const _AllSitesQuickSiteTile({required this.site});
+
+  final QuickSite site;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(site.url);
+    final host = uri?.host ?? '';
+    final favicon = site.faviconUrl ??
+        (host.isEmpty
+            ? ''
+            : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128');
+
+    Widget fallback() => Center(
+          child: AppSvgIcon(
+            'search-engine',
+            size: 27,
+            color: mutedText(context),
+          ),
+        );
+
+    Widget icon;
+    if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
+      try {
+        icon = Image.memory(
+          base64Decode(site.iconBase64!),
+          width: 34,
+          height: 34,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => fallback(),
+        );
+      } catch (_) {
+        icon = fallback();
+      }
+    } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
+      icon = Image.asset(
+        site.assetPath!,
+        width: 34,
+        height: 34,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => fallback(),
+      );
+    } else if (favicon.isNotEmpty) {
+      icon = Image.network(
+        favicon,
+        width: 34,
+        height: 34,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => fallback(),
+      );
+    } else {
+      icon = fallback();
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => openOrbitTab(context, site.url, title: site.name),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: [
+          Container(
+            width: 43,
+            height: 43,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: settingsCardColor(context),
+            ),
+            alignment: Alignment.center,
+            child: ClipOval(child: icon),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            site.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: mainText(context),
+              fontSize: 10.5,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
