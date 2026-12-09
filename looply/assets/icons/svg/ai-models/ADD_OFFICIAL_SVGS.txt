@@ -1,0 +1,1 @@
+Adicionar nesta pasta os SVGs oficiais: qwen.svg, smollm.svg, tinyllama.svg e gemma.svg.
