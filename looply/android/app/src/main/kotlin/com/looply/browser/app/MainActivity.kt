@@ -1,6 +1,7 @@
 package com.looply.browser.app
 
 import android.app.UiModeManager
+import android.app.ActivityManager
 import android.Manifest
 import android.app.AlertDialog
 import android.app.role.RoleManager
@@ -167,6 +168,33 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         nativeUiChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        // Expose Android's real memory figures to the local LLM guard. This
+        // avoids initializing Vulkan only to read RAM while inference is CPU-only.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/device_memory")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "read") {
+                    result.notImplemented()
+                } else {
+                    try {
+                        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                        val memoryInfo = ActivityManager.MemoryInfo()
+                        manager.getMemoryInfo(memoryInfo)
+                        result.success(
+                            hashMapOf<String, Any>(
+                                "availableBytes" to memoryInfo.availMem,
+                                "totalBytes" to memoryInfo.totalMem,
+                                "lowMemory" to memoryInfo.lowMemory,
+                            ),
+                        )
+                    } catch (error: Exception) {
+                        result.error(
+                            "device_memory_unavailable",
+                            error.message ?: "Não foi possível consultar a memória do dispositivo.",
+                            null,
+                        )
+                    }
+                }
+            }
         nativeDownloadBridgeReady = false
         nativeDownloadChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/native_downloads").also { channel ->
             channel.setMethodCallHandler { call, result ->
