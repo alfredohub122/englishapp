@@ -70,6 +70,26 @@ class MediaLibraryService {
   static final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);
   static final ValueNotifier<String?> recentTrackId = ValueNotifier<String?>(null);
   static const String _recentTrackKey = 'browseit_recently_played_track_v1';
+  static final Map<String, MediaFileEntry> _knownTracks = <String, MediaFileEntry>{};
+  static bool _handlerAttached = false;
+
+  static void _attachPlayerEvents() {
+    if (_handlerAttached) return;
+    _handlerAttached = true;
+    _player.setMethodCallHandler((call) async {
+      if (call.method != 'stateChanged' || call.arguments is! Map) return;
+      final data = Map<Object?, Object?>.from(call.arguments as Map);
+      final id = data['trackId']?.toString();
+      final nextTrack = id == null ? null : _knownTracks[id];
+      if (nextTrack != null) currentTrack.value = nextTrack;
+      isPlaying.value = data['isPlaying'] == true;
+      final position = (data['position'] as num?)?.toInt() ?? 0;
+      if (id != null && id.isNotEmpty) {
+        recentTrackId.value = id;
+        unawaited(SharedPreferences.getInstance().then<void>((prefs) async { await prefs.setString(_recentTrackKey, id); }));
+      }
+    });
+  }
 
   static Future<void> restoreRecentTrackId() async {
     try {
@@ -112,8 +132,25 @@ class MediaLibraryService {
     });
   }
 
-  static Future<void> play(MediaFileEntry entry) async {
-    final response = await _player.invokeMapMethod<String, dynamic>('play', {'uri': entry.uri});
+  static Future<void> play(MediaFileEntry entry, {List<MediaFileEntry> queue = const <MediaFileEntry>[]}) async {
+    _attachPlayerEvents();
+    final tracks = queue.isEmpty ? <MediaFileEntry>[entry] : queue;
+    for (final item in tracks) { _knownTracks[item.id] = item; }
+    _knownTracks[entry.id] = entry;
+    final response = await _player.invokeMapMethod<String, dynamic>('play', {
+      'id': entry.id,
+      'uri': entry.uri,
+      'title': entry.title,
+      'artist': entry.artist,
+      'album': entry.album,
+      'queue': tracks.map((item) => <String, String>{
+        'id': item.id,
+        'uri': item.uri,
+        'title': item.title,
+        'artist': item.artist,
+        'album': item.album,
+      }).toList(growable: false),
+    });
     currentTrack.value = entry;
     recentTrackId.value = entry.id;
     isPlaying.value = response?['isPlaying'] == true;
@@ -121,6 +158,24 @@ class MediaLibraryService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_recentTrackKey, entry.id);
     } catch (_) {}
+  }
+
+  static Future<void> restore(MediaFileEntry entry, {List<MediaFileEntry> queue = const <MediaFileEntry>[]}) async {
+    _attachPlayerEvents();
+    for (final item in queue) { _knownTracks[item.id] = item; }
+    _knownTracks[entry.id] = entry;
+    currentTrack.value = entry;
+    recentTrackId.value = entry.id;
+    isPlaying.value = false;
+    try { await _player.invokeMethod<bool>('restore'); } catch (_) {}
+  }
+
+  static Future<void> next() async {
+    await _player.invokeMethod<bool>('next');
+  }
+
+  static Future<void> previous() async {
+    await _player.invokeMethod<bool>('previous');
   }
 
   static Future<void> pause() async {
@@ -139,10 +194,17 @@ class MediaLibraryService {
 
   static Future<Map<String, int>> state() async {
     final map = await _player.invokeMapMethod<String, dynamic>('state') ?? const <String, dynamic>{};
+    final playing = map['isPlaying'] == true;
+    isPlaying.value = playing;
+    final trackId = map['trackId']?.toString();
+    if (trackId != null && trackId.isNotEmpty) {
+      final track = _knownTracks[trackId];
+      if (track != null) currentTrack.value = track;
+    }
     return {
       'duration': (map['duration'] as num?)?.toInt() ?? 0,
       'position': (map['position'] as num?)?.toInt() ?? 0,
-      'isPlaying': map['isPlaying'] == true ? 1 : 0,
+      'isPlaying': playing ? 1 : 0,
     };
   }
 

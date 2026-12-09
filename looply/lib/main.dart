@@ -12,6 +12,7 @@ import 'auth_service.dart';
 import 'cloud_sync.dart';
 import 'browser_library.dart';
 import 'screens/home_screen.dart';
+import 'services/browseit_notifications.dart';
 import 'screens/orbit_browser_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/utilities_screen.dart';
@@ -38,6 +39,9 @@ Future<void> main() async {
   ].map(_safeStartupRestore));
 
   runApp(const LooplyApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(BrowseItNotifications.requestPermission());
+  });
 
   // Restaura os restantes dados em paralelo sem bloquear a apresentação.
   unawaited(Future.wait<void>(<Future<void>>[

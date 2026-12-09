@@ -41,6 +41,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
         return b.dateAdded.compareTo(a.dateAdded);
       });
       final recent = ordered.isEmpty ? null : ordered.first;
+      if (savedId != null && MediaLibraryService.currentTrack.value == null && recent != null && recent.id == savedId) {
+        await MediaLibraryService.restore(recent, queue: ordered);
+      }
       if (!mounted) return;
       setState(() { _music = ordered; _recentTrack = recent; _loadingMusic = false; });
     } catch (_) {
@@ -52,7 +55,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
   Future<void> _playTrack(MediaFileEntry item) async {
     try {
-      await MediaLibraryService.play(item);
+      await MediaLibraryService.play(item, queue: _music);
       if (!mounted) return;
       _open(MusicPlayerScreen(track: item, queue: _music));
     } catch (error) {

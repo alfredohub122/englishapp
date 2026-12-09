@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 
 import 'session_store.dart';
 import 'widgets/material_symbols.dart';
+import 'services/browseit_notifications.dart';
 
 const Set<String> adBlockDomains = {
   'doubleclick.net', 'googlesyndication.com', 'googleadservices.com',
@@ -1519,6 +1520,7 @@ class DownloadsController extends ChangeNotifier {
     _activeClients[entry.id] = client;
     entry.status = DownloadStatus.downloading;
     notifyListeners();
+    unawaited(BrowseItNotifications.downloadStarted(entry.id, entry.filename));
 
     File? temporaryFile;
     IOSink? sink;
@@ -1544,6 +1546,8 @@ class DownloadsController extends ChangeNotifier {
       final total = response.contentLength ?? 0;
       var received = 0;
       var lastNotify = DateTime.now();
+      var lastNotificationAt = DateTime.fromMillisecondsSinceEpoch(0);
+      var lastNotificationPercent = -1;
       final signature = <int>[];
 
       await response.stream.listen(
@@ -1557,6 +1561,13 @@ class DownloadsController extends ChangeNotifier {
             if (now.difference(lastNotify).inMilliseconds > 120) {
               lastNotify = now;
               notifyListeners();
+            }
+            final percent = (entry.progress * 100).floor();
+            if (percent != lastNotificationPercent &&
+                now.difference(lastNotificationAt).inMilliseconds >= 900) {
+              lastNotificationPercent = percent;
+              lastNotificationAt = now;
+              unawaited(BrowseItNotifications.downloadProgress(entry.id, entry.filename, entry.progress));
             }
           }
         },
@@ -1605,6 +1616,7 @@ class DownloadsController extends ChangeNotifier {
       }
       entry.progress = 1;
       entry.status = DownloadStatus.completed;
+      unawaited(BrowseItNotifications.downloadCompleted(entry.id, entry.filename));
     } catch (error) {
       try {
         await sink?.close();
@@ -1612,6 +1624,7 @@ class DownloadsController extends ChangeNotifier {
       } catch (_) {}
       entry.status = DownloadStatus.failed;
       entry.errorMessage = error.toString();
+      unawaited(BrowseItNotifications.downloadFailed(entry.id, entry.filename));
     } finally {
       _activeClients.remove(entry.id);
       client.close();

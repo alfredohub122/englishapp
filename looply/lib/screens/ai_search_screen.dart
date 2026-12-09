@@ -15,6 +15,7 @@ import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../services/local_ai_models_service.dart';
+import '../services/browseit_notifications.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
@@ -355,6 +356,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
+      unawaited(BrowseItNotifications.aiResponse(clean, answer));
     } catch (error) {
       if (!mounted || request != _requestId) return;
       _flushStreamTokens(request);

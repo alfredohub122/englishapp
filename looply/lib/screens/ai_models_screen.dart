@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/local_ai_models_service.dart';
+import '../services/browseit_notifications.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/brand_svg_icon.dart';
@@ -40,13 +41,17 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
   Future<void> _download(LocalAiModelDefinition model) async {
     if (_busy.contains(model.id)) return;
     setState(() { _busy.add(model.id); _progress[model.id] = 0; });
+    unawaited(BrowseItNotifications.downloadStarted('ai-${model.id}', model.name));
     try {
       await LocalAiModelsService.download(model.id, onProgress: (value) {
         if (mounted) setState(() => _progress[model.id] = value);
+        unawaited(BrowseItNotifications.downloadProgress('ai-${model.id}', model.name, value));
       });
       await _refresh();
+      unawaited(BrowseItNotifications.downloadCompleted('ai-${model.id}', model.name));
       _message('${model.name} descarregado.');
     } catch (error) {
+      unawaited(BrowseItNotifications.downloadFailed('ai-${model.id}', model.name));
       _message('Não foi possível descarregar o modelo: $error');
     } finally {
       if (mounted) setState(() { _busy.remove(model.id); _progress.remove(model.id); });

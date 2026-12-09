@@ -27,11 +27,14 @@ import java.io.File
 import android.util.Base64
 import android.util.Size
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Notification
 import android.content.Intent
 import android.content.ContentValues
 import android.content.ContentUris
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.database.Cursor
 import android.provider.MediaStore
 import android.os.Environment
@@ -80,6 +83,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val PREFS_NAME = "FlutterSharedPreferences"
         private const val PREF_THEME_MODE = "flutter.looply_theme_mode"
         private const val ORBIT_BROWSER_REQUEST_CODE = 7418
+        private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7403
         private const val PREF_AI_SEARCH_ENABLED = "looply_ai_search_enabled"
         private const val ORBIT_TAB_STATE_PREFS = "looply_orbit_native_tab_state_v1"
         private const val MAX_ORBIT_STATE_CHARS = 3_000_000
@@ -131,7 +135,20 @@ class MainActivity : FlutterFragmentActivity() {
     private var nativeUiChannel: MethodChannel? = null
     private var mediaLibraryChannel: MethodChannel? = null
     private var mediaPlayerChannel: MethodChannel? = null
-    private var localMediaPlayer: MediaPlayer? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var mediaStateReceiverRegistered = false
+    private val mediaStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val payload = hashMapOf<String, Any>(
+                "position" to (intent?.getIntExtra("position", 0) ?: 0),
+                "isPlaying" to (intent?.getBooleanExtra("isPlaying", false) ?: false),
+                "trackId" to (intent?.getStringExtra("trackId") ?: ""),
+                "title" to (intent?.getStringExtra("title") ?: ""),
+                "artist" to (intent?.getStringExtra("artist") ?: ""),
+            )
+            mediaPlayerChannel?.invokeMethod("stateChanged", payload)
+        }
+    }
     private lateinit var appPreferences: SharedPreferences
     private var deviceBiometricPrompt: BiometricPrompt? = null
     private var deviceAuthenticationResult: MethodChannel.Result? = null
@@ -283,29 +300,83 @@ class MainActivity : FlutterFragmentActivity() {
         mediaPlayerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/media_player").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "play" -> playLocalAudio(call.argument<String>("uri").orEmpty(), result)
-                    "pause" -> {
-                        runCatching { localMediaPlayer?.pause() }
-                        result.success(true)
+                    "play" -> {
+                        val uri = call.argument<String>("uri").orEmpty()
+                        if (uri.isBlank()) {
+                            result.error("invalid_audio_uri", "O endereço da música está vazio.", null)
+                        } else {
+                            val queue = call.argument<List<Map<String, Any?>>>("queue").orEmpty()
+                            val queueJson = org.json.JSONArray().apply {
+                                queue.forEach { item -> put(JSONObject().apply {
+                                    put("id", item["id"]?.toString().orEmpty())
+                                    put("uri", item["uri"]?.toString().orEmpty())
+                                    put("title", item["title"]?.toString().orEmpty())
+                                    put("artist", item["artist"]?.toString().orEmpty())
+                                    put("album", item["album"]?.toString().orEmpty())
+                                }) }
+                            }.toString()
+                            MediaPlaybackService.command(this, MediaPlaybackService.ACTION_PLAY) {
+                                putExtra("uri", uri)
+                                putExtra("trackId", call.argument<String>("id").orEmpty())
+                                putExtra("title", call.argument<String>("title").orEmpty())
+                                putExtra("artist", call.argument<String>("artist").orEmpty())
+                                putExtra("album", call.argument<String>("album").orEmpty())
+                                putExtra("queue", queueJson)
+                            }
+                            result.success(hashMapOf("duration" to 0, "isPlaying" to true))
+                        }
                     }
-                    "resume" -> {
-                        val resumed = runCatching { localMediaPlayer?.start(); true }.getOrDefault(false)
-                        result.success(resumed)
-                    }
+                    "pause" -> { MediaPlaybackService.command(this, MediaPlaybackService.ACTION_PAUSE); result.success(true) }
+                    "resume" -> { MediaPlaybackService.command(this, MediaPlaybackService.ACTION_RESUME); result.success(true) }
                     "seekTo" -> {
-                        val position = call.argument<Int>("position") ?: 0
-                        runCatching { localMediaPlayer?.seekTo(position.coerceAtLeast(0)) }
+                        MediaPlaybackService.command(this, MediaPlaybackService.ACTION_SEEK) {
+                            putExtra("position", call.argument<Int>("position") ?: 0)
+                        }
                         result.success(true)
                     }
-                    "state" -> result.success(mediaPlayerState())
-                    "stop" -> {
-                        releaseLocalMediaPlayer()
+                    "next" -> { MediaPlaybackService.command(this, MediaPlaybackService.ACTION_NEXT); result.success(true) }
+                    "previous" -> { MediaPlaybackService.command(this, MediaPlaybackService.ACTION_PREVIOUS); result.success(true) }
+                    "restore" -> { MediaPlaybackService.command(this, MediaPlaybackService.ACTION_RESTORE); result.success(true) }
+                    "state" -> result.success(MediaPlaybackService.state(this))
+                    "stop" -> { MediaPlaybackService.command(this, MediaPlaybackService.ACTION_STOP); result.success(true) }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/notifications")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestPermission" -> requestNotificationPermission(result)
+                    "hasPermission" -> result.success(
+                        Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    )
+                    "show" -> {
+                        showBrowseItNotification(
+                            call.argument<String>("title") ?: "BrowseIt",
+                            call.argument<String>("body") ?: "",
+                            call.argument<Int>("id") ?: 4200,
+                            call.argument<Int>("progress") ?: -1,
+                            call.argument<Boolean>("ongoing") ?: false,
+                            call.argument<Boolean>("completed") ?: false,
+                        )
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        getSystemService(NotificationManager::class.java).cancel(call.argument<Int>("id") ?: 4200)
+                        result.success(true)
+                    }
+                    "openSettings" -> {
+                        val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        }
+                        startActivity(intent)
                         result.success(true)
                     }
                     else -> result.notImplemented()
                 }
             }
-        }
+
 
         nativeUiChannel?.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -420,6 +491,31 @@ class MainActivity : FlutterFragmentActivity() {
         deviceBiometricPrompt?.authenticate(promptInfo)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Se o processo foi encerrado, recupera a última faixa em pausa e com
+        // a posição guardada. Não reinicia a reprodução automaticamente.
+        MediaPlaybackService.restoreIfNeeded(this)
+        if (!mediaStateReceiverRegistered) {
+            val filter = IntentFilter(MediaPlaybackService.ACTION_STATE)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else {
+                @Suppress("DEPRECATION")
+                registerReceiver(mediaStateReceiver, filter)
+            }
+            mediaStateReceiverRegistered = true
+            mediaPlayerChannel?.invokeMethod("stateChanged", MediaPlaybackService.state(this))
+        }
+    }
+
+    override fun onStop() {
+        if (mediaStateReceiverRegistered) {
+            runCatching { unregisterReceiver(mediaStateReceiver) }
+            mediaStateReceiverRegistered = false
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
         deviceAuthenticationResult?.success(false)
         deviceAuthenticationResult = null
@@ -428,7 +524,6 @@ class MainActivity : FlutterFragmentActivity() {
         nativeUiChannel = null
         mediaLibraryChannel = null
         mediaPlayerChannel = null
-        releaseLocalMediaPlayer()
         nativeDownloadChannel = null
         nativeDownloadBridgeReady = false
         defaultBrowserIntentChannel = null
@@ -723,6 +818,46 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            result.success(true)
+            return
+        }
+        if (pendingNotificationPermissionResult != null) {
+            result.error("permission_request_in_progress", "Já existe um pedido de permissão em curso.", null)
+            return
+        }
+        pendingNotificationPermissionResult = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST_CODE)
+    }
+
+    private fun showBrowseItNotification(title: String, body: String, id: Int, progress: Int, ongoing: Boolean, completed: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel("browseit_updates", "BrowseIt", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Respostas da IA e estado das transferências"
+                setShowBadge(true)
+            })
+        }
+        val openApp = android.app.PendingIntent.getActivity(
+            this, id, Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, "browseit_updates") else Notification.Builder(this)
+        builder.setSmallIcon(if (completed) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_more)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(openApp)
+            .setAutoCancel(!ongoing)
+            .setOnlyAlertOnce(true)
+            .setOngoing(ongoing)
+        if (progress >= 0) builder.setProgress(100, progress.coerceIn(0, 100), false)
+        manager.notify(id, builder.build())
+    }
+
     private fun requestRuntimePermissions(permissions: Array<String>, callback: (Boolean) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             callback(true)
@@ -748,6 +883,12 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated in Android API; retained for compatibility with the FlutterActivity permission callback")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
+            val granted = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            pendingNotificationPermissionResult?.success(granted)
+            pendingNotificationPermissionResult = null
+            return
+        }
         if (requestCode != runtimePermissionRequestCode) return
         val callback = pendingRuntimePermissionCallback
         val required = pendingRuntimePermissionNames
@@ -1081,55 +1222,6 @@ class MainActivity : FlutterFragmentActivity() {
             inserted?.let { runCatching { contentResolver.delete(it, null, null) } }
             result.error("media_save_failed", error.message ?: "Não foi possível guardar este ficheiro.", null)
         }
-    }
-
-    private fun playLocalAudio(rawUri: String, result: MethodChannel.Result) {
-        if (rawUri.isBlank()) {
-            result.error("invalid_audio_uri", "O endereço da música está vazio.", null)
-            return
-        }
-        releaseLocalMediaPlayer()
-        try {
-            val player = MediaPlayer()
-            localMediaPlayer = player
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            player.setDataSource(this, Uri.parse(rawUri))
-            player.setOnPreparedListener { prepared ->
-                prepared.start()
-                result.success(hashMapOf("duration" to prepared.duration, "isPlaying" to true))
-            }
-            player.setOnErrorListener { _, what, extra ->
-                releaseLocalMediaPlayer()
-                result.error("audio_playback_failed", "Não foi possível reproduzir esta música ($what/$extra).", null)
-                true
-            }
-            player.setOnCompletionListener { mediaPlayerChannel?.invokeMethod("completed", null) }
-            player.prepareAsync()
-        } catch (error: Exception) {
-            releaseLocalMediaPlayer()
-            result.error("audio_playback_failed", error.message ?: "Não foi possível reproduzir esta música.", null)
-        }
-    }
-
-    private fun mediaPlayerState(): Map<String, Any> {
-        val player = localMediaPlayer
-        return hashMapOf(
-            "duration" to (runCatching { player?.duration ?: 0 }.getOrDefault(0)),
-            "position" to (runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)),
-            "isPlaying" to (runCatching { player?.isPlaying ?: false }.getOrDefault(false)),
-        )
-    }
-
-    private fun releaseLocalMediaPlayer() {
-        val player = localMediaPlayer
-        localMediaPlayer = null
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
     }
 
     private fun openNativeFileViewer(call: MethodCall, result: MethodChannel.Result) {

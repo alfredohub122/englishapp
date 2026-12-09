@@ -17,6 +17,7 @@ import '../widgets/m3_switch.dart';
 import '../widgets/search_engine_picker.dart';
 import '../data_transfer.dart';
 import '../auth_service.dart';
+import '../services/browseit_notifications.dart';
 import 'app_info_screen.dart';
 import 'auth_screen.dart';
 import 'profile_screen.dart';
@@ -115,6 +116,23 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => const LanguageScreen()),
+                  ),
+                ),
+                FutureBuilder<bool>(
+                  future: BrowseItNotifications.hasPermission,
+                  builder: (context, snapshot) => _SettingsTile(
+                    icon: AppIcons.notifications,
+                    label: 'Notificações',
+                    subtitle: 'Player, respostas da IA e transferências',
+                    trailing: _SettingsValue(snapshot.data == true ? 'Ativas' : 'Ativar'),
+                    onTap: () async {
+                      final granted = await BrowseItNotifications.requestPermission();
+                      if (!granted) await BrowseItNotifications.openSettings();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(granted ? 'Notificações ativadas.' : 'Permite as notificações nas definições do Android.'),
+                      ));
+                    },
                   ),
                 ),
                 const _DefaultBrowserSettingsTile(),

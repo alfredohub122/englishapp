@@ -1,0 +1,5 @@
+Solar Icons by 480 Design
+Icon set: https://icon-sets.iconify.design/solar/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+Icon source API: https://api.iconify.design/solar/{icon}.svg
+BrowseIt caches the requested SVG files in application support storage for offline reuse.

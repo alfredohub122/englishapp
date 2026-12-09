@@ -57,6 +57,17 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       if (_isAudio) await MediaLibraryService.restoreRecentTrackId();
       final loaded = await MediaLibraryService.query(widget.kind);
       final items = _newestFirst ? loaded : (loaded.toList()..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase())));
+      if (_isAudio && MediaLibraryService.currentTrack.value == null) {
+        final recentId = MediaLibraryService.recentTrackId.value;
+        if (recentId != null) {
+          for (final item in items) {
+            if (item.id == recentId) {
+              await MediaLibraryService.restore(item, queue: items);
+              break;
+            }
+          }
+        }
+      }
       if (!mounted) return;
       setState(() { _entries = items; _loading = false; });
     } catch (error) {
@@ -70,11 +81,12 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     return value.contains(_query);
   }).toList(growable: false);
 
-  Future<void> _play(MediaFileEntry entry) async {
+  Future<void> _play(MediaFileEntry entry, {List<MediaFileEntry>? queue}) async {
+    final activeQueue = queue ?? _filtered;
     try {
-      await MediaLibraryService.play(entry);
+      await MediaLibraryService.play(entry, queue: activeQueue);
       if (!mounted) return;
-      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => MusicPlayerScreen(track: entry, queue: _filtered)));
+      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => MusicPlayerScreen(track: entry, queue: activeQueue)));
     } catch (error) {
       _message('Não foi possível reproduzir esta música: $error');
     }
@@ -167,7 +179,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   Future<void> _shuffleAll() async {
     if (_filtered.isEmpty) return;
     final shuffled = _filtered.toList()..shuffle(math.Random());
-    await _play(shuffled.first);
+    await _play(shuffled.first, queue: shuffled);
   }
 
   void _showMusicSettings() {

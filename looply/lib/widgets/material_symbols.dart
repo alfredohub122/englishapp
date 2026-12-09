@@ -50,6 +50,7 @@ class AppIcons {
   static const IconData menu = Symbols.menu_rounded;
   static const IconData microphone = Symbols.mic_rounded;
   static const IconData moon = Symbols.dark_mode_rounded;
+  static const IconData notifications = Symbols.notifications_rounded;
   static const IconData palette = Symbols.palette_rounded;
   static const IconData pencilSimple = Symbols.edit_rounded;
   static const IconData plus = Symbols.add_rounded;
@@ -187,6 +188,7 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.menu.codePoint: 'menu-options',
     AppIcons.microphone.codePoint: 'mail',
     AppIcons.moon.codePoint: 'moon',
+    AppIcons.notifications.codePoint: 'notifications',
     AppIcons.palette.codePoint: 'theme',
     AppIcons.pencilSimple.codePoint: 'paper',
     AppIcons.plus.codePoint: 'plus',
