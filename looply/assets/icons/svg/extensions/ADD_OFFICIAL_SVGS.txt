@@ -1,1 +1,0 @@
-Adicionar nesta pasta os SVGs oficiais: bitwarden.svg, lastpass.svg, dark-reader.svg, todoist.svg, google-docs-offline.svg, onetab.svg, grammarly.svg, consent-o-matic.svg, honey.svg e camelizer.svg.

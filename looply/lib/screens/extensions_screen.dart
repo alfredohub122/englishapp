@@ -397,25 +397,88 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
   Widget _chromeBrandCard(_ChromeExtensionBrand brand) {
     return GestureDetector(
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: settingsCardColor(context),
-        showDragHandle: true,
-        builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 45, fallback: 'extensions'), const SizedBox(width: 13), Expanded(child: Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)))]),
-          const SizedBox(height: 12),
-          Text(brand.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
-          const SizedBox(height: 10),
-          Text('Logótipo oficial: assets/icons/svg/extensions/${brand.asset}.svg', style: TextStyle(color: mutedText(context), fontSize: 11)),
-          const SizedBox(height: 15),
-          GestureDetector(onTap: () { Navigator.pop(sheetContext); openOrbitTab(context, 'https://chromewebstore.google.com/search/${Uri.encodeComponent(brand.name)}', title: 'Chrome Web Store'); }, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Center(child: Text('Ver na Chrome Web Store', style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600))))),
-        ])))),
-      child: Container(margin: const EdgeInsets.only(bottom: 7), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Row(children: [
-        BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 38, fallback: 'extensions'),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), Text(brand.category, style: TextStyle(color: mutedText(context), fontSize: 11))])),
-        AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),
-      ])),
+      onTap: () {
+        showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: settingsCardColor(context),
+          showDragHandle: true,
+          builder: (sheetContext) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 45, fallback: 'extensions'),
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Text(
+                            brand.name,
+                            style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(brand.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Ícone: assets/icons/svg/extensions/${brand.asset}.svg',
+                      style: TextStyle(color: mutedText(context), fontSize: 11),
+                    ),
+                    const SizedBox(height: 15),
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        openOrbitTab(
+                          context,
+                          'https://chromewebstore.google.com/search/${Uri.encodeComponent(brand.name)}',
+                          title: 'Chrome Web Store',
+                        );
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)),
+                        child: Center(
+                          child: Text(
+                            'Ver na Chrome Web Store',
+                            style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
+        child: Row(
+          children: [
+            BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 38, fallback: 'extensions'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  Text(brand.category, style: TextStyle(color: mutedText(context), fontSize: 11)),
+                ],
+              ),
+            ),
+            AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),
+          ],
+        ),
+      ),
     );
   }
 

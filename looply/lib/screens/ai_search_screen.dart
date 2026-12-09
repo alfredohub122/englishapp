@@ -102,6 +102,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
 
   @override
   void dispose() {
+    unawaited(LocalAiModelsService.stopGeneration(unload: true));
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamBuffer.clear();
@@ -148,6 +149,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
   }
 
   void _startNewConversation() {
+    unawaited(LocalAiModelsService.stopGeneration());
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamUpdateTimer = null;
