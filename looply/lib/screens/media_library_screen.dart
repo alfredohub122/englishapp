@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
+import '../shell/slide_up_push_route.dart';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'dart:typed_data';
 
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
+import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import '../services/media_library_service.dart';
 import '../theme.dart';
@@ -68,7 +74,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     try {
       await MediaLibraryService.play(entry);
       if (!mounted) return;
-      Navigator.of(context).push<void>(CupertinoPageRoute<void>(builder: (_) => MusicPlayerScreen(track: entry, queue: _filtered)));
+      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => MusicPlayerScreen(track: entry, queue: _filtered)));
     } catch (error) {
       _message('Não foi possível reproduzir esta música: $error');
     }
@@ -119,12 +125,14 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
               child: Row(children: [
                 Expanded(child: Text(_isAudio ? 'Biblioteca' : widget.title, style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
                 GestureDetector(onTap: () => showSearch(context: context, delegate: _MediaSearchDelegate(onSubmit: (value) { _search.text = value; })), child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
-                if (_isAudio) Container(decoration: BoxDecoration(border: Border.all(color: lineColor(context).withOpacity(.65)), borderRadius: BorderRadius.circular(24)), child: Row(children: [
-                  GestureDetector(onTap: _showMusicSettings, child: const Padding(padding: EdgeInsets.symmetric(horizontal: 13, vertical: 8), child: AppSvgIcon('settings', size: 22))),
-                  Container(width: 1, height: 25, color: lineColor(context).withOpacity(.65)),
-                  GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: const Padding(padding: EdgeInsets.symmetric(horizontal: 13, vertical: 8), child: AppSvgIcon('close', size: 22))),
-                ]))
-                else GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('close', color: text, size: 23))),
+                Container(
+                  decoration: BoxDecoration(border: Border.all(color: lineColor(context).withOpacity(.65)), borderRadius: BorderRadius.circular(24)),
+                  child: Row(children: [
+                    GestureDetector(onTap: _showMusicSettings, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), child: AppSvgIcon('settings', color: text, size: 22))),
+                    Container(width: 1, height: 25, color: lineColor(context).withOpacity(.65)),
+                    GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), child: AppSvgIcon('close', color: text, size: 22))),
+                  ]),
+                ),
               ]),
             ),
             if (_isAudio) _MusicTabs(selected: _tab, onSelect: (value) => setState(() => _tab = value)),
@@ -148,7 +156,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
             Expanded(child: RefreshIndicator.adaptive(onRefresh: _load, child: body)),
             if (_isAudio) _MiniPlayer(onTap: () {
               final current = MediaLibraryService.currentTrack.value;
-              if (current != null) Navigator.of(context).push<void>(CupertinoPageRoute<void>(builder: (_) => MusicPlayerScreen(track: current, queue: items)));
+              if (current != null) Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => MusicPlayerScreen(track: current, queue: items)));
             }),
           ],
         ),
@@ -188,6 +196,40 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     if (_isAudio && _tab == 3) {
       return _groupList(_groups((item) => item.album), 'Álbum');
     }
+    if (!_isAudio && (widget.kind == 'video' || widget.kind == 'image')) {
+      return MasonryGridView.count(
+        crossAxisCount: 2,
+        mainAxisSpacing: 9,
+        crossAxisSpacing: 9,
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          final aspect = item.width > 0 && item.height > 0
+              ? (item.width / item.height).clamp(.58, 1.45).toDouble()
+              : (index.isEven ? .78 : 1.05);
+          return GestureDetector(
+            onTap: () => _open(item),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: AspectRatio(
+                aspectRatio: aspect,
+                child: Stack(fit: StackFit.expand, children: [
+                  if (item.thumbnail != null)
+                    Image.memory(item.thumbnail!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _thumbnailFallback(context, item))
+                  else
+                    _thumbnailFallback(context, item),
+                  if (widget.kind == 'video') ...[
+                    Align(alignment: Alignment.center, child: Container(width: 38, height: 38, decoration: BoxDecoration(color: Colors.black.withOpacity(.48), shape: BoxShape.circle), child: const Center(child: AppSvgIcon('play', color: Colors.white, size: 22)))),
+                    Positioned(left: 8, bottom: 7, right: 8, child: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, shadows: [Shadow(color: Colors.black87, blurRadius: 5)]))),
+                  ],
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+    }
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 3, 16, 25),
@@ -200,6 +242,12 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       ),
     );
   }
+
+  Widget _thumbnailFallback(BuildContext context, MediaFileEntry item) => Container(
+        color: pillColor(context),
+        alignment: Alignment.center,
+        child: AppSvgIcon(_isAudio ? 'music' : widget.kind == 'video' ? 'video' : 'photo', color: mutedText(context), size: 30),
+      );
 
   Widget _groupList(Map<String, List<MediaFileEntry>> groups, String label) {
     final text = mainText(context);
@@ -277,6 +325,8 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
   int _duration = 0;
   bool _dragging = false;
   late MediaFileEntry _track;
+  Color _playerColor = const Color(0xFF4B392E);
+  bool _loadingLyrics = false;
 
   @override
   void initState() {
@@ -284,10 +334,101 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     _track = widget.track;
     _timer = Timer.periodic(const Duration(milliseconds: 450), (_) => _refresh());
     _refresh();
+    _loadDominantColor(_track.artwork);
   }
 
   @override
-  void dispose() { _timer?.cancel(); super.dispose(); }
+  void dispose() {
+    _timer?.cancel();
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+    ));
+    super.dispose();
+  }
+
+  Future<void> _loadDominantColor(Uint8List? bytes) async {
+    if (bytes == null || bytes.isEmpty) return;
+    try {
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 24, targetHeight: 24);
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      codec.dispose();
+      if (data == null) return;
+      var red = 0, green = 0, blue = 0, count = 0;
+      for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
+        final alpha = data.getUint8(i + 3);
+        if (alpha < 100) continue;
+        red += data.getUint8(i);
+        green += data.getUint8(i + 1);
+        blue += data.getUint8(i + 2);
+        count++;
+      }
+      if (count == 0) return;
+      final sampled = Color.fromARGB(255, red ~/ count, green ~/ count, blue ~/ count);
+      final dark = Color.fromARGB(
+        255,
+        (sampled.red * .42).round(),
+        (sampled.green * .42).round(),
+        (sampled.blue * .42).round(),
+      );
+      if (!mounted) return;
+      setState(() => _playerColor = dark);
+      SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+        statusBarColor: dark,
+        systemNavigationBarColor: dark,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ));
+    } catch (_) {
+      // A capa pode ter um formato não suportado; mantém a cor de fallback.
+    }
+  }
+
+  Future<void> _showLyrics() async {
+    if (_loadingLyrics) return;
+    setState(() => _loadingLyrics = true);
+    try {
+      final artist = Uri.encodeComponent(_track.artist.trim());
+      final title = Uri.encodeComponent(_track.title.trim());
+      final uri = Uri.parse('https://api.lyrics.ovh/v1/$artist/$title');
+      final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) throw StateError('Letra indisponível para esta música.');
+      final decoded = jsonDecode(response.body);
+      final lyrics = decoded is Map ? decoded['lyrics']?.toString().trim() ?? '' : '';
+      if (lyrics.isEmpty) throw StateError('A API não encontrou a letra desta música.');
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: _playerColor,
+        showDragHandle: false,
+        builder: (sheetContext) => SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: .86,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 9, 20, 22),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Center(child: Container(width: 34, height: 4, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(99)))),
+                const SizedBox(height: 15),
+                Row(children: [Expanded(child: Text('Letra da música', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), GestureDetector(onTap: () => Navigator.pop(sheetContext), child: const AppSvgIcon('close', color: Colors.white, size: 24))]),
+                const SizedBox(height: 5),
+                Text('${_track.title} · ${_track.artist}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                const SizedBox(height: 15),
+                Expanded(child: SingleChildScrollView(child: SelectableText(lyrics, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.65)))),
+                const SizedBox(height: 8),
+                const Text('Letra fornecida por lyrics.ovh', style: TextStyle(color: Colors.white54, fontSize: 10)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+    } finally {
+      if (mounted) setState(() => _loadingLyrics = false);
+    }
+  }
 
   Future<void> _refresh() async {
     try {
@@ -305,6 +446,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     try {
       await MediaLibraryService.play(entry);
       if (mounted) setState(() { _track = entry; _position = 0; _duration = entry.duration; });
+      await _loadDominantColor(entry.artwork);
     } catch (_) {}
   }
 
@@ -314,17 +456,17 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
   Widget build(BuildContext context) {
     final text = Colors.white;
     return Scaffold(
-      backgroundColor: const Color(0xFF4B392E),
+      backgroundColor: _playerColor,
       body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 14, 22, 20), child: Column(children: [
         Row(children: [GestureDetector(onTap: () => Navigator.of(context).pop(), child: const AppSvgIcon('chevron-down', color: Colors.white, size: 26)), const Spacer(), const Text('A reproduzir', style: TextStyle(color: Colors.white70, fontSize: 14)), const Spacer(), GestureDetector(onTap: () => MediaLibraryService.stop(), child: const AppSvgIcon('more', color: Colors.white, size: 24))]),
         const Spacer(),
-        ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: double.infinity, constraints: const BoxConstraints(maxWidth: 410), height: 330, color: const Color(0xFF725849), child: _track.artwork != null ? Image.memory(_track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: AppSvgIcon('music', color: Colors.white, size: 112))) : const Center(child: AppSvgIcon('music', color: Colors.white, size: 112)))),
+        ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: double.infinity, constraints: const BoxConstraints(maxWidth: 410), height: 330, color: _playerColor.withOpacity(.72), child: _track.artwork != null ? Image.memory(_track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: AppSvgIcon('music', color: Colors.white, size: 112))) : const Center(child: AppSvgIcon('music', color: Colors.white, size: 112)))),
         const SizedBox(height: 31),
         Align(alignment: Alignment.centerLeft, child: Text(_track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 25, fontWeight: FontWeight.w700, height: 1.16))),
         const SizedBox(height: 6),
         Align(alignment: Alignment.centerLeft, child: Text(_track.artist, style: const TextStyle(color: Colors.white70, fontSize: 16))),
         const Spacer(),
-        Row(children: [const AppSvgIcon('heart', color: Colors.white, size: 26), const Spacer(), const Text('Fila de reprodução', style: TextStyle(color: Colors.white, fontSize: 13)), const Spacer(), const AppSvgIcon('more', color: Colors.white, size: 25)]),
+        Row(children: [const AppSvgIcon('heart', color: Colors.white, size: 26), const SizedBox(width: 18), GestureDetector(onTap: _loadingLyrics ? null : _showLyrics, child: _loadingLyrics ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const AppSvgIcon('lyrics', color: Colors.white, size: 24)), const Spacer(), const Text('Fila de reprodução', style: TextStyle(color: Colors.white, fontSize: 13)), const Spacer(), const AppSvgIcon('more', color: Colors.white, size: 25)]),
         Slider(value: _duration <= 0 ? 0 : _position.clamp(0, _duration).toDouble(), min: 0, max: (_duration > 0 ? _duration : 1).toDouble(), activeColor: Colors.white, inactiveColor: Colors.white30, onChangeStart: (_) => setState(() => _dragging = true), onChanged: (value) => setState(() => _position = value.round()), onChangeEnd: (value) { MediaLibraryService.seekTo(value.round()); setState(() => _dragging = false); }),
         Row(children: [Text(_time(_position), style: const TextStyle(color: Colors.white70, fontSize: 12)), const Spacer(), Text(_time(_duration), style: const TextStyle(color: Colors.white70, fontSize: 12))]),
         const SizedBox(height: 20),

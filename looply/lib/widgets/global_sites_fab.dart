@@ -1,8 +1,8 @@
 import 'dart:async';
+import '../shell/slide_up_push_route.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -158,7 +158,7 @@ class _GlobalSitesFloatingButtonState extends State<GlobalSitesFloatingButton> {
                   Navigator.of(sheetContext).pop();
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     browseItNavigatorKey.currentState?.push<void>(
-                      CupertinoPageRoute<void>(builder: (_) => const AiSearchScreen()),
+                      BrowseItSlideUpRoute<void>(builder: (_) => const AiSearchScreen()),
                     );
                   });
                 },

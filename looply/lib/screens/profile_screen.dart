@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
+import '../shell/slide_up_push_route.dart';
 
 import '../auth_service.dart';
 import '../theme.dart';
@@ -16,7 +16,7 @@ class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   void _open(BuildContext context, Widget page) => Navigator.of(context).push<void>(
-        CupertinoPageRoute<void>(builder: (_) => page),
+        BrowseItSlideUpRoute<void>(builder: (_) => page),
       );
 
   @override

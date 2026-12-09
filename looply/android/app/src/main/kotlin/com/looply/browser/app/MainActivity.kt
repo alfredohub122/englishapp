@@ -1,7 +1,6 @@
 package com.looply.browser.app
 
 import android.app.UiModeManager
-import android.app.ActivityManager
 import android.Manifest
 import android.app.AlertDialog
 import android.app.role.RoleManager
@@ -26,6 +25,7 @@ import kotlinx.coroutines.launch
 import java.security.SecureRandom
 import java.io.File
 import android.util.Base64
+import android.util.Size
 import android.content.Context
 import android.content.Intent
 import android.content.ContentValues
@@ -36,6 +36,7 @@ import android.database.Cursor
 import android.provider.MediaStore
 import android.os.Environment
 import java.io.FileInputStream
+import java.io.ByteArrayOutputStream
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
@@ -168,33 +169,6 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         nativeUiChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-        // Expose Android's real memory figures to the local LLM guard. This
-        // avoids initializing Vulkan only to read RAM while inference is CPU-only.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/device_memory")
-            .setMethodCallHandler { call, result ->
-                if (call.method != "read") {
-                    result.notImplemented()
-                } else {
-                    try {
-                        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                        val memoryInfo = ActivityManager.MemoryInfo()
-                        manager.getMemoryInfo(memoryInfo)
-                        result.success(
-                            hashMapOf<String, Any>(
-                                "availableBytes" to memoryInfo.availMem,
-                                "totalBytes" to memoryInfo.totalMem,
-                                "lowMemory" to memoryInfo.lowMemory,
-                            ),
-                        )
-                    } catch (error: Exception) {
-                        result.error(
-                            "device_memory_unavailable",
-                            error.message ?: "Não foi possível consultar a memória do dispositivo.",
-                            null,
-                        )
-                    }
-                }
-            }
         nativeDownloadBridgeReady = false
         nativeDownloadChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/native_downloads").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -933,6 +907,16 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }.getOrNull()
                 } else null
+                val mediaThumbnail: ByteArray? = if (kind != "audio" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    runCatching {
+                        val bitmap = contentResolver.loadThumbnail(uri, Size(720, 900), null)
+                        ByteArrayOutputStream().use { output ->
+                            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)
+                            val bytes = output.toByteArray()
+                            if (bytes.isNotEmpty() && bytes.size <= 900 * 1024) bytes else null
+                        }
+                    }.getOrNull()
+                } else null
                 items.add(hashMapOf(
                     "id" to id.toString(),
                     "uri" to uri.toString(),
@@ -941,6 +925,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "artist" to if (artistIndex >= 0) cursor.getString(artistIndex).orEmpty() else "",
                     "album" to if (albumIndex >= 0) cursor.getString(albumIndex).orEmpty() else "",
                     "artwork" to artworkBytes,
+                    "thumbnail" to mediaThumbnail,
                     "mimeType" to if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else "",
                     "size" to if (sizeIndex >= 0) cursor.getLong(sizeIndex) else 0L,
                     "dateAdded" to if (dateIndex >= 0) cursor.getLong(dateIndex) else 0L,

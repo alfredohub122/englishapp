@@ -1,6 +1,6 @@
 import 'dart:async';
+import '../shell/slide_up_push_route.dart';
 
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/media_library_service.dart';
@@ -48,7 +48,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
     }
   }
 
-  void _open(Widget screen) => Navigator.of(context).push<void>(CupertinoPageRoute<void>(builder: (_) => screen));
+  void _open(Widget screen) => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => screen));
 
   Future<void> _playTrack(MediaFileEntry item) async {
     try {
@@ -86,19 +86,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 _ToolShortcut(title: 'Vídeos', icon: 'video', color: const Color(0xFF9054D8), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
                 _ToolShortcut(title: 'Documentos', icon: 'document-text', color: const Color(0xFFE5B300), onTap: () => _open(const DocumentsScreen())),
                 _ToolShortcut(title: 'Galeria', icon: 'photo', color: const Color(0xFF3B9C82), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
+                _ToolShortcut(title: 'Utilitários', icon: 'calculator', color: const Color(0xFF4B6CCB), onTap: () => _open(const UtilitiesScreen())),
               ]),
-            )),
-          ],
-          if (show('Utilitários Calculadora Conversor')) ...[
-            const SizedBox(height: 16),
-            _sectionCard(context, title: 'Mais ferramentas', trailing: 'Abrir', onTrailing: () => _open(const UtilitiesScreen()), child: GestureDetector(
-              onTap: () => _open(const UtilitiesScreen()),
-              child: Padding(padding: const EdgeInsets.fromLTRB(14, 1, 14, 15), child: Row(children: [
-                Container(width: 46, height: 46, decoration: BoxDecoration(color: const Color(0xFF4B6CCB).withOpacity(.13), borderRadius: BorderRadius.circular(13)), child: const Center(child: AppSvgIcon('tools', color: Color(0xFF4B6CCB), size: 25))),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Utilitários', style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w600)), Text('Calculadora e conversores', style: TextStyle(color: muted, fontSize: 11.5))])),
-                AppSvgIcon('chevron-right', color: muted, size: 18),
-              ])),
             )),
           ],
         ])),

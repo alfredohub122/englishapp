@@ -1,9 +1,11 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+import '../shell/slide_up_push_route.dart';
 
 import '../services/news_service.dart';
 import '../theme.dart';
-import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 import 'news_article_screen.dart';
 
 class NewsFeedSection extends StatefulWidget {
@@ -17,6 +19,28 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
   List<NewsArticle> _articles = const <NewsArticle>[];
   bool _loading = true;
   bool _failed = false;
+  String _category = 'Para si';
+
+  static const List<String> _categories = <String>[
+    'Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade',
+  ];
+
+  bool _matchesCategory(NewsArticle article) {
+    if (_category == 'Para si') return true;
+    final text = '${article.title} ${article.summary} ${article.publisher}'.toLowerCase();
+    switch (_category) {
+      case 'Futebol':
+        return RegExp(r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf)\b').hasMatch(text);
+      case 'Política':
+        return RegExp(r'\b(política|politica|eleição|eleicoes|presidente|governo|parlamento|partido|election|minister)\b').hasMatch(text);
+      case 'Sociedade':
+        return RegExp(r'\b(sociedade|community|educação|saúde|hospital|crime|justiça|society|school|people)\b').hasMatch(text);
+      case 'Vídeo curto':
+        return article.imageUrl != null && RegExp(r'\b(video|vídeo|watch|footage|clip)\b').hasMatch(text);
+      default:
+        return true;
+    }
+  }
 
   @override
   void initState() {
@@ -46,9 +70,7 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   void _open(NewsArticle article) {
-    Navigator.of(context).push<void>(
-      CupertinoPageRoute<void>(builder: (_) => NewsArticleScreen(article: article)),
-    );
+    Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => NewsArticleScreen(article: article)));
   }
 
   @override
@@ -56,6 +78,7 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
     final text = mainText(context);
     final muted = mutedText(context);
     final surface = settingsCardColor(context);
+    final visibleArticles = _articles.where(_matchesCategory).toList(growable: false);
 
     if (_loading && _articles.isEmpty) {
       return Container(
@@ -72,7 +95,7 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
         padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
         decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)),
         child: Column(children: [
-          AppMaterialIcon(AppIcons.wifiSlash, size: 25, color: muted),
+          AppSvgIcon('search-engine', size: 25, color: muted),
           const SizedBox(height: 9),
           Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
@@ -83,18 +106,46 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
-      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(25)),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var index = 0; index < _articles.length; index++) ...[
-            _NewsTile(
-              article: _articles[index],
-              relativeDate: _relativeDate(_articles[index].publishedAt),
-              onTap: () => _open(_articles[index]),
+          SizedBox(
+            height: 42,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final category in _categories)
+                  GestureDetector(
+                    onTap: () => setState(() => _category = category),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                        Text(category, style: TextStyle(color: _category == category ? text : muted, fontSize: 13, fontWeight: _category == category ? FontWeight.w700 : FontWeight.w400)),
+                        const SizedBox(height: 7),
+                        Container(width: math.max(28.0, category.length * 6.8), height: 2.5, decoration: BoxDecoration(color: _category == category ? text : Colors.transparent, borderRadius: BorderRadius.circular(99))),
+                      ]),
+                    ),
+                  ),
+              ],
             ),
-            if (index < _articles.length - 1)
-              Divider(height: 1, indent: 2, endIndent: 2, color: lineColor(context)),
-          ],
+          ),
+          Divider(height: 1, color: lineColor(context)),
+          if (visibleArticles.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+            )
+          else
+            for (var index = 0; index < visibleArticles.length; index++) ...[
+              _NewsTile(
+                article: visibleArticles[index],
+                relativeDate: _relativeDate(visibleArticles[index].publishedAt),
+                onTap: () => _open(visibleArticles[index]),
+              ),
+              if (index < visibleArticles.length - 1)
+                Divider(height: 1, indent: 2, endIndent: 2, color: lineColor(context)),
+            ],
         ],
       ),
     );
@@ -144,7 +195,7 @@ class _NewsTile extends StatelessWidget {
                   child: article.imageUrl == null
                       ? ColoredBox(
                           color: pillColor(context),
-                          child: Center(child: AppMaterialIcon(AppIcons.browser, color: muted, size: 25)),
+                          child: Center(child: AppSvgIcon('search-engine', color: muted, size: 25)),
                         )
                       : Image.network(
                           article.imageUrl!,
@@ -158,7 +209,7 @@ class _NewsTile extends StatelessWidget {
                                 ),
                           errorBuilder: (_, __, ___) => ColoredBox(
                             color: pillColor(context),
-                            child: Center(child: AppMaterialIcon(AppIcons.browser, color: muted, size: 25)),
+                            child: Center(child: AppSvgIcon('search-engine', color: muted, size: 25)),
                           ),
                         ),
                 ),

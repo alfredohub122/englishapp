@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,7 +18,6 @@ class LocalAiModelDefinition {
     required this.fileName,
     required this.iconUrl,
     required this.description,
-    this.chatTemplate = 'chatml',
   });
 
   final String id;
@@ -32,7 +30,6 @@ class LocalAiModelDefinition {
   final String fileName;
   final String iconUrl;
   final String description;
-  final String chatTemplate;
 }
 
 /// Model weights are downloaded only after the user asks for them and are
@@ -42,7 +39,6 @@ class LocalAiModelsService {
 
   static const String _selectedKey = 'browseit_local_ai_selected_model';
   static final ValueNotifier<String?> activeModelId = ValueNotifier<String?>(null);
-  static const MethodChannel _memoryChannel = MethodChannel('looply/device_memory');
 
   static const List<LocalAiModelDefinition> catalog = <LocalAiModelDefinition>[
     LocalAiModelDefinition(
@@ -71,7 +67,7 @@ class LocalAiModelsService {
     ),
     LocalAiModelDefinition(
       id: 'smollm2_17b',
-      name: 'SmolLM2 1.7B Instruct',
+      name: 'SmolLM2 Instruct',
       publisher: 'Hugging Face',
       parameters: '1.7B',
       quantization: 'Q4_K_M',
@@ -83,7 +79,7 @@ class LocalAiModelsService {
     ),
     LocalAiModelDefinition(
       id: 'smollm2_360m',
-      name: 'SmolLM2 360M Instruct',
+      name: 'SmolLM2 Instruct',
       publisher: 'Hugging Face',
       parameters: '360M',
       quantization: 'Q4_K_M',
@@ -104,7 +100,6 @@ class LocalAiModelsService {
       fileName: 'TinyLlama-1.1B.Q4_K_M.gguf',
       iconUrl: '',
       description: 'Assistente compacto para conversas e pedidos simples. Foi pensado para funcionar com menos memória do que modelos maiores.',
-      chatTemplate: 'llama2',
     ),
     LocalAiModelDefinition(
       id: 'qwen25_15b',
@@ -129,61 +124,12 @@ class LocalAiModelsService {
       fileName: 'gemma-2-2b-it-Q4_K_M.gguf',
       iconUrl: '',
       description: 'Modelo de instruções com mais capacidade para redação, explicações e tarefas de linguagem. Requer mais armazenamento e memória.',
-      chatTemplate: 'gemma',
     ),
   ];
 
   static LlamaController? _controller;
   static String? _loadedModelId;
   static bool _selectedRestored = false;
-  static bool _generating = false;
-  static bool _cancelRequested = false;
-  static Completer<void>? _generationDone;
-
-  static const int _mb = 1024 * 1024;
-
-  // Limites conservadores: o tamanho do GGUF não representa toda a RAM
-  // necessária durante a inferência. O contexto e o runtime também ocupam memória.
-  static int _minimumFreeRamBytes(String id) => switch (id) {
-        'smollm2_360m' => 560 * _mb,
-        'qwen2_5_05b' => 900 * _mb,
-        'qwen3_06b' => 1050 * _mb,
-        'tinyllama_11b' => 1450 * _mb,
-        'smollm2_17b' => 1900 * _mb,
-        'qwen25_15b' => 1900 * _mb,
-        'gemma2_2b' => 2400 * _mb,
-        _ => 1200 * _mb,
-      };
-
-  static int _minimumTotalRamBytes(String id) => switch (id) {
-        'smollm2_360m' => 2 * 1024 * _mb,
-        'qwen2_5_05b' || 'qwen3_06b' => 3 * 1024 * _mb,
-        'tinyllama_11b' => 4 * 1024 * _mb,
-        'smollm2_17b' || 'qwen25_15b' => 6 * 1024 * _mb,
-        'gemma2_2b' => 8 * 1024 * _mb,
-        _ => 4 * 1024 * _mb,
-      };
-
-  static Future<Map<String, Object>> _readAndroidMemory() async {
-    try {
-      final values = await _memoryChannel.invokeMapMethod<String, Object>('read');
-      if (values == null) throw StateError('O Android não devolveu os dados de memória.');
-      final available = values['availableBytes'];
-      final total = values['totalBytes'];
-      if (available is! num || total is! num) {
-        throw StateError('Os dados de memória recebidos do Android são inválidos.');
-      }
-      return <String, Object>{
-        'availableBytes': available.toInt(),
-        'totalBytes': total.toInt(),
-        'lowMemory': values['lowMemory'] == true,
-      };
-    } on PlatformException catch (error) {
-      throw StateError(error.message ?? 'Não foi possível consultar a memória do telemóvel.');
-    } on MissingPluginException {
-      throw StateError('O módulo de memória do BrowseIt não está disponível nesta versão. Recompila a aplicação.');
-    }
-  }
 
   static Future<Directory> _modelsDirectory() async {
     final root = await getApplicationSupportDirectory();
@@ -208,7 +154,7 @@ class LocalAiModelsService {
     final model = definition(id);
     if (model == null) return false;
     final file = await modelFile(model);
-    return _isValidGguf(file);
+    return file.exists();
   }
 
   static Future<Map<String, bool>> installedModels() async {
@@ -249,26 +195,6 @@ class LocalAiModelsService {
     await _disposeController();
   }
 
-  static Future<bool> _isValidGguf(File file) async {
-    if (!await file.exists()) return false;
-    try {
-      if (await file.length() < 32 * 1024 * 1024) return false;
-      final handle = await file.open(mode: FileMode.read);
-      try {
-        final header = await handle.read(4);
-        return header.length == 4 &&
-            header[0] == 0x47 && // G
-            header[1] == 0x47 && // G
-            header[2] == 0x55 && // U
-            header[3] == 0x46;   // F
-      } finally {
-        await handle.close();
-      }
-    } catch (_) {
-      return false;
-    }
-  }
-
   static Future<void> download(
     String id, {
     required void Function(double progress) onProgress,
@@ -276,11 +202,10 @@ class LocalAiModelsService {
     final model = definition(id);
     if (model == null) throw ArgumentError('Modelo desconhecido.');
     final target = await modelFile(model);
-    if (await _isValidGguf(target)) {
+    if (await target.exists() && await target.length() > 1024 * 1024) {
       onProgress(1);
       return;
     }
-    if (await target.exists()) await target.delete();
 
     final partial = File('${target.path}.part');
     if (await partial.exists()) await partial.delete();
@@ -306,8 +231,8 @@ class LocalAiModelsService {
       await sink.close();
       sink = null;
       final actualLength = await partial.length();
-      if (actualLength < 32 * 1024 * 1024 || !await _isValidGguf(partial)) {
-        throw const FileSystemException('O ficheiro recebido não é um modelo GGUF válido. Verifica a ligação e tenta novamente.');
+      if (actualLength < 32 * 1024 * 1024) {
+        throw const FileSystemException('O ficheiro descarregado é demasiado pequeno para ser um modelo GGUF válido.');
       }
       if (await target.exists()) await target.delete();
       await partial.rename(target.path);
@@ -338,150 +263,77 @@ class LocalAiModelsService {
     String prompt, {
     required void Function(String token) onToken,
   }) async {
-    if (_generating) {
-      throw StateError('Já existe uma resposta local em execução. Aguarda que termine.');
+    await restoreSelected();
+    final id = activeModelId.value;
+    if (id == null) throw StateError('Ainda não selecionaste um modelo local. Abre Definições > Modelos de IA.');
+    final model = definition(id);
+    if (model == null || !await isDownloaded(id)) {
+      throw StateError('O modelo selecionado já não está instalado. Abre Modelos de IA para o descarregar novamente.');
     }
 
-    final generationDone = Completer<void>();
-    _generationDone = generationDone;
-    _generating = true;
-    _cancelRequested = false;
-
-    try {
-      if (!Platform.isAndroid) {
-        throw UnsupportedError('A execução local de modelos está disponível apenas no Android.');
-      }
-      await restoreSelected();
-      final id = activeModelId.value;
-      if (id == null) {
-        throw StateError('Ainda não selecionaste um modelo local. Abre Modelos de IA, descarrega um modelo e seleciona-o.');
-      }
-      final model = definition(id);
-      if (model == null || !await isDownloaded(id)) {
-        throw StateError('O modelo selecionado já não está instalado. Abre Modelos de IA para o descarregar novamente.');
-      }
-      if (_cancelRequested) throw StateError('Geração cancelada.');
-
-      if (_controller == null || _loadedModelId != id) {
-        await _disposeController();
-        if (_cancelRequested) throw StateError('Geração cancelada.');
-
-        final file = await modelFile(model);
-        if (!await _isValidGguf(file)) {
-          throw StateError('O ficheiro do modelo está incompleto ou inválido. Apaga-o e descarrega-o novamente.');
-        }
-
-        final controller = LlamaController();
-        try {
-          // Query ActivityManager directly. The model runs on CPU, so creating
-          // a Vulkan context merely to inspect RAM is unnecessary on low-end phones.
-          final memory = await _readAndroidMemory();
-          final freeRam = memory['availableBytes'] as int;
-          final totalRam = memory['totalBytes'] as int;
-          final lowMemory = memory['lowMemory'] as bool;
-          final requiredFree = _minimumFreeRamBytes(id);
-          final requiredTotal = _minimumTotalRamBytes(id);
-
-          if (lowMemory) {
-            throw StateError('O Android está em modo de pouca memória. Fecha outras aplicações e tenta novamente.');
-          }
-          if (totalRam <= 0 || freeRam < 0) {
-            throw StateError('Não foi possível confirmar a memória disponível. Para proteger o telemóvel, o modelo não será iniciado.');
-          }
-          if (totalRam < requiredTotal) {
-            throw StateError(
-              'Este modelo exige mais memória do que o telemóvel disponibiliza. Escolhe SmolLM2 360M.',
-            );
-          }
-          if (freeRam < requiredFree) {
-            final availableMb = (freeRam / _mb).floor();
-            final requiredMb = (requiredFree / _mb).ceil();
-            throw StateError(
-              'Memória livre insuficiente ($availableMb MB disponíveis; $requiredMb MB recomendados). Fecha outras aplicações ou seleciona SmolLM2 360M.',
-            );
-          }
-          if (_cancelRequested) throw StateError('Geração cancelada.');
-
-          // CPU-only, one thread on devices with less headroom and a small
-          // context window to reduce native allocations and Android OOM risk.
-          final threadCount = freeRam >= 1800 * _mb ? 2 : 1;
-          final context = id == 'smollm2_360m' ? 512 : 768;
-          await controller.loadModel(
-            modelPath: file.path,
-            threads: threadCount,
-            contextSize: context,
-            gpuLayers: 0,
-          );
-          if (_cancelRequested) {
-            await controller.dispose();
-            throw StateError('Geração cancelada.');
-          }
-          _controller = controller;
-          _loadedModelId = id;
-        } catch (_) {
-          try { await controller.dispose(); } catch (_) {}
-          rethrow;
-        }
-      }
-
-      if (_cancelRequested) throw StateError('Geração cancelada.');
-      final controller = _controller;
-      if (controller == null) {
-        throw StateError('Não foi possível iniciar o motor local. Fecha e volta a abrir o ecrã de IA.');
-      }
-
-      final answer = StringBuffer();
-      final stream = controller.generateChat(
-        messages: <ChatMessage>[
-          ChatMessage(role: 'system', content: 'És o assistente local do BrowseIt. Responde em português claro, de forma útil e honesta. Quando não souberes, admite a incerteza.'),
-          ChatMessage(role: 'user', content: prompt),
-        ],
-        template: model.chatTemplate,
-        temperature: 0.6,
-        maxTokens: 128,
-      );
-      await for (final token in stream) {
-        if (_cancelRequested) break;
-        answer.write(token);
-        onToken(token);
-      }
-      if (_cancelRequested) throw StateError('Geração cancelada.');
-      final result = answer.toString().trim();
-      if (result.isEmpty) throw StateError('O modelo terminou sem gerar uma resposta.');
-      return result;
-    } catch (_) {
+    if (_controller == null || _loadedModelId != id) {
       await _disposeController();
-      rethrow;
-    } finally {
-      _generating = false;
-      if (!generationDone.isCompleted) generationDone.complete();
-      if (identical(_generationDone, generationDone)) _generationDone = null;
-    }
-  }
-
-  /// Stops the current inference. Set [unload] when leaving the AI screen so
-  /// model weights are released instead of remaining resident in phone RAM.
-  static Future<void> stopGeneration({bool unload = false}) async {
-    _cancelRequested = true;
-    final controller = _controller;
-    if (controller != null && _generating) {
+      final file = await modelFile(model);
+      final controller = LlamaController();
       try {
-        await controller.stop().timeout(const Duration(seconds: 8));
+        await controller.loadModel(
+          modelPath: file.path,
+          threads: Platform.numberOfProcessors.clamp(2, 4).toInt(),
+          contextSize: 2048,
+          gpuLayers: 0,
+        );
+        _controller = controller;
+        _loadedModelId = id;
       } catch (_) {
-        // The native stream may already have completed.
+        await controller.dispose();
+        rethrow;
       }
     }
 
-    final done = _generationDone;
-    if (_generating && done != null) {
-      try {
-        await done.future.timeout(const Duration(seconds: 12));
-      } catch (_) {
-        // Do not hold navigation indefinitely if native inference is unresponsive.
-      }
-    }
+    final answer = StringBuffer();
+    final chatTemplate = id.startsWith('gemma')
+        ? 'gemma'
+        : id.startsWith('tinyllama')
+            ? 'llama2'
+            : 'chatml';
+    const systemPrompt = '''És o assistente local do BrowseIt. A tua prioridade é responder com sentido, clareza e rigor.
 
-    if (unload && !_generating) await _disposeController();
+IDIOMA
+- Detecta o idioma da pergunta e responde no mesmo idioma, salvo pedido explícito de tradução.
+- Escreve de forma natural e idiomática; não mistures idiomas sem necessidade.
+- Se a pergunta estiver em português, usa português claro e natural, adequado a Angola.
+
+QUALIDADE
+- Responde diretamente ao pedido. Não comeces com frases vazias, elogios ou introduções artificiais.
+- Mantém cada frase relacionada com a pergunta. Nunca inventes nomes, acontecimentos, fontes ou detalhes para preencher espaço.
+- Se não souberes ou não tiveres contexto suficiente, diz exatamente o que falta em vez de improvisar.
+- Antes de terminar, verifica mentalmente se a resposta é coerente, gramatical e se realmente responde à pergunta.
+- Não repitas a pergunta nem acrescentes conselhos não solicitados.
+
+FORMATAÇÃO
+- Usa Markdown simples e válido: títulos curtos quando necessários, listas para passos e **negrito** apenas para termos importantes.
+- Usa blocos de código com a linguagem correta quando escreveres código.
+- Para exercícios, traduções ou frases, apresenta os resultados de forma organizada e fácil de ler.
+- Não uses tabelas para respostas curtas. Não exponhas raciocínio interno.
+
+LIMITES
+- És um modelo local com capacidade limitada. Não finjas ter pesquisado na Internet nem afirmes factos atuais sem dados fornecidos.''';
+    final stream = _controller!.generateChat(
+      messages: <ChatMessage>[
+        ChatMessage(role: 'system', content: systemPrompt),
+        ChatMessage(role: 'user', content: prompt.trim()),
+      ],
+      template: chatTemplate,
+      temperature: 0.42,
+      maxTokens: 768,
+    );
+    await for (final token in stream) {
+      answer.write(token);
+      onToken(token);
+    }
+    final result = answer.toString().trim();
+    if (result.isEmpty) throw StateError('O modelo terminou sem gerar uma resposta.');
+    return result;
   }
 
   static Future<void> _disposeController() async {
@@ -489,9 +341,6 @@ class LocalAiModelsService {
     _controller = null;
     _loadedModelId = null;
     if (current != null) {
-      if (current.isGenerating) {
-        try { await current.stop(); } catch (_) {}
-      }
       try {
         await current.dispose();
       } catch (_) {}

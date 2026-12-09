@@ -26,6 +26,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   bool _loadingInstalled = true;
   String? _searchError;
   String? _workingId;
+  String _extensionCategory = 'Todas';
 
   @override
   void initState() {
@@ -366,9 +367,37 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
           ])),
           Padding(padding: const EdgeInsets.fromLTRB(17, 0, 17, 10), child: Container(height: 45, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13), border: Border.all(color: lineColor(context).withOpacity(.5))), child: Row(children: [AppSvgIcon('search', color: muted, size: 19), const SizedBox(width: 9), Expanded(child: TextField(controller: _searchController, onSubmitted: _search, textInputAction: TextInputAction.search, style: TextStyle(color: text, fontSize: 14), decoration: InputDecoration(hintText: 'Pesquisar extensões', hintStyle: TextStyle(color: muted), border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero))), GestureDetector(onTap: _searching ? null : () => _search(_searchController.text), child: _searching ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : AppSvgIcon('search', color: text, size: 19))]))),
           Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(17, 0, 17, 26), children: [
-            Text('Extensões populares', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            for (final brand in _chromeExtensionBrands) _chromeBrandCard(brand),
+            Text('Explorar extensões', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 9),
+            SizedBox(height: 35, child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final category in <String>['Todas', ..._chromeExtensionBrands.map((item) => item.category).toSet()])
+                  GestureDetector(
+                    onTap: () => setState(() => _extensionCategory = category),
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _extensionCategory == category ? text : settingsCardColor(context),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: lineColor(context).withOpacity(.6)),
+                      ),
+                      child: Text(category, style: TextStyle(color: _extensionCategory == category ? bg : muted, fontSize: 11.5, fontWeight: _extensionCategory == category ? FontWeight.w700 : FontWeight.w500)),
+                    ),
+                  ),
+              ],
+            )),
+            const SizedBox(height: 12),
+            LayoutBuilder(builder: (context, constraints) {
+              final visible = _chromeExtensionBrands.where((brand) => _extensionCategory == 'Todas' || brand.category == _extensionCategory).toList(growable: false);
+              final cardWidth = (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [for (final brand in visible) SizedBox(width: cardWidth, child: _chromeBrandCard(brand))],
+              );
+            }),
             const SizedBox(height: 10),
             Container(padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Text('O motor WebView atual instala UserScripts. Extensões CRX da Chrome Web Store não são instaladas como no Chrome de computador.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.35))),
             const SizedBox(height: 18),
@@ -397,87 +426,34 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
   Widget _chromeBrandCard(_ChromeExtensionBrand brand) {
     return GestureDetector(
-      onTap: () {
-        showModalBottomSheet<void>(
-          context: context,
-          backgroundColor: settingsCardColor(context),
-          showDragHandle: true,
-          builder: (sheetContext) {
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 45, fallback: 'extensions'),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Text(
-                            brand.name,
-                            style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(brand.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Ícone: assets/icons/svg/extensions/${brand.asset}.svg',
-                      style: TextStyle(color: mutedText(context), fontSize: 11),
-                    ),
-                    const SizedBox(height: 15),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        openOrbitTab(
-                          context,
-                          'https://chromewebstore.google.com/search/${Uri.encodeComponent(brand.name)}',
-                          title: 'Chrome Web Store',
-                        );
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)),
-                        child: Center(
-                          child: Text(
-                            'Ver na Chrome Web Store',
-                            style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: settingsCardColor(context),
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 45, fallback: 'extensions'), const SizedBox(width: 13), Expanded(child: Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)))]),
+          const SizedBox(height: 12),
+          Text(brand.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+          const SizedBox(height: 10),
+          Text('Logótipo oficial: assets/icons/svg/extensions/${brand.asset}.svg', style: TextStyle(color: mutedText(context), fontSize: 11)),
+          const SizedBox(height: 15),
+          GestureDetector(onTap: () { Navigator.pop(sheetContext); openOrbitTab(context, 'https://chromewebstore.google.com/search/${Uri.encodeComponent(brand.name)}', title: 'Chrome Web Store'); }, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Center(child: Text('Ver na Chrome Web Store', style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600))))),
+        ])))),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 7),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
-        child: Row(
-          children: [
-            BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 38, fallback: 'extensions'),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  Text(brand.category, style: TextStyle(color: mutedText(context), fontSize: 11)),
-                ],
-              ),
-            ),
-            AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),
-          ],
-        ),
+        constraints: const BoxConstraints(minHeight: 105),
+        padding: const EdgeInsets.fromLTRB(11, 12, 9, 11),
+        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 32, fallback: 'extensions'),
+          const SizedBox(width: 8),
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(brand.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12, height: 1.15, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(brand.category, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 10)),
+          ])),
+          const SizedBox(width: 4),
+          AppSvgIcon('plus', size: 18, color: mutedText(context)),
+        ]),
       ),
     );
   }

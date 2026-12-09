@@ -1,7 +1,7 @@
 import 'dart:async';
+import '../shell/slide_up_push_route.dart';
 import 'dart:typed_data';
 
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -102,7 +102,6 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
 
   @override
   void dispose() {
-    unawaited(LocalAiModelsService.stopGeneration(unload: true));
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamBuffer.clear();
@@ -149,7 +148,6 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
   }
 
   void _startNewConversation() {
-    unawaited(LocalAiModelsService.stopGeneration());
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamUpdateTimer = null;
@@ -492,7 +490,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
                         onTap: () {
                           FocusScope.of(context).unfocus();
                           Navigator.of(context).push<void>(
-                            CupertinoPageRoute<void>(builder: (_) => const SearchScreen()),
+                            BrowseItSlideUpRoute<void>(builder: (_) => const SearchScreen()),
                           );
                         },
                         child: SizedBox(

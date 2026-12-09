@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
+import '../shell/slide_up_push_route.dart';
 import 'package:flutter/services.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 
@@ -114,7 +114,7 @@ class SettingsScreen extends StatelessWidget {
                     builder: (_, language, __) => _SettingsValue(language.nativeName),
                   ),
                   onTap: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => const LanguageScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => const LanguageScreen()),
                   ),
                 ),
                 const _DefaultBrowserSettingsTile(),
@@ -129,7 +129,7 @@ class SettingsScreen extends StatelessWidget {
                   label: 'Modelos de IA',
                   subtitle: 'Descarregar e usar modelos locais com llama.cpp',
                   onTap: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => const AiModelsScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => const AiModelsScreen()),
                   ),
                 ),
               ],
@@ -143,7 +143,7 @@ class SettingsScreen extends StatelessWidget {
                   label: 'Extensões',
                   subtitle: 'Explorar, instalar e gerir scripts',
                   onTap: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => const ExtensionsScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => const ExtensionsScreen()),
                   ),
                 ),
                 _SettingsTile(
@@ -151,7 +151,7 @@ class SettingsScreen extends StatelessWidget {
                   label: 'Status Saver',
                   subtitle: 'Gerir ficheiros e estados selecionados',
                   onTap: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => const StatusSaverScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => const StatusSaverScreen()),
                   ),
                 ),
               ],
@@ -247,7 +247,7 @@ class SettingsScreen extends StatelessWidget {
                   label: 'Segurança e privacidade',
                   subtitle: 'Sites bloqueados, PIN e palavras-passe',
                   onTap: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => const SecurityScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => const SecurityScreen()),
                   ),
                 ),
               ],
@@ -312,7 +312,7 @@ class SettingsScreen extends StatelessWidget {
                   label: appText('app_info'),
                   subtitle: 'BrowseIt',
                   onTap: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => const AppInfoScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => const AppInfoScreen()),
                   ),
                 ),
               ],
@@ -361,7 +361,7 @@ class SettingsScreen extends StatelessWidget {
   }
 
   void _openLibraryPage(BuildContext context, Widget page) {
-    Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => page));
+    Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => page));
   }
 
   String _themeLabel(ThemeMode mode, bool pureBlack) => switch (mode) { ThemeMode.light => appText('light'), ThemeMode.dark => pureBlack ? appText('deep_dark') : appText('dark'), _ => appText('automatic') };
@@ -391,7 +391,7 @@ class _AccountSummaryCard extends StatelessWidget {
         onTap: () {
           final page = user == null ? const AuthScreen() : const ProfileScreen();
           Navigator.of(context).push<void>(
-            CupertinoPageRoute<void>(builder: (_) => page),
+            BrowseItSlideUpRoute<void>(builder: (_) => page),
           );
         },
         child: Padding(

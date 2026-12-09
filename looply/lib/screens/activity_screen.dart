@@ -1,8 +1,8 @@
 import 'dart:async';
+import '../shell/slide_up_push_route.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 
@@ -154,7 +154,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 Expanded(child: Text(appText('recent'), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800))),
                 if (entries.isNotEmpty)
                   TextButton(
-                    onPressed: () => Navigator.of(context).push<void>(CupertinoPageRoute<void>(builder: (_) => const HistoryScreen())),
+                    onPressed: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const HistoryScreen())),
                     child: Text(appText('view_all')),
                   ),
               ],
@@ -755,7 +755,7 @@ class _VisitedSitesCard extends StatelessWidget {
         onTap: hosts.isEmpty
             ? null
             : () => Navigator.of(context).push<void>(
-                  CupertinoPageRoute<void>(builder: (_) => const SiteUsageDetailScreen()),
+                  BrowseItSlideUpRoute<void>(builder: (_) => const SiteUsageDetailScreen()),
                 ),
         borderRadius: BorderRadius.circular(22),
         child: Padding(

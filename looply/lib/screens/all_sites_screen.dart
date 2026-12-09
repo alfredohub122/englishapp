@@ -11,7 +11,6 @@ import '../models.dart';
 import '../theme.dart';
 import '../shell/browser_navigation.dart';
 import '../widgets/material_symbols.dart';
-import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 
 class AllSitesScreen extends StatefulWidget {
@@ -224,95 +223,69 @@ class _CategorySection extends StatelessWidget {
 }
 
 
-/// Atalho reutilizável da grelha de sites. Mantém a navegação do browser
-/// centralizada em openOrbitTab e não depende do widget privado do HomeScreen.
+/// Tile próprio desta tela: não depende de classes privadas de HomeScreen.
 class _AllSitesQuickSiteTile extends StatelessWidget {
   const _AllSitesQuickSiteTile({required this.site});
-
   final QuickSite site;
 
   @override
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(site.url);
     final host = uri?.host ?? '';
-    final favicon = site.faviconUrl ??
-        (host.isEmpty
+    final favicon = (site.faviconUrl?.trim().isNotEmpty ?? false)
+        ? site.faviconUrl!.trim()
+        : (host.isEmpty
             ? ''
             : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128');
 
-    Widget fallback() => Center(
-          child: AppSvgIcon(
-            'search-engine',
-            size: 27,
-            color: mutedText(context),
+    Widget fallback() => Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
+          child: Text(
+            site.name.isEmpty ? 'W' : site.name.substring(0, 1).toUpperCase(),
+            style: TextStyle(color: mainText(context), fontSize: 15, fontWeight: FontWeight.w700),
           ),
         );
 
-    Widget icon;
+    Widget logo;
     if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
       try {
-        icon = Image.memory(
-          base64Decode(site.iconBase64!),
-          width: 34,
-          height: 34,
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => fallback(),
-        );
+        logo = Image.memory(base64Decode(site.iconBase64!), width: 34, height: 34, fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => fallback());
       } catch (_) {
-        icon = fallback();
+        logo = fallback();
       }
     } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
-      icon = Image.asset(
-        site.assetPath!,
-        width: 34,
-        height: 34,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => fallback(),
-      );
+      logo = Image.asset(site.assetPath!, width: 34, height: 34, fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => fallback());
     } else if (favicon.isNotEmpty) {
-      icon = Image.network(
-        favicon,
-        width: 34,
-        height: 34,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => fallback(),
-      );
+      logo = Image.network(favicon, width: 34, height: 34, fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => fallback());
     } else {
-      icon = fallback();
+      logo = fallback();
     }
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => openOrbitTab(context, site.url, title: site.name),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          Container(
-            width: 43,
-            height: 43,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: settingsCardColor(context),
-            ),
-            alignment: Alignment.center,
-            child: ClipOval(child: icon),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            site.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: mainText(context),
-              fontSize: 10.5,
-            ),
-          ),
-        ],
-      ),
+      child: Column(mainAxisAlignment: MainAxisAlignment.start, children: [
+        Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: ClipOval(child: logo),
+        ),
+        const SizedBox(height: 3),
+        Text(site.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+            style: TextStyle(color: mainText(context), fontSize: 10.5)),
+      ]),
     );
   }
 }
+
 
 class _AddCustomSiteSheet extends StatefulWidget {
   const _AddCustomSiteSheet();

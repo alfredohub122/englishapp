@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
+import '../shell/slide_up_push_route.dart';
 import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 
@@ -60,7 +60,7 @@ class _GamesScreenState extends State<GamesScreen> {
   void _openDetails(CatalogGame game) {
     HapticFeedback.selectionClick();
     Navigator.of(context).push<void>(
-      CupertinoPageRoute<void>(builder: (_) => GameDetailScreen(game: game)),
+      BrowseItSlideUpRoute<void>(builder: (_) => GameDetailScreen(game: game)),
     );
   }
 

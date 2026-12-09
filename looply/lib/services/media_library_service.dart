@@ -19,6 +19,7 @@ class MediaFileEntry {
     required this.width,
     required this.height,
     this.artwork,
+    this.thumbnail,
   });
 
   final String id;
@@ -34,6 +35,7 @@ class MediaFileEntry {
   final int width;
   final int height;
   final Uint8List? artwork;
+  final Uint8List? thumbnail;
 
   factory MediaFileEntry.fromMap(Map<Object?, Object?> map) {
     int number(String key) => (map[key] as num?)?.toInt() ?? 0;
@@ -52,6 +54,7 @@ class MediaFileEntry {
       width: number('width'),
       height: number('height'),
       artwork: map['artwork'] is Uint8List ? map['artwork'] as Uint8List : null,
+      thumbnail: map['thumbnail'] is Uint8List ? map['thumbnail'] as Uint8List : null,
     );
   }
 

@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'shell/slide_up_push_route.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/services.dart';
 
 import 'models.dart';
@@ -1366,11 +1366,11 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
         onOpenAiSearch: () {
           aiSearchModeEnabled.value = true;
           Navigator.of(context).push<void>(
-            CupertinoPageRoute<void>(builder: (_) => const SearchScreen()),
+            BrowseItSlideUpRoute<void>(builder: (_) => const SearchScreen()),
           );
         },
         onOpenUtilities: () => Navigator.of(context).push<void>(
-          CupertinoPageRoute<void>(builder: (_) => const UtilitiesScreen()),
+          BrowseItSlideUpRoute<void>(builder: (_) => const UtilitiesScreen()),
         ),
         onHome: () => unawaited(_navigateToShellScreen(0)),
       ),

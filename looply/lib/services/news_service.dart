@@ -22,8 +22,8 @@ class NewsArticle {
   final DateTime? publishedAt;
 }
 
-/// Agrega RSS do Google News com foco em fontes reconhecidas e complementa
-/// as imagens a partir de og:image / twitter:image das páginas dos editores.
+/// Agrega feeds RSS públicos de editoras e complementa as imagens ausentes
+/// usando metadados Open Graph/Twitter da página original do artigo.
 /// O artigo integral continua alojado e pertence à respetiva publicação.
 class NewsService {
   NewsService._();
@@ -33,28 +33,19 @@ class NewsService {
     'Accept': 'application/rss+xml, application/xml, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5',
   };
 
-  static const String _trustedSourcesQuery =
-      '(site:reuters.com OR site:apnews.com OR site:bbc.com OR site:bbc.co.uk OR site:dw.com '
-      'OR site:voaportugues.com OR site:africanews.com OR site:euronews.com '
-      'OR site:aljazeera.com OR site:theguardian.com)';
+  static const List<String> _publicFeeds = <String>[
+    'https://feeds.bbci.co.uk/news/world/africa/rss.xml',
+    'https://feeds.bbci.co.uk/news/world/rss.xml',
+    'https://www.aljazeera.com/xml/rss/all.xml',
+    'https://rss.dw.com/xml/rss-en-all',
+    'https://www.euronews.com/rss',
+    'https://www.theguardian.com/world/rss',
+  ];
 
   static Future<List<NewsArticle>> fetchLatest() async {
-    const edition = <String, String>{
-      'hl': 'pt-PT',
-      'gl': 'AO',
-      'ceid': 'AO:pt-PT',
-    };
-
-    final feeds = await Future.wait<List<NewsArticle>>([
-      _fetch(Uri.https('news.google.com', '/rss/search', <String, String>{
-        ...edition,
-        'q': 'Angola OR África OR Portugal $_trustedSourcesQuery',
-      })),
-      _fetch(Uri.https('news.google.com', '/rss/search', <String, String>{
-        ...edition,
-        'q': 'mundo OR economia OR ciência OR tecnologia $_trustedSourcesQuery',
-      })),
-    ]);
+    final feeds = await Future.wait<List<NewsArticle>>(
+      _publicFeeds.map((value) => _fetch(Uri.parse(value))),
+    );
 
     final combined = <NewsArticle>[];
     final seen = <String>{};
@@ -62,13 +53,6 @@ class NewsService {
       for (final article in feed) {
         if (seen.add(article.url)) combined.add(article);
       }
-    }
-
-    // Último recurso: mantém o feed editorial do Google News quando a
-    // pesquisa filtrada não está disponível na região ou na rede do utilizador.
-    if (combined.isEmpty) {
-      final fallback = await _fetch(Uri.https('news.google.com', '/rss', edition));
-      combined.addAll(fallback);
     }
 
     combined.sort((a, b) {
@@ -80,7 +64,7 @@ class NewsService {
       return bDate.compareTo(aDate);
     });
 
-    final articles = combined.take(12).toList(growable: true);
+    final articles = combined.take(30).toList(growable: true);
     await _hydrateMissingImages(articles);
     return articles;
   }

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
+import '../shell/slide_up_push_route.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:math' as math;
@@ -235,7 +235,7 @@ class LooplyDrawer extends StatelessWidget {
     // Espera o movimento push terminar antes de apresentar a página.
     await Future<void>.delayed(const Duration(milliseconds: 520));
     if (!navigator.mounted) return;
-    await navigator.push<void>(CupertinoPageRoute<void>(builder: (_) => page));
+    await navigator.push<void>(BrowseItSlideUpRoute<void>(builder: (_) => page));
     if (routeKey != null) {
       await SessionStore.instance.saveLastActivity(previous);
     }
@@ -285,7 +285,7 @@ Future<void> restoreDrawerPageActivity(
     return;
   }
   await Navigator.of(context).push<void>(
-    CupertinoPageRoute<void>(builder: (_) => page),
+    BrowseItSlideUpRoute<void>(builder: (_) => page),
   );
   await SessionStore.instance.saveLastActivity(returnTo);
 }

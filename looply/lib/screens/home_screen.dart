@@ -1,7 +1,7 @@
 import 'dart:ui' show Rect;
+import '../shell/slide_up_push_route.dart';
 import 'dart:convert';
 
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
 
 import '../auth_service.dart';
@@ -107,7 +107,7 @@ class _HomeLandingState extends State<_HomeLanding> {
 
   void _openSearch() {
     Navigator.of(context, rootNavigator: true).push<void>(
-      CupertinoPageRoute<void>(
+      BrowseItSlideUpRoute<void>(
         builder: (_) => SearchScreen(
           controller: _searchController,
           autoFocusDelay: Duration.zero,
@@ -192,21 +192,25 @@ class _HomeLandingState extends State<_HomeLanding> {
                     return GestureDetector(
                       key: widget.tabCounterKey,
                       onTap: widget.onOpenTabs,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: bg,
-                          border: Border.all(color: text, width: 1.5),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        alignment: Alignment.center,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            count > 99 ? '99+' : '$count',
-                            style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w600, height: 1),
-                          ),
+                      behavior: HitTestBehavior.opaque,
+                      child: SizedBox(
+                        width: 30,
+                        height: 34,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            AppSvgIcon('tabs-counter', size: 27, color: text),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  count > 99 ? '99+' : '$count',
+                                  style: TextStyle(color: text, fontSize: count > 99 ? 8.5 : 11, fontWeight: FontWeight.w700, height: 1),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     );
@@ -222,8 +226,8 @@ class _HomeLandingState extends State<_HomeLanding> {
               children: [
                 _HomeSitesSection(
                   onOpenSite: (site) => openOrbitTab(context, site.url, title: site.name),
-                  onOpenAll: () => Navigator.of(context).push<void>(CupertinoPageRoute<void>(builder: (_) => const AllSitesScreen())),
-                  onOpenMusic: () => Navigator.of(context).push<void>(CupertinoPageRoute<void>(builder: (_) => const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
+                  onOpenAll: () => _showAllSitesSheet(context),
+                  onOpenMusic: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
                 ),
                 const SizedBox(height: 16),
                 RecentTabPreviewsCard(previewKeys: widget.previewKeys),
@@ -236,6 +240,38 @@ class _HomeLandingState extends State<_HomeLanding> {
       ),
     );
   }
+}
+
+
+Future<void> _showAllSitesSheet(BuildContext context) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withOpacity(.54),
+    showDragHandle: false,
+    builder: (sheetContext) => FractionallySizedBox(
+      heightFactor: .94,
+      child: Container(
+        decoration: BoxDecoration(
+          color: pageBg(sheetContext),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 9, bottom: 5),
+            child: Container(width: 34, height: 4, decoration: BoxDecoration(
+              color: mutedText(sheetContext).withOpacity(.45),
+              borderRadius: BorderRadius.circular(99),
+            )),
+          ),
+          const Expanded(child: AllSitesScreen()),
+        ]),
+      ),
+    ),
+  );
 }
 
 class _PrimaryBottomBar extends StatelessWidget {

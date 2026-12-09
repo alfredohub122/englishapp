@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
+import '../shell/slide_up_push_route.dart';
 
 import '../localization.dart';
 import '../security/browser_security_service.dart';
@@ -52,7 +52,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     // show a second system prompt for the same visit.
     if (!_authorized || !mounted) return;
     await Navigator.of(context, rootNavigator: true).push<void>(
-      CupertinoPageRoute<void>(builder: (_) => const BlockedSitesScreen()),
+      BrowseItSlideUpRoute<void>(builder: (_) => const BlockedSitesScreen()),
     );
   }
 
