@@ -54,6 +54,7 @@ flutter:
     - assets/search_engines/
     - assets/icons/svg/app/
     - assets/icons/solar/
+    - assets/icons/favicons/
     - assets/icons/svg/search-engines/
     - assets/icons/svg/ai-models/
     - assets/icons/svg/extensions/

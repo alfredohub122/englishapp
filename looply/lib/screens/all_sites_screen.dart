@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../localization.dart';
 import '../models.dart';
@@ -21,23 +20,25 @@ class AllSitesScreen extends StatefulWidget {
 }
 
 class _AllSitesScreenState extends State<AllSitesScreen> {
-  static const Duration _minimumLoaderDuration = Duration(seconds: 3);
-
   late Map<SiteCategory, List<QuickSite>> _groupedSites;
   late List<SiteCategory> _categories;
-  bool _showInitialLoader = true;
+  final ScrollController _sitesScroll = ScrollController();
+  final ScrollController _categoryScroll = ScrollController();
+  final Map<SiteCategory, GlobalKey> _sectionKeys = <SiteCategory, GlobalKey>{};
+  SiteCategory? _selectedCategory;
 
   @override
   void initState() {
     super.initState();
     _prepareSites();
     customSitesController.addListener(_onCustomSitesChanged);
-    _hideLoaderAfterMinimumDuration();
   }
 
   @override
   void dispose() {
     customSitesController.removeListener(_onCustomSitesChanged);
+    _sitesScroll.dispose();
+    _categoryScroll.dispose();
     super.dispose();
   }
 
@@ -49,51 +50,57 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
     for (final site in customSitesController.sites) {
       grouped.putIfAbsent(SiteCategory.personalizados, () => <QuickSite>[]).add(site);
     }
-
     _groupedSites = grouped;
-    _categories = SiteCategory.values
-        .where((category) => grouped.containsKey(category))
-        .toList(growable: false);
-  }
-
-  Future<void> _hideLoaderAfterMinimumDuration() async {
-    final minimumDelay = Future<void>.delayed(_minimumLoaderDuration);
-    final preparedIcons = _precacheSiteIcons().timeout(
-      const Duration(seconds: 10),
-      onTimeout: () {},
-    );
-    await Future.wait<void>([minimumDelay, preparedIcons]);
-    if (!mounted) return;
-    setState(() => _showInitialLoader = false);
-  }
-
-  Future<void> _precacheSiteIcons() async {
-    final providers = <ImageProvider<Object>>[];
-    final seen = <String>{};
-    for (final site in _groupedSites.values.expand((sites) => sites)) {
-      try {
-        if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
-          final key = 'memory:${site.iconBase64.hashCode}';
-          if (seen.add(key)) providers.add(MemoryImage(base64Decode(site.iconBase64!)));
-        } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
-          final key = 'asset:${site.assetPath}';
-          if (seen.add(key)) providers.add(AssetImage(site.assetPath!));
-        } else if (site.faviconUrl != null && site.faviconUrl!.isNotEmpty) {
-          final key = 'network:${site.faviconUrl}';
-          if (seen.add(key)) providers.add(NetworkImage(site.faviconUrl!));
-        }
-      } catch (_) {
-        // Um ícone inválido usa o fallback do tile; não bloqueia a abertura.
-      }
+    const preferredOrder = <SiteCategory>[
+      SiteCategory.downloads, SiteCategory.social, SiteCategory.entretenimento,
+      SiteCategory.noticias, SiteCategory.destaque, SiteCategory.produtividade,
+      SiteCategory.desenvolvimento, SiteCategory.ia, SiteCategory.compras,
+      SiteCategory.viagens, SiteCategory.financas, SiteCategory.apostas,
+      SiteCategory.personalizados,
+    ];
+    _categories = preferredOrder.where(grouped.containsKey).toList(growable: false);
+    for (final category in _categories) {
+      _sectionKeys.putIfAbsent(category, GlobalKey.new);
     }
-    await Future.wait<void>(
-      providers.map((provider) => precacheImage(provider, context).catchError((_) {})),
-    );
+    _selectedCategory ??= _categories.isEmpty ? null : _categories.first;
   }
 
   void _onCustomSitesChanged() {
     if (!mounted) return;
     setState(_prepareSites);
+  }
+
+  Future<void> _selectCategory(SiteCategory category) async {
+    setState(() => _selectedCategory = category);
+    final target = _sectionKeys[category]?.currentContext;
+    if (target != null) {
+      await Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic, alignment: .02);
+    }
+  }
+
+  void _scrollCategoryRail() {
+    if (!_categoryScroll.hasClients) return;
+    final max = _categoryScroll.position.maxScrollExtent;
+    _categoryScroll.animateTo((_categoryScroll.offset + 150).clamp(0.0, max), duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+  }
+
+  String _faviconUrl(QuickSite site) {
+    final host = Uri.tryParse(site.url)?.host ?? '';
+    return site.faviconUrl?.trim().isNotEmpty == true
+        ? site.faviconUrl!.trim()
+        : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
+  }
+
+  bool _isPinned(QuickSite site) => customSitesController.sites.any((entry) => Uri.tryParse(entry.url)?.host == Uri.tryParse(site.url)?.host);
+
+  Future<void> _pinSite(QuickSite site) async {
+    if (_isPinned(site)) {
+      await customSitesController.remove(site.url);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${site.name} removido dos sites iniciais.')));
+      return;
+    }
+    await customSitesController.add(QuickSite(name: site.name, url: site.url, category: SiteCategory.personalizados, faviconUrl: _faviconUrl(site)));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${site.name} adicionado à tela inicial.')));
   }
 
   Future<void> _openAddSiteModal() async {
@@ -104,13 +111,14 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
       showDragHandle: false,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.18),
+      sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 240)),
       builder: (sheetContext) => LooplyModalSystemBar(
         child: LooplyFloatingModalFrame(
           child: AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
-          child: const _AddCustomSiteSheet(),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+            child: const _AddCustomSiteSheet(),
           ),
         ),
       ),
@@ -120,170 +128,116 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
-
     return Scaffold(
       backgroundColor: pageBg(context),
       appBar: AppBar(
-        toolbarHeight: 64,
+        toolbarHeight: 62,
         automaticallyImplyLeading: false,
-        leading: AppBackButton(
-          tooltip: appText('back'),
-          color: text,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        leading: AppBackButton(tooltip: appText('back'), color: text, onPressed: () => Navigator.of(context).maybePop()),
         title: Text(appText('all_sites')),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              tooltip: appText('add_site'),
-              color: text,
-              icon: const AppMaterialIcon(AppIcons.pencilSimple, size: 22),
-              onPressed: _openAddSiteModal,
-            ),
-          ),
-        ],
+        actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site'), color: text, icon: const AppMaterialIcon(AppIcons.pencilSimple, size: 22), onPressed: _openAddSiteModal))],
       ),
-      body: SafeArea(top: false, bottom: true, child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: _showInitialLoader
-            ? Center(
-                key: const ValueKey<String>('all-sites-m3e-loader'),
-                child: ExpressiveLoadingIndicator(
-                  color: accentColor(context),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 56,
-                    height: 56,
+      body: Column(children: [
+        SizedBox(
+          height: 62,
+          child: Stack(children: [
+            ListView.separated(
+              controller: _categoryScroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 8, 52, 8),
+              itemCount: _categories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final category = _categories[index];
+                final selected = category == _selectedCategory;
+                return GestureDetector(
+                  onTap: () => _selectCategory(category),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: selected ? pillColor(context) : Colors.transparent,
+                      border: Border.all(color: selected ? mutedText(context).withOpacity(.65) : lineColor(context)),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(siteCategoryLabel(category), style: TextStyle(color: text, fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                    ]),
                   ),
-                  semanticsLabel: appText('loading_sites'),
-                ),
-              )
-            : ListView.separated(
-                key: const ValueKey<String>('all-sites-content'),
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-                itemCount: _categories.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 18),
-                itemBuilder: (context, index) {
-                  final category = _categories[index];
-                  return _CategorySection(
-                    category: category,
-                    sites: _groupedSites[category]!,
-                  );
-                },
-              ),
-      )),
+                );
+              },
+            ),
+            Positioned(right: 0, top: 0, bottom: 0, child: Container(width: 48, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [pageBg(context).withOpacity(0), pageBg(context)])), child: IconButton(onPressed: _scrollCategoryRail, icon: Icon(Icons.chevron_right_rounded, color: mutedText(context), size: 25)))),
+          ]),
+        ),
+        Expanded(
+          child: ListView.separated(
+            controller: _sitesScroll,
+            padding: const EdgeInsets.fromLTRB(16, 13, 16, 28),
+            itemCount: _categories.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 24),
+            itemBuilder: (context, index) {
+              final category = _categories[index];
+              return _CategorySection(
+                key: _sectionKeys[category],
+                category: category,
+                sites: _groupedSites[category]!,
+                isPinned: _isPinned,
+                onPin: _pinSite,
+                onOpen: (site) => openOrbitTab(context, site.url, title: site.name),
+              );
+            },
+          ),
+        ),
+      ]),
     );
   }
 }
 
 class _CategorySection extends StatelessWidget {
-  const _CategorySection({required this.category, required this.sites});
+  const _CategorySection({super.key, required this.category, required this.sites, required this.isPinned, required this.onPin, required this.onOpen});
   final SiteCategory category;
   final List<QuickSite> sites;
+  final bool Function(QuickSite) isPinned;
+  final ValueChanged<QuickSite> onPin;
+  final ValueChanged<QuickSite> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Text(
-            siteCategoryLabel(category),
-            style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(6, 12, 6, 10),
-          decoration: BoxDecoration(
-            color: pillColor(context),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: sites.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 5,
-              crossAxisSpacing: 2,
-              mainAxisSpacing: 8,
-              mainAxisExtent: 68,
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 11), child: Text(siteCategoryLabel(category), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800))),
+      GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: sites.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 10, mainAxisExtent: 76),
+        itemBuilder: (context, index) {
+          final site = sites[index];
+          final host = Uri.tryParse(site.url)?.host ?? '';
+          final asset = faviconAssetForUrl(site.url);
+          return Material(
+            color: settingsCardColor(context),
+            borderRadius: BorderRadius.circular(15),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(15),
+              onTap: () => onOpen(site),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: Row(children: [
+                ClipOval(child: Container(width: 39, height: 39, color: pillColor(context), alignment: Alignment.center, child: site.iconBase64 != null
+                  ? Image.memory(base64Decode(site.iconBase64!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => _siteFallback(context, site))
+                  : Image.asset(asset, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Image.network('https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128', fit: BoxFit.contain, errorBuilder: (_, __, ___) => _siteFallback(context, site))))),
+                const SizedBox(width: 9),
+                Expanded(child: Text(site.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w500, height: 1.16))),
+                GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onPin(site), child: Padding(padding: const EdgeInsets.all(5), child: Icon(isPinned(site) ? Icons.check_rounded : Icons.add_rounded, size: 23, color: isPinned(site) ? accentColor(context) : mutedText(context)))),
+              ])),
             ),
-            itemBuilder: (context, index) => Center(
-              child: _AllSitesQuickSiteTile(site: sites[index]),
-            ),
-          ),
-        ),
-      ],
-    );
+          );
+        },
+      ),
+    ]);
   }
-}
 
-
-/// Tile próprio desta tela: não depende de classes privadas de HomeScreen.
-class _AllSitesQuickSiteTile extends StatelessWidget {
-  const _AllSitesQuickSiteTile({required this.site});
-  final QuickSite site;
-
-  @override
-  Widget build(BuildContext context) {
-    final uri = Uri.tryParse(site.url);
-    final host = uri?.host ?? '';
-    final favicon = (site.faviconUrl?.trim().isNotEmpty ?? false)
-        ? site.faviconUrl!.trim()
-        : (host.isEmpty
-            ? ''
-            : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128');
-
-    Widget fallback() => Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
-          child: Text(
-            site.name.isEmpty ? 'W' : site.name.substring(0, 1).toUpperCase(),
-            style: TextStyle(color: mainText(context), fontSize: 15, fontWeight: FontWeight.w700),
-          ),
-        );
-
-    Widget logo;
-    if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
-      try {
-        logo = Image.memory(base64Decode(site.iconBase64!), width: 34, height: 34, fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => fallback());
-      } catch (_) {
-        logo = fallback();
-      }
-    } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
-      logo = Image.asset(site.assetPath!, width: 34, height: 34, fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => fallback());
-    } else if (favicon.isNotEmpty) {
-      logo = Image.network(favicon, width: 34, height: 34, fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => fallback());
-    } else {
-      logo = fallback();
-    }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => openOrbitTab(context, site.url, title: site.name),
-      child: Column(mainAxisAlignment: MainAxisAlignment.start, children: [
-        Container(
-          width: 43,
-          height: 43,
-          decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle),
-          alignment: Alignment.center,
-          child: ClipOval(child: logo),
-        ),
-        const SizedBox(height: 3),
-        Text(site.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-            style: TextStyle(color: mainText(context), fontSize: 10.5)),
-      ]),
-    );
-  }
+  Widget _siteFallback(BuildContext context, QuickSite site) => Text(site.name.isEmpty ? '?' : site.name.substring(0, 1).toUpperCase(), style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 16));
 }
 
 
@@ -441,7 +395,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
       decoration: BoxDecoration(
         color: panel,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: SafeArea(

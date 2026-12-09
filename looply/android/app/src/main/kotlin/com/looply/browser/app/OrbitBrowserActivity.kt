@@ -1522,7 +1522,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(surface, 26)
+            background = rounded(surface, 16)
             clipToOutline = true
         }
 
@@ -1683,6 +1683,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             menuDivider()
             menuRow(menuText("downloads", "Downloads"), "download") { finishToFlutter("downloads") }
         }
+        if (!incognito) menuRow(localizedBrowserText("Extensões", "Extensions"), "extension") { finishToFlutter("extensions") }
         menuRow(menuText("find", "Find in page"), "search") { openFindBar() }
         menuRow(
             menuText(if (desktopMode) "desktopOff" else "desktop", if (desktopMode) "Turn off desktop site" else "Desktop site"),
@@ -1736,7 +1737,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val popupHeight = (menuHeight + dp(76)).coerceAtMost(maxPopupHeight)
 
         val popup = PopupWindow(content, popupWidth, popupHeight, true).apply {
-            setBackgroundDrawable(rounded(surface, 26))
+            setBackgroundDrawable(rounded(surface, 16))
             setElevation(dp(20).toFloat())
             // A animação de janela do Android é a mesma utilizada por menus
             // popup nativos: escala + fade a partir da âncora, com saída curta.

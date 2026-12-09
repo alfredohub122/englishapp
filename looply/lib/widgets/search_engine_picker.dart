@@ -14,45 +14,55 @@ String _searchBrandSlug(String name) {
 }
 
 Future<void> showSearchEnginePicker(BuildContext context, {Rect? anchorRect}) async {
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
-  final size = overlay?.size ?? MediaQuery.sizeOf(context);
-  final anchor = anchorRect ?? Rect.fromLTWH(14, MediaQuery.paddingOf(context).top + 54, 38, 38);
-  final result = await showMenu<String>(
+  final result = await showModalBottomSheet<String>(
     context: context,
-    position: RelativeRect.fromLTRB(
-      anchor.left,
-      anchor.bottom + 7,
-      size.width - anchor.right,
-      size.height - anchor.bottom - 7,
+    useRootNavigator: true,
+    useSafeArea: true,
+    isScrollControlled: false,
+    showDragHandle: false,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withOpacity(.40),
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 330),
+      reverseDuration: Duration(milliseconds: 240),
     ),
-    constraints: const BoxConstraints(minWidth: 218, maxWidth: 282),
-    color: settingsCardColor(context),
-    elevation: 8,
-    items: <PopupMenuEntry<String>>[
-      PopupMenuItem<String>(
-        value: '__ai_search__',
-        height: 48,
-        child: Row(children: [
-          const BrandSvgIcon(folder: 'search-engines', name: 'ai-search', size: 23, fallback: 'ai-models'),
-          const SizedBox(width: 12),
-          const Expanded(child: Text('AI Search')),
-          if (aiSearchModeEnabled.value) AppSvgIcon('check', size: 18, color: accentColor(context)),
-        ]),
-      ),
-      const PopupMenuDivider(height: 8),
-      for (final engine in searchEngines)
-        PopupMenuItem<String>(
-          value: engine.name,
-          height: 46,
-          child: Row(children: [
-            BrandSvgIcon(folder: 'search-engines', name: _searchBrandSlug(engine.name), size: 22, fallback: 'search-engine'),
-            const SizedBox(width: 12),
-            Expanded(child: Text(engine.name)),
-            if (!aiSearchModeEnabled.value && activeSearchEngine.value.name == engine.name)
-              AppSvgIcon('check', size: 18, color: accentColor(context)),
+    builder: (sheetContext) => Material(
+      color: settingsCardColor(sheetContext),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      clipBehavior: Clip.antiAlias,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(7, 2, 7, 8),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Motor de pesquisa', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              leading: const BrandSvgIcon(folder: 'search-engines', name: 'ai-search', size: 23, fallback: 'ai-models'),
+              title: const Text('AI Search'),
+              trailing: aiSearchModeEnabled.value ? AppSvgIcon('check', size: 18, color: accentColor(sheetContext)) : null,
+              onTap: () => Navigator.of(sheetContext).pop('__ai_search__'),
+            ),
+            const Divider(height: 8),
+            for (final engine in searchEngines)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                leading: BrandSvgIcon(folder: 'search-engines', name: _searchBrandSlug(engine.name), size: 22, fallback: 'search-engine'),
+                title: Text(engine.name),
+                trailing: !aiSearchModeEnabled.value && activeSearchEngine.value.name == engine.name
+                    ? AppSvgIcon('check', size: 18, color: accentColor(sheetContext))
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(engine.name),
+              ),
           ]),
         ),
-    ],
+      ),
+    ),
   );
 
   if (result == null) return;

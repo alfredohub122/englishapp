@@ -450,30 +450,33 @@ class SearchHistoryController extends ChangeNotifier {
 final SearchHistoryController searchHistoryController = SearchHistoryController();
 
 enum SiteCategory {
-  destaque,
-  produtividade,
+  downloads,
   social,
   entretenimento,
+  noticias,
+  destaque,
+  produtividade,
   desenvolvimento,
   ia,
   apostas,
   compras,
-  noticias,
   viagens,
   financas,
   personalizados,
 }
 
 const Map<SiteCategory, String> siteCategoryLabels = {
+  SiteCategory.downloads: 'Baixar',
+  SiteCategory.social: 'Social',
+  SiteCategory.entretenimento: 'Vídeo',
+  SiteCategory.noticias: 'Notícias',
   SiteCategory.destaque: 'Destaques',
   SiteCategory.produtividade: 'Produtividade',
-  SiteCategory.social: 'Redes sociais',
-  SiteCategory.entretenimento: 'Entretenimento',
+
   SiteCategory.desenvolvimento: 'Desenvolvimento',
   SiteCategory.ia: 'Inteligência artificial',
   SiteCategory.apostas: 'Apostas desportivas',
   SiteCategory.compras: 'Compras',
-  SiteCategory.noticias: 'Notícias e informação',
   SiteCategory.viagens: 'Viagens',
   SiteCategory.financas: 'Finanças e serviços',
   SiteCategory.personalizados: 'Os meus sites',
@@ -501,17 +504,43 @@ class QuickSite {
 
 
 const List<QuickSite> allSites = <QuickSite>[
-  QuickSite(name: 'Google', url: 'https://www.google.com', category: SiteCategory.destaque),
-  QuickSite(name: 'YouTube', url: 'https://www.youtube.com', category: SiteCategory.entretenimento),
-  QuickSite(name: 'Facebook', url: 'https://www.facebook.com', category: SiteCategory.social),
-  QuickSite(name: 'WeScore', url: 'https://www.wescore.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'F-Droid', url: 'https://f-droid.org', category: SiteCategory.downloads),
+  QuickSite(name: 'APKMirror', url: 'https://www.apkmirror.com', category: SiteCategory.downloads),
+  QuickSite(name: 'GitHub', url: 'https://github.com', category: SiteCategory.downloads),
+  QuickSite(name: 'SourceForge', url: 'https://sourceforge.net', category: SiteCategory.downloads),
+  QuickSite(name: 'Archive.org', url: 'https://archive.org', category: SiteCategory.downloads),
+  QuickSite(name: 'Tumblr', url: 'https://www.tumblr.com', category: SiteCategory.social),
+  QuickSite(name: 'LinkedIn', url: 'https://www.linkedin.com', category: SiteCategory.social),
+  QuickSite(name: 'Pinterest', url: 'https://www.pinterest.com', category: SiteCategory.social),
+  QuickSite(name: 'Snapchat', url: 'https://www.snapchat.com', category: SiteCategory.social),
   QuickSite(name: 'X', url: 'https://x.com', category: SiteCategory.social),
-  QuickSite(name: 'BantuBet', url: 'https://www.bantubet.com', category: SiteCategory.apostas),
-  QuickSite(name: 'PremierBet', url: 'https://www.premierbet.com', category: SiteCategory.apostas),
+  QuickSite(name: 'Blogger', url: 'https://www.blogger.com', category: SiteCategory.social),
+  QuickSite(name: 'Facebook', url: 'https://www.facebook.com', category: SiteCategory.social),
   QuickSite(name: 'Instagram', url: 'https://www.instagram.com', category: SiteCategory.social),
   QuickSite(name: 'WhatsApp', url: 'https://web.whatsapp.com', category: SiteCategory.social),
+  QuickSite(name: 'YouTube', url: 'https://www.youtube.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'Vimeo', url: 'https://vimeo.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'Dailymotion', url: 'https://www.dailymotion.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'Twitch', url: 'https://www.twitch.tv', category: SiteCategory.entretenimento),
+  QuickSite(name: 'Netflix', url: 'https://www.netflix.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'BBC News', url: 'https://www.bbc.com/news', category: SiteCategory.noticias),
+  QuickSite(name: 'Reuters', url: 'https://www.reuters.com', category: SiteCategory.noticias),
+  QuickSite(name: 'DW', url: 'https://www.dw.com', category: SiteCategory.noticias),
+  QuickSite(name: 'Al Jazeera', url: 'https://www.aljazeera.com', category: SiteCategory.noticias),
+  QuickSite(name: 'ANGOP', url: 'https://www.angop.ao', category: SiteCategory.noticias),
+  QuickSite(name: 'Google', url: 'https://www.google.com', category: SiteCategory.destaque),
   QuickSite(name: 'Wikipedia', url: 'https://www.wikipedia.org', category: SiteCategory.produtividade),
+  QuickSite(name: 'WeScore', url: 'https://www.wescore.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'BantuBet', url: 'https://www.bantubet.com', category: SiteCategory.apostas),
+  QuickSite(name: 'PremierBet', url: 'https://www.premierbet.com', category: SiteCategory.apostas),
 ];
+
+
+String faviconAssetForUrl(String url) {
+  final host = Uri.tryParse(url)?.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '') ?? '';
+  final safe = host.replaceAll(RegExp(r'[^a-z0-9.-]'), '_');
+  return 'assets/icons/favicons/$safe.png';
+}
 
 class CustomSitesController extends ChangeNotifier {
   static const String _storageKey = 'looply_custom_sites_v1';

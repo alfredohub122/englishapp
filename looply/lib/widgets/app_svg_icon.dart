@@ -42,6 +42,8 @@ class AppSvgIcon extends StatelessWidget {
     'history': 'history-bold-duotone',
     'games': 'gamepad-bold-duotone',
     'calculator': 'calculator-bold-duotone',
+    'sliders-horizontal': 'settings-bold-duotone',
+    'timer': 'stopwatch-bold-duotone',
     'code': 'code-square-bold-duotone',
     'extensions': 'puzzle-bold-duotone',
     'archive': 'archive-bold-duotone',

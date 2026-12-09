@@ -15,7 +15,6 @@ import 'screens/home_screen.dart';
 import 'services/browseit_notifications.dart';
 import 'screens/orbit_browser_screen.dart';
 import 'screens/search_screen.dart';
-import 'screens/utilities_screen.dart';
 import 'session_store.dart';
 import 'shell/shell_tab_request.dart';
 import 'shell/tabs_grid_screen.dart';
@@ -23,6 +22,7 @@ import 'theme.dart';
 import 'localization.dart';
 import 'widgets/material_symbols.dart';
 import 'widgets/global_sites_fab.dart';
+import 'widgets/global_mini_player.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,6 +128,7 @@ class LooplyApp extends StatelessWidget {
                                 child: child ?? const SizedBox.shrink(),
                               ),
                               const Positioned.fill(child: GlobalSitesFloatingButton()),
+                              const Positioned.fill(child: GlobalMiniPlayer()),
                             ],
                           ),
                         ),
@@ -1373,9 +1374,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
             BrowseItSlideUpRoute<void>(builder: (_) => const SearchScreen()),
           );
         },
-        onOpenUtilities: () => Navigator.of(context).push<void>(
-          BrowseItSlideUpRoute<void>(builder: (_) => const UtilitiesScreen()),
-        ),
+        onOpenUtilities: () => unawaited(_navigateToShellScreen(1)),
         onHome: () => unawaited(_navigateToShellScreen(0)),
       ),
     ];

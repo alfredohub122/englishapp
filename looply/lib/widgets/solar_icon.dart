@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-/// Iconify Solar renderer with a disk cache. It falls back to the bundled
-/// BrowseIt artwork whenever the device is offline or an icon is unavailable.
+/// Renders build-time bundled Solar SVGs first, then uses the disk cache and
+/// Iconify API as a fallback for icons added after the last APK build.
 class SolarIcon extends StatefulWidget {
   const SolarIcon({
     super.key,
@@ -34,6 +35,7 @@ class _SolarIconState extends State<SolarIcon> {
   static final Map<String, Future<File?>> _requests = <String, Future<File?>>{};
   File? _file;
   bool _failed = false;
+  bool _bundled = false;
 
   @override
   void initState() {
@@ -47,17 +49,37 @@ class _SolarIconState extends State<SolarIcon> {
     if (oldWidget.name != widget.name) {
       _file = null;
       _failed = false;
+      _bundled = false;
       _load();
     }
   }
 
   Future<void> _load() async {
+    final safeName = widget.name.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
+    final assetPath = 'assets/icons/solar/$safeName.svg';
+
+    // Prefer the SVG bundled by GitHub Actions. This keeps the primary icon
+    // set available immediately and fully offline after installation.
+    try {
+      await rootBundle.load(assetPath);
+      if (!mounted) return;
+      setState(() {
+        _bundled = true;
+        _file = null;
+        _failed = false;
+      });
+      return;
+    } catch (_) {
+      // Development builds may not have run the icon download step yet.
+    }
+
     try {
       final pending = _requests.putIfAbsent(widget.name, () => _resolve(widget.name));
       final file = await pending;
       if (file == null) _requests.remove(widget.name);
       if (!mounted) return;
       setState(() {
+        _bundled = false;
         _file = file;
         _failed = file == null;
       });
@@ -95,6 +117,19 @@ class _SolarIconState extends State<SolarIcon> {
 
   @override
   Widget build(BuildContext context) {
+    final assetPath = 'assets/icons/solar/${widget.name.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '')}.svg';
+    if (_bundled) {
+      return SvgPicture.asset(
+        assetPath,
+        width: widget.size,
+        height: widget.size,
+        fit: widget.fit,
+        semanticsLabel: widget.semanticLabel,
+        colorFilter: widget.color == null ? null : ColorFilter.mode(widget.color!, BlendMode.srcIn),
+        placeholderBuilder: (_) => SizedBox(width: widget.size, height: widget.size),
+        errorBuilder: (_, __, ___) => _fallback(),
+      );
+    }
     final file = _file;
     if (file == null || _failed) return _fallback();
     return SvgPicture.file(

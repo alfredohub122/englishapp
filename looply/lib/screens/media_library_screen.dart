@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import '../shell/slide_up_push_route.dart';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/media_library_service.dart';
 import '../theme.dart';
@@ -25,6 +25,11 @@ class MediaLibraryScreen extends StatefulWidget {
 
 class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   final TextEditingController _search = TextEditingController();
+  final ScrollController _libraryScroll = ScrollController();
+  static const int _pageSize = 40;
+  int _nextOffset = 0;
+  bool _hasMore = true;
+  bool _loadingMore = false;
   List<MediaFileEntry> _entries = const [];
   bool _loading = true;
   String? _error;
@@ -39,6 +44,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   void initState() {
     super.initState();
     _search.addListener(_filterChanged);
+    _libraryScroll.addListener(_onLibraryScroll);
     _load();
   }
 
@@ -46,33 +52,62 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   void dispose() {
     _search.removeListener(_filterChanged);
     _search.dispose();
+    _libraryScroll.removeListener(_onLibraryScroll);
+    _libraryScroll.dispose();
     super.dispose();
   }
 
   void _filterChanged() => setState(() => _query = _search.text.trim().toLowerCase());
 
+  void _onLibraryScroll() {
+    if (!_libraryScroll.hasClients || _loadingMore || !_hasMore || _loading) return;
+    if (_libraryScroll.position.extentAfter < 650) unawaited(_loadNextPage());
+  }
+
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() { _loading = true; _error = null; _entries = const <MediaFileEntry>[]; _nextOffset = 0; _hasMore = true; });
     try {
       if (_isAudio) await MediaLibraryService.restoreRecentTrackId();
-      final loaded = await MediaLibraryService.query(widget.kind);
-      final items = _newestFirst ? loaded : (loaded.toList()..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase())));
+      final loaded = await MediaLibraryService.query(widget.kind, offset: 0, limit: _pageSize);
+      final items = loaded.toList();
+      if (!_newestFirst) items.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
       if (_isAudio && MediaLibraryService.currentTrack.value == null) {
         final recentId = MediaLibraryService.recentTrackId.value;
         if (recentId != null) {
-          for (final item in items) {
-            if (item.id == recentId) {
-              await MediaLibraryService.restore(item, queue: items);
-              break;
+          final inPage = items.where((item) => item.id == recentId).toList(growable: false);
+          MediaFileEntry? recent = inPage.isEmpty ? null : inPage.first;
+          if (recent == null) {
+            final matches = await MediaLibraryService.query('audio', id: recentId, limit: 1);
+            if (matches.isNotEmpty) {
+              recent = matches.first;
+              items.insert(0, recent);
             }
           }
+          if (recent != null) await MediaLibraryService.restore(recent, queue: items);
         }
       }
       if (!mounted) return;
-      setState(() { _entries = items; _loading = false; });
+      setState(() { _entries = items; _nextOffset = loaded.length; _hasMore = loaded.length == _pageSize; _loading = false; });
     } catch (error) {
       if (!mounted) return;
       setState(() { _error = error.toString().replaceFirst('PlatformException(', ''); _loading = false; });
+    }
+  }
+
+  Future<void> _loadNextPage() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final loaded = await MediaLibraryService.query(widget.kind, offset: _nextOffset, limit: _pageSize);
+      if (!mounted) return;
+      setState(() {
+        _entries = <MediaFileEntry>[..._entries, ...loaded];
+        _nextOffset += loaded.length;
+        _hasMore = loaded.length == _pageSize;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -86,7 +121,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     try {
       await MediaLibraryService.play(entry, queue: activeQueue);
       if (!mounted) return;
-      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => MusicPlayerScreen(track: entry, queue: activeQueue)));
+      await showMusicPlayerModal(context, track: entry, queue: activeQueue);
     } catch (error) {
       _message('Não foi possível reproduzir esta música: $error');
     }
@@ -166,10 +201,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
               ]),
             ),
             Expanded(child: RefreshIndicator.adaptive(onRefresh: _load, child: body)),
-            if (_isAudio) _MiniPlayer(onTap: () {
-              final current = MediaLibraryService.currentTrack.value;
-              if (current != null) Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => MusicPlayerScreen(track: current, queue: items)));
-            }),
+
           ],
         ),
       ),
@@ -183,14 +215,31 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   }
 
   void _showMusicSettings() {
-    showMenu<String>(
+    showModalBottomSheet<String>(
       context: context,
-      position: RelativeRect.fromLTRB(MediaQuery.sizeOf(context).width - 206, MediaQuery.paddingOf(context).top + 62, 12, MediaQuery.sizeOf(context).height - 170),
-      color: settingsCardColor(context),
-      items: const [
-        PopupMenuItem(value: 'recent', child: Text('Mais recentes primeiro')),
-        PopupMenuItem(value: 'name', child: Text('Ordenar por nome')),
-      ],
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.40),
+      sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
+      builder: (sheetContext) => Material(
+        color: settingsCardColor(sheetContext),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
+              const SizedBox(height: 12),
+              Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 8), child: Align(alignment: Alignment.centerLeft, child: Text('Ordenar músicas', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)))),
+              ListTile(leading: AppSvgIcon('history', color: mainText(sheetContext), size: 22), title: const Text('Mais recentes primeiro'), trailing: _newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 19) : null, onTap: () => Navigator.of(sheetContext).pop('recent')),
+              ListTile(leading: AppSvgIcon('list-select', color: mainText(sheetContext), size: 22), title: const Text('Ordenar por nome'), trailing: !_newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 19) : null, onTap: () => Navigator.of(sheetContext).pop('name')),
+            ]),
+          ),
+        ),
+      ),
     ).then((value) {
       if (!mounted || value == null) return;
       setState(() => _newestFirst = value == 'recent');
@@ -210,12 +259,14 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     }
     if (!_isAudio && (widget.kind == 'video' || widget.kind == 'image')) {
       return MasonryGridView.count(
+        controller: _libraryScroll,
         crossAxisCount: 2,
         mainAxisSpacing: 9,
         crossAxisSpacing: 9,
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-        itemCount: items.length,
+        itemCount: items.length + (_loadingMore ? 1 : 0),
         itemBuilder: (context, index) {
+          if (index >= items.length) return const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()));
           final item = items[index];
           final aspect = item.width > 0 && item.height > 0
               ? (item.width / item.height).clamp(.58, 1.45).toDouble()
@@ -243,11 +294,14 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       );
     }
     return ListView.separated(
+      controller: _libraryScroll,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 3, 16, 25),
-      itemCount: items.length,
+      itemCount: items.length + (_loadingMore ? 1 : 0),
       separatorBuilder: (_, __) => Divider(height: 1, indent: 66, color: lineColor(context).withOpacity(.35)),
-      itemBuilder: (context, index) => _MediaRow(
+      itemBuilder: (context, index) => index >= items.length
+          ? const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
+          : _MediaRow(
         item: items[index],
         audio: _isAudio,
         onTap: () => _isAudio ? _play(items[index]) : _open(items[index]),
@@ -313,14 +367,47 @@ class _MusicTabs extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (var i = 0; i < labels.length; i++) GestureDetector(onTap: () => onSelect(i), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [Text(labels[i], style: TextStyle(color: selected == i ? mainText(context) : mutedText(context), fontSize: 14, fontWeight: selected == i ? FontWeight.w700 : FontWeight.w400)), const SizedBox(height: 8), Container(width: labels[i].length * 7.0, height: 3, decoration: BoxDecoration(color: selected == i ? const Color(0xFFE85A68) : Colors.transparent, borderRadius: BorderRadius.circular(99)))])))]));
 }
 
-class _MiniPlayer extends StatelessWidget {
-  const _MiniPlayer({required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<MediaFileEntry?>(valueListenable: MediaLibraryService.currentTrack, builder: (context, track, _) {
-    if (track == null) return const SizedBox.shrink();
-    return Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), decoration: BoxDecoration(color: const Color(0xFFDDF1EF), borderRadius: BorderRadius.circular(15)), child: Row(children: [track.artwork != null ? Image.memory(track.artwork!, width: 40, height: 40, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const AppSvgIcon('music', color: Color(0xFF168D7B), size: 25)) : const AppSvgIcon('music', color: Color(0xFF168D7B), size: 25), const SizedBox(width: 10), Expanded(child: GestureDetector(onTap: onTap, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600, fontSize: 13)), Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11))]))), ValueListenableBuilder<bool>(valueListenable: MediaLibraryService.isPlaying, builder: (context, playing, _) => GestureDetector(onTap: () => playing ? MediaLibraryService.pause() : MediaLibraryService.resume(), child: AppSvgIcon(playing ? 'pause' : 'play', size: 24, color: mainText(context))))]));
-  });
+
+Future<void> showMusicPlayerModal(
+  BuildContext context, {
+  required MediaFileEntry track,
+  required List<MediaFileEntry> queue,
+}) async {
+  MediaLibraryService.playerExpanded.value = true;
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: true,
+      isDismissible: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.42),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 380),
+        reverseDuration: Duration(milliseconds: 280),
+      ),
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: .965,
+        widthFactor: 1,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          child: Material(
+            color: pageBg(sheetContext),
+            child: Column(children: [
+              const SizedBox(height: 9),
+              Container(width: 38, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.6), borderRadius: BorderRadius.circular(2))),
+              Expanded(child: MusicPlayerScreen(track: track, queue: queue)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  } finally {
+    MediaLibraryService.playerExpanded.value = false;
+  }
 }
 
 class MusicPlayerScreen extends StatefulWidget {
@@ -339,6 +426,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
   late MediaFileEntry _track;
   Color _playerColor = const Color(0xFF4B392E);
   bool _loadingLyrics = false;
+  bool _isFavorite = false;
 
   @override
   void initState() {
@@ -347,20 +435,103 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     _timer = Timer.periodic(const Duration(milliseconds: 450), (_) => _refresh());
     _refresh();
     _loadDominantColor(_track.artwork);
+    unawaited(_loadFavorite());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-    ));
     super.dispose();
   }
 
+  String get _favoriteKey => 'browseit_favorite_track_${_track.id}';
+
+  Future<void> _loadFavorite() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final value = preferences.getBool(_favoriteKey) ?? false;
+      if (mounted) setState(() => _isFavorite = value);
+    } catch (_) {}
+  }
+
+  Future<void> _toggleFavorite() async {
+    final next = !_isFavorite;
+    setState(() => _isFavorite = next);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool(_favoriteKey, next);
+    } catch (_) {}
+  }
+
+  Future<void> _selectQueueTrack(MediaFileEntry entry) async {
+    try {
+      await MediaLibraryService.play(entry, queue: widget.queue);
+      if (!mounted) return;
+      setState(() {
+        _track = entry;
+        _position = 0;
+        _duration = entry.duration;
+      });
+      await _loadDominantColor(entry.artwork);
+      await _loadFavorite();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível reproduzir esta faixa: $error')));
+    }
+  }
+
+  Future<void> _showQueue() async {
+    if (widget.queue.isEmpty) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.40),
+      sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
+      builder: (sheetContext) => Material(
+        color: _playerColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .72,
+            child: Column(children: [
+              const SizedBox(height: 11),
+              Container(width: 36, height: 4, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(2))),
+              Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 12), child: Row(children: [const Expanded(child: Text('Fila de reprodução', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), Text('${widget.queue.length}', style: const TextStyle(color: Colors.white70, fontSize: 12))])),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: widget.queue.length,
+                  itemBuilder: (context, index) {
+                    final entry = widget.queue[index];
+                    final active = entry.id == _track.id;
+                    return ListTile(
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(_selectQueueTrack(entry));
+                      },
+                      leading: ClipRRect(borderRadius: BorderRadius.circular(7), child: SizedBox(width: 42, height: 42, child: entry.artwork == null ? const ColoredBox(color: Colors.white12, child: Icon(Icons.music_note_rounded, color: Colors.white)) : Image.memory(entry.artwork!, fit: BoxFit.cover))),
+                      title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+                      subtitle: Text(entry.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      trailing: active ? const Icon(Icons.graphic_eq_rounded, color: Colors.white) : Text(_formatDuration(entry.duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                    );
+                  },
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadDominantColor(Uint8List? bytes) async {
-    if (bytes == null || bytes.isEmpty) return;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) setState(() => _playerColor = const Color(0xFF343638));
+      return;
+    }
     try {
       final codec = await ui.instantiateImageCodec(bytes, targetWidth: 24, targetHeight: 24);
       final frame = await codec.getNextFrame();
@@ -386,12 +557,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       );
       if (!mounted) return;
       setState(() => _playerColor = dark);
-      SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-        statusBarColor: dark,
-        systemNavigationBarColor: dark,
-        statusBarIconBrightness: Brightness.light,
-        systemNavigationBarIconBrightness: Brightness.light,
-      ));
+
     } catch (_) {
       // A capa pode ter um formato não suportado; mantém a cor de fallback.
     }
@@ -456,9 +622,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     final next = (index + delta + widget.queue.length) % widget.queue.length;
     final entry = widget.queue[next];
     try {
-      await MediaLibraryService.play(entry);
+      await MediaLibraryService.play(entry, queue: widget.queue);
       if (mounted) setState(() { _track = entry; _position = 0; _duration = entry.duration; });
       await _loadDominantColor(entry.artwork);
+      await _loadFavorite();
     } catch (_) {}
   }
 
@@ -467,25 +634,43 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Colors.white;
-    return Scaffold(
+    final useDarkIcons = _playerColor.computeLuminance() > .58;
+    final systemStyle = SystemUiOverlayStyle(
+      statusBarColor: _playerColor,
+      systemNavigationBarColor: _playerColor,
+      statusBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
+      statusBarBrightness: useDarkIcons ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+      systemNavigationBarDividerColor: _playerColor,
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemStyle,
+      child: Scaffold(
       backgroundColor: _playerColor,
       body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 14, 22, 20), child: Column(children: [
-        Row(children: [GestureDetector(onTap: () => Navigator.of(context).pop(), child: const AppSvgIcon('chevron-down', color: Colors.white, size: 26)), const Spacer(), const Text('A reproduzir', style: TextStyle(color: Colors.white70, fontSize: 14)), const Spacer(), GestureDetector(onTap: () => MediaLibraryService.stop(), child: const AppSvgIcon('more', color: Colors.white, size: 24))]),
+        Row(children: [GestureDetector(onTap: () => Navigator.of(context).pop(), child: const AppSvgIcon('chevron-down', color: Colors.white, size: 26)), const Spacer(), const Text('A reproduzir', style: TextStyle(color: Colors.white70, fontSize: 14)), const Spacer(), const SizedBox(width: 26)]),
         const Spacer(),
-        ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: double.infinity, constraints: const BoxConstraints(maxWidth: 410), height: 330, color: _playerColor.withOpacity(.72), child: _track.artwork != null ? Image.memory(_track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: AppSvgIcon('music', color: Colors.white, size: 112))) : const Center(child: AppSvgIcon('music', color: Colors.white, size: 112)))),
+        ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: double.infinity, constraints: const BoxConstraints(maxWidth: 410), height: (MediaQuery.sizeOf(context).height * .33).clamp(175.0, 330.0).toDouble(), color: _playerColor.withOpacity(.72), child: _track.artwork != null ? Image.memory(_track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: AppSvgIcon('music', color: Colors.white, size: 112))) : const Center(child: AppSvgIcon('music', color: Colors.white, size: 112)))),
         const SizedBox(height: 31),
         Align(alignment: Alignment.centerLeft, child: Text(_track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 25, fontWeight: FontWeight.w700, height: 1.16))),
         const SizedBox(height: 6),
         Align(alignment: Alignment.centerLeft, child: Text(_track.artist, style: const TextStyle(color: Colors.white70, fontSize: 16))),
         const Spacer(),
-        Row(children: [const AppSvgIcon('heart', color: Colors.white, size: 26), const SizedBox(width: 18), GestureDetector(onTap: _loadingLyrics ? null : _showLyrics, child: _loadingLyrics ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const AppSvgIcon('lyrics', color: Colors.white, size: 24)), const Spacer(), const Text('Fila de reprodução', style: TextStyle(color: Colors.white, fontSize: 13)), const Spacer(), const AppSvgIcon('more', color: Colors.white, size: 25)]),
+        Row(children: [
+          GestureDetector(onTap: _toggleFavorite, child: AppSvgIcon(_isFavorite ? 'heart-filled' : 'heart', color: Colors.white, size: 25)),
+          const SizedBox(width: 18),
+          GestureDetector(onTap: _loadingLyrics ? null : _showLyrics, child: _loadingLyrics ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const AppSvgIcon('lyrics', color: Colors.white, size: 24)),
+          const Spacer(),
+          GestureDetector(onTap: _showQueue, child: const Row(children: [Text('Fila', style: TextStyle(color: Colors.white, fontSize: 13)), SizedBox(width: 6), AppSvgIcon('queue', color: Colors.white, size: 22)])),
+        ]),
         Slider(value: _duration <= 0 ? 0 : _position.clamp(0, _duration).toDouble(), min: 0, max: (_duration > 0 ? _duration : 1).toDouble(), activeColor: Colors.white, inactiveColor: Colors.white30, onChangeStart: (_) => setState(() => _dragging = true), onChanged: (value) => setState(() => _position = value.round()), onChangeEnd: (value) { MediaLibraryService.seekTo(value.round()); setState(() => _dragging = false); }),
         Row(children: [Text(_time(_position), style: const TextStyle(color: Colors.white70, fontSize: 12)), const Spacer(), Text(_time(_duration), style: const TextStyle(color: Colors.white70, fontSize: 12))]),
         const SizedBox(height: 20),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const AppSvgIcon('equalizer', color: Colors.white, size: 27), GestureDetector(onTap: () => _changeTrack(-1), child: const AppSvgIcon('previous', color: Colors.white, size: 32)), ValueListenableBuilder<bool>(valueListenable: MediaLibraryService.isPlaying, builder: (context, playing, _) => GestureDetector(onTap: () => playing ? MediaLibraryService.pause() : MediaLibraryService.resume(), child: AppSvgIcon(playing ? 'pause' : 'play', color: Colors.white, size: 49))), GestureDetector(onTap: () => _changeTrack(1), child: const AppSvgIcon('next', color: Colors.white, size: 32)), const AppSvgIcon('queue', color: Colors.white, size: 27)]),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [GestureDetector(onTap: () => _changeTrack(-1), child: const AppSvgIcon('previous', color: Colors.white, size: 32)), ValueListenableBuilder<bool>(valueListenable: MediaLibraryService.isPlaying, builder: (context, playing, _) => GestureDetector(onTap: () => playing ? MediaLibraryService.pause() : MediaLibraryService.resume(), child: AppSvgIcon(playing ? 'pause' : 'play', color: Colors.white, size: 49))), GestureDetector(onTap: () => _changeTrack(1), child: const AppSvgIcon('next', color: Colors.white, size: 32))]),
         const SizedBox(height: 8),
       ]))),
-    );
+    ));
   }
 }
 

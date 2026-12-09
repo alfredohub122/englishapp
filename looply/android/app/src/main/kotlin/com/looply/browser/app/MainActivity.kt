@@ -1,6 +1,7 @@
 package com.looply.browser.app
 
 import android.app.UiModeManager
+import android.app.ActivityManager
 import android.Manifest
 import android.app.AlertDialog
 import android.app.role.RoleManager
@@ -27,6 +28,7 @@ import java.io.File
 import android.util.Base64
 import android.util.Size
 import android.content.Context
+import android.content.ContentResolver
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.app.NotificationChannel
@@ -59,6 +61,7 @@ import android.widget.FrameLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -117,6 +120,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val nativeAuthScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val nativeMediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingExternalUrls = java.util.ArrayDeque<String>()
     private var defaultBrowserIntentChannel: MethodChannel? = null
     private var defaultBrowserBridgeReady = false
@@ -285,10 +289,29 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/device_memory").setMethodCallHandler { call, result ->
+            if (call.method != "read") {
+                result.notImplemented()
+            } else {
+                try {
+                    val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                    val info = ActivityManager.MemoryInfo()
+                    manager.getMemoryInfo(info)
+                    result.success(hashMapOf<String, Any>(
+                        "availableBytes" to info.availMem,
+                        "totalBytes" to info.totalMem,
+                        "lowMemory" to info.lowMemory,
+                    ))
+                } catch (error: Exception) {
+                    result.error("memory_read_failed", error.message ?: "Não foi possível consultar a memória.", null)
+                }
+            }
+        }
+
         mediaLibraryChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/media_library").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "query" -> queryMediaLibrary(call.argument<String>("kind").orEmpty(), result)
+                    "query" -> queryMediaLibrary(call.argument<String>("kind").orEmpty(), call.argument<Int>("offset") ?: 0, call.argument<Int>("limit") ?: 48, call.argument<String>("id"), result)
                     "open" -> openMediaItem(call, result)
                     "save" -> saveMediaItem(call, result)
                     "openPath" -> openPickedFile(call, result)
@@ -529,6 +552,7 @@ class MainActivity : FlutterFragmentActivity() {
         defaultBrowserIntentChannel = null
         defaultBrowserBridgeReady = false
         nativeAuthScope.cancel()
+        nativeMediaScope.cancel()
         super.onDestroy()
     }
 
@@ -971,7 +995,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun queryMediaLibrary(kind: String, result: MethodChannel.Result) {
+    private fun queryMediaLibrary(kind: String, offset: Int, limit: Int, filterId: String?, result: MethodChannel.Result) {
         val permission = when (kind.lowercase()) {
             "audio" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
             "video" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -986,15 +1010,18 @@ class MainActivity : FlutterFragmentActivity() {
                 result.error("media_permission_denied", "Permissão de acesso aos ficheiros multimédia não concedida.", null)
                 return@requestRuntimePermissions
             }
-            try {
-                result.success(readMediaLibrary(kind.lowercase()))
-            } catch (error: Exception) {
-                result.error("media_query_failed", error.message ?: "Não foi possível ler a biblioteca multimédia.", null)
+            nativeMediaScope.launch {
+                try {
+                    val page = readMediaLibrary(kind.lowercase(), offset.coerceAtLeast(0), limit.coerceIn(1, 48), filterId)
+                    runOnUiThread { result.success(page) }
+                } catch (error: Exception) {
+                    runOnUiThread { result.error("media_query_failed", error.message ?: "Não foi possível ler a biblioteca multimédia.", null) }
+                }
             }
         }
     }
 
-    private fun readMediaLibrary(kind: String): List<Map<String, Any?>> {
+    private fun readMediaLibrary(kind: String, offset: Int, limit: Int, filterId: String? = null): List<Map<String, Any?>> {
         val collection = when (kind) {
             "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -1020,7 +1047,26 @@ class MainActivity : FlutterFragmentActivity() {
         }
         val items = ArrayList<Map<String, Any?>>()
         val order = "${MediaStore.MediaColumns.DATE_ADDED} DESC"
-        contentResolver.query(collection, baseColumns.toTypedArray(), null, null, order)?.use { cursor ->
+        val cursor = if (!filterId.isNullOrBlank()) {
+            contentResolver.query(
+                collection,
+                baseColumns.toTypedArray(),
+                "${MediaStore.MediaColumns._ID} = ?",
+                arrayOf(filterId),
+                null,
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val queryArgs = Bundle().apply {
+                putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.MediaColumns.DATE_ADDED))
+                putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+                putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+                putInt(ContentResolver.QUERY_ARG_OFFSET, offset)
+            }
+            contentResolver.query(collection, baseColumns.toTypedArray(), queryArgs, null)
+        } else {
+            contentResolver.query(collection, baseColumns.toTypedArray(), null, null, order)
+        }
+        cursor?.use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
             val mimeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
@@ -1033,7 +1079,12 @@ class MainActivity : FlutterFragmentActivity() {
             val durationIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
             val widthIndex = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
             val heightIndex = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
-            while (cursor.moveToNext()) {
+            if (filterId.isNullOrBlank() && Build.VERSION.SDK_INT < Build.VERSION_CODES.O && offset > 0) {
+                cursor.moveToPosition(offset - 1)
+            }
+            var pageCount = 0
+            while (cursor.moveToNext() && pageCount < limit) {
+                pageCount++
                 val id = cursor.getLong(idIndex)
                 val uri = ContentUris.withAppendedId(collection, id)
                 val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
@@ -1042,19 +1093,42 @@ class MainActivity : FlutterFragmentActivity() {
                     runCatching {
                         val albumId = cursor.getLong(albumIdIndex)
                         val artworkUri = Uri.parse("content://media/external/audio/albumart/$albumId")
-                        contentResolver.openInputStream(artworkUri)?.use { stream ->
-                            val bytes = stream.readBytes()
-                            if (bytes.isNotEmpty() && bytes.size <= 1024 * 1024) bytes else null
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        contentResolver.openInputStream(artworkUri)?.use { input ->
+                            BitmapFactory.decodeStream(input, null, bounds)
+                        }
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                            null
+                        } else {
+                            var sample = 1
+                            while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 420) sample *= 2
+                            val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+                            val bitmap = contentResolver.openInputStream(artworkUri)?.use { input ->
+                                BitmapFactory.decodeStream(input, null, options)
+                            }
+                            if (bitmap == null) null else try {
+                                ByteArrayOutputStream().use { output ->
+                                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, output)
+                                    val bytes = output.toByteArray()
+                                    if (bytes.isNotEmpty() && bytes.size <= 180 * 1024) bytes else null
+                                }
+                            } finally {
+                                bitmap.recycle()
+                            }
                         }
                     }.getOrNull()
                 } else null
                 val mediaThumbnail: ByteArray? = if (kind != "audio" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     runCatching {
-                        val bitmap = contentResolver.loadThumbnail(uri, Size(720, 900), null)
-                        ByteArrayOutputStream().use { output ->
-                            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)
-                            val bytes = output.toByteArray()
-                            if (bytes.isNotEmpty() && bytes.size <= 900 * 1024) bytes else null
+                        val bitmap = contentResolver.loadThumbnail(uri, Size(240, 300), null)
+                        try {
+                            ByteArrayOutputStream().use { output ->
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, output)
+                                val bytes = output.toByteArray()
+                                if (bytes.isNotEmpty() && bytes.size <= 180 * 1024) bytes else null
+                            }
+                        } finally {
+                            bitmap.recycle()
                         }
                     }.getOrNull()
                 } else null

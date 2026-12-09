@@ -9,7 +9,7 @@ import '../widgets/app_svg_icon.dart';
 import 'downloads_screen.dart';
 import 'media_library_screen.dart';
 import 'documents_screen.dart';
-import 'utilities_screen.dart';
+import 'native_utilities_screen.dart';
 
 class ToolsScreen extends StatefulWidget {
   const ToolsScreen({super.key});
@@ -33,14 +33,24 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Future<void> _loadMusic() async {
     try {
       await MediaLibraryService.restoreRecentTrackId();
-      final items = await MediaLibraryService.query('audio');
+      final items = await MediaLibraryService.query('audio', limit: 8);
       final savedId = MediaLibraryService.recentTrackId.value;
-      final ordered = items.toList()..sort((a, b) {
+      var ordered = items.toList();
+      final savedMatches = savedId == null ? <MediaFileEntry>[] : ordered.where((item) => item.id == savedId).toList(growable: false);
+      MediaFileEntry? savedTrack = savedMatches.isEmpty ? null : savedMatches.first;
+      if (savedId != null && savedTrack == null) {
+        final match = await MediaLibraryService.query('audio', id: savedId, limit: 1);
+        if (match.isNotEmpty) {
+          savedTrack = match.first;
+          ordered.insert(0, savedTrack);
+        }
+      }
+      ordered.sort((a, b) {
         if (a.id == savedId) return -1;
         if (b.id == savedId) return 1;
         return b.dateAdded.compareTo(a.dateAdded);
       });
-      final recent = ordered.isEmpty ? null : ordered.first;
+      final recent = savedTrack ?? (ordered.isEmpty ? null : ordered.first);
       if (savedId != null && MediaLibraryService.currentTrack.value == null && recent != null && recent.id == savedId) {
         await MediaLibraryService.restore(recent, queue: ordered);
       }
@@ -57,7 +67,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
     try {
       await MediaLibraryService.play(item, queue: _music);
       if (!mounted) return;
-      _open(MusicPlayerScreen(track: item, queue: _music));
+      await showMusicPlayerModal(context, track: item, queue: _music);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível reproduzir: $error')));
     }
@@ -89,7 +99,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 _ToolShortcut(title: 'Vídeos', icon: 'video', color: const Color(0xFF9054D8), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
                 _ToolShortcut(title: 'Documentos', icon: 'document-text', color: const Color(0xFFE5B300), onTap: () => _open(const DocumentsScreen())),
                 _ToolShortcut(title: 'Galeria', icon: 'photo', color: const Color(0xFF3B9C82), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
-                _ToolShortcut(title: 'Utilitários', icon: 'calculator', color: const Color(0xFF4B6CCB), onTap: () => _open(const UtilitiesScreen())),
+                _ToolShortcut(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4B6CCB), onTap: () => _open(const CalculatorScreen())),
+                _ToolShortcut(title: 'Conversor', icon: 'sliders-horizontal', color: const Color(0xFF16A085), onTap: () => _open(const UnitConverterScreen())),
+                _ToolShortcut(title: 'Cronómetro', icon: 'timer', color: const Color(0xFFEA8A31), onTap: () => _open(const StopwatchScreen())),
               ]),
             )),
           ],
@@ -105,7 +117,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
     return _sectionCard(
       context,
       title: 'Música',
-      trailing: 'Todas as ${_music.length} músicas',
+      trailing: 'Todas as músicas',
       onTrailing: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca')),
       child: Padding(padding: const EdgeInsets.fromLTRB(13, 1, 13, 14), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         GestureDetector(onTap: () => _recentTrack == null ? _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca')) : _playTrack(_recentTrack!), child: ClipRRect(borderRadius: BorderRadius.circular(13), child: SizedBox(width: 90, height: 90, child: _recentTrack?.artwork != null ? Image.memory(_recentTrack!.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _musicCover(context)) : _musicCover(context)))),

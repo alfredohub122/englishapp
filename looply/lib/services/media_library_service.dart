@@ -68,6 +68,9 @@ class MediaLibraryService {
   static const MethodChannel _player = MethodChannel('looply/media_player');
   static final ValueNotifier<MediaFileEntry?> currentTrack = ValueNotifier<MediaFileEntry?>(null);
   static final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> playerExpanded = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> miniPlayerVisible = ValueNotifier<bool>(true);
+  static List<MediaFileEntry> currentQueue = <MediaFileEntry>[];
   static final ValueNotifier<String?> recentTrackId = ValueNotifier<String?>(null);
   static const String _recentTrackKey = 'browseit_recently_played_track_v1';
   static final Map<String, MediaFileEntry> _knownTracks = <String, MediaFileEntry>{};
@@ -100,8 +103,8 @@ class MediaLibraryService {
     }
   }
 
-  static Future<List<MediaFileEntry>> query(String kind) async {
-    final rows = await _library.invokeListMethod<Object?>('query', {'kind': kind});
+  static Future<List<MediaFileEntry>> query(String kind, {int offset = 0, int limit = 48, String? id}) async {
+    final rows = await _library.invokeListMethod<Object?>('query', {'kind': kind, 'offset': offset, 'limit': limit, if (id != null) 'id': id});
     return (rows ?? const <Object?>[])
         .whereType<Map<Object?, Object?>>()
         .map(MediaFileEntry.fromMap)
@@ -135,6 +138,8 @@ class MediaLibraryService {
   static Future<void> play(MediaFileEntry entry, {List<MediaFileEntry> queue = const <MediaFileEntry>[]}) async {
     _attachPlayerEvents();
     final tracks = queue.isEmpty ? <MediaFileEntry>[entry] : queue;
+    currentQueue = List<MediaFileEntry>.unmodifiable(tracks);
+    miniPlayerVisible.value = true;
     for (final item in tracks) { _knownTracks[item.id] = item; }
     _knownTracks[entry.id] = entry;
     final response = await _player.invokeMapMethod<String, dynamic>('play', {
@@ -162,7 +167,9 @@ class MediaLibraryService {
 
   static Future<void> restore(MediaFileEntry entry, {List<MediaFileEntry> queue = const <MediaFileEntry>[]}) async {
     _attachPlayerEvents();
-    for (final item in queue) { _knownTracks[item.id] = item; }
+    currentQueue = List<MediaFileEntry>.unmodifiable(queue.isEmpty ? <MediaFileEntry>[entry] : queue);
+    miniPlayerVisible.value = true;
+    for (final item in currentQueue) { _knownTracks[item.id] = item; }
     _knownTracks[entry.id] = entry;
     currentTrack.value = entry;
     recentTrackId.value = entry.id;
@@ -211,6 +218,8 @@ class MediaLibraryService {
   static Future<void> stop() async {
     await _player.invokeMethod<bool>('stop');
     currentTrack.value = null;
+    currentQueue = <MediaFileEntry>[];
+    miniPlayerVisible.value = false;
     isPlaying.value = false;
   }
 }

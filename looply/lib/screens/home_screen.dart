@@ -284,54 +284,29 @@ class _PrimaryBottomBar extends StatelessWidget {
     final bg = pageBg(context);
     final text = mainText(context);
     final line = lineColor(context);
-    const items = <(String, String, String)>[
-      ('Início', 'home', 'home-bold'),
-      ('Tools', 'tools', 'tools-bold'),
-      ('Profile', 'profile', 'profile-bold'),
+    const items = <(String, String)>[
+      ('home', 'home-bold'),
+      ('tools', 'tools-bold'),
+      ('profile', 'profile-bold'),
     ];
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: bg,
-          border: Border(top: BorderSide(color: line.withOpacity(.7), width: .7)),
-        ),
-        padding: const EdgeInsets.fromLTRB(13, 7, 13, 5),
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(i),
-                  child: SizedBox(
-                    height: 54,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AppSvgIcon(
-                          i == selectedIndex ? items[i].$3 : items[i].$2,
-                          size: 26,
-                          color: text,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          items[i].$1,
-                          style: TextStyle(
-                            color: text,
-                            fontSize: 11.5,
-                            fontWeight: i == selectedIndex ? FontWeight.w600 : FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    return SafeArea(top: false, child: Container(
+      decoration: BoxDecoration(color: bg, border: Border(top: BorderSide(color: line.withOpacity(.7), width: .7))),
+      padding: const EdgeInsets.fromLTRB(13, 5, 13, 4),
+      child: Row(children: [
+        for (var i = 0; i < items.length; i++) Expanded(child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onSelected(i),
+          child: SizedBox(height: 48, child: Center(child: AnimatedContainer(
+            duration: const Duration(milliseconds: 230),
+            curve: Curves.easeOutCubic,
+            width: i == selectedIndex ? 68 : 48,
+            height: 40,
+            decoration: BoxDecoration(color: i == selectedIndex ? pillColor(context) : Colors.transparent, borderRadius: BorderRadius.circular(22)),
+            child: Center(child: AppSvgIcon(i == selectedIndex ? items[i].$2 : items[i].$1, size: 25, color: text)),
+          ))),
+        )),
+      ]),
+    ));
   }
 }
 
@@ -398,7 +373,7 @@ class _HomeSiteTile extends StatelessWidget {
     } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
       logo = Image.asset(site.assetPath!, width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => AppSvgIcon('search-engine', size: 30, color: mutedText(context)));
     } else {
-      logo = Image.network(fav, width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => AppSvgIcon('search-engine', size: 30, color: mutedText(context)));
+      logo = Image.asset(faviconAssetForUrl(site.url), width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Image.network(fav, width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => AppSvgIcon('search-engine', size: 30, color: mutedText(context))));
     }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

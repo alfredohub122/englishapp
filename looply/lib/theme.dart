@@ -189,14 +189,26 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
       backgroundColor: isDark ? panel : Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       titleTextStyle: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w600),
       contentTextStyle: TextStyle(color: text, fontSize: 14, height: 1.4),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: isDark ? (pureBlack ? looplyPanelAmoled : looplyPanelDark) : Colors.white,
       elevation: 20,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: panel,
+      modalBackgroundColor: panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 12,
+      modalElevation: 16,
+      showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      modalBarrierColor: Colors.black.withOpacity(.40),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

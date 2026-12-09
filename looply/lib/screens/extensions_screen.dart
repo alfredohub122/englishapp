@@ -8,6 +8,7 @@ import '../localization.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/brand_svg_icon.dart';
+import '../widgets/looply_dialog.dart';
 import '../shell/browser_navigation.dart';
 
 class ExtensionsScreen extends StatefulWidget {
@@ -211,54 +212,73 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
   Future<void> _promptImportByUrl() async {
     final controller = TextEditingController();
-    final url = await showDialog<String>(
+    final url = await showModalBottomSheet<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Instalar por URL'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            hintText: 'https://site.com/script.user.js',
-            labelText: 'URL do UserScript',
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: true,
+      isDismissible: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.40),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 330),
+        reverseDuration: Duration(milliseconds: 240),
+      ),
+      builder: (sheetContext) => Material(
+        color: popupSurfaceColor(sheetContext),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
+              const SizedBox(height: 16),
+              Text('Instalar por URL', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(hintText: 'https://site.com/script.user.js', labelText: 'URL do UserScript'),
+                onSubmitted: (value) => Navigator.of(sheetContext).pop(value.trim()),
+              ),
+              const SizedBox(height: 16),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                TextButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Cancelar')),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: () => Navigator.of(sheetContext).pop(controller.text.trim()), child: const Text('Continuar')),
+              ]),
+            ]),
           ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
         ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()), child: const Text('Continuar')),
-        ],
       ),
     );
     controller.dispose();
     if (url == null || url.isEmpty || !mounted) return;
     final uri = Uri.tryParse(url);
-    final id = 'custom-${(uri?.host ?? 'script')}-${url.hashCode.abs()}';
+    final host = uri?.host.isNotEmpty == true ? uri!.host : 'script';
+    final id = 'custom-$host-${url.hashCode.abs()}';
     await _installFromUrl(id: id, name: '', description: '', url: url);
   }
 
   Future<bool> _confirmInstall({required String name, required String host}) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Instalar script?'),
-            content: Text(
-              '“$name” será transferido de $host. Um UserScript pode ler e alterar o conteúdo das páginas dos sites indicados no seu cabeçalho e pode enviar dados para servidores externos. Instala apenas código de fontes em que confias.',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Cancelar'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Instalar'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    final accepted = await showLooplyDialog<bool>(
+      context: context,
+      title: 'Instalar script?',
+      content: Text(
+        '“$name” será transferido de $host. Um UserScript pode ler e alterar o conteúdo das páginas dos sites indicados no seu cabeçalho e pode enviar dados para servidores externos. Instala apenas código de fontes em que confias.',
+      ),
+      actions: const <LooplyDialogAction<bool>>[
+        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
+        LooplyDialogAction<bool>(label: 'Instalar', value: true, isPrimary: true),
+      ],
+    );
+    return accepted == true;
   }
 
   Future<void> _toggleInstalled(Map<String, dynamic> item, bool enabled) async {
@@ -277,16 +297,14 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
   Future<void> _removeInstalled(Map<String, dynamic> item) async {
     final id = item['id']?.toString() ?? '';
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showLooplyDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Remover script?'),
-        content: Text('Queres remover “${item['name'] ?? 'Script'}” do BrowseIt?'),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Remover')),
-        ],
-      ),
+      title: 'Remover script?',
+      content: Text('Queres remover “${item['name'] ?? 'Script'}” do BrowseIt?'),
+      actions: const <LooplyDialogAction<bool>>[
+        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
+        LooplyDialogAction<bool>(label: 'Remover', value: true, isPrimary: true, isDestructive: true),
+      ],
     );
     if (confirmed != true) return;
     try {
@@ -294,7 +312,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       await _loadInstalled();
       _showMessage('Script removido.');
     } catch (_) {
-      _showMessage('Não foi possível remover o script.');
+      _showMessage('Não foi possível remover este script.');
     }
   }
 
@@ -308,7 +326,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: settingsCardColor(context),
-      showDragHandle: true,
+      showDragHandle: false,
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(21, 8, 21, 24),
@@ -429,7 +447,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       onTap: () => showModalBottomSheet<void>(
         context: context,
         backgroundColor: settingsCardColor(context),
-        showDragHandle: true,
+        showDragHandle: false,
         builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [BrandSvgIcon(folder: 'extensions', name: brand.asset, size: 45, fallback: 'extensions'), const SizedBox(width: 13), Expanded(child: Text(brand.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)))]),
           const SizedBox(height: 12),
@@ -472,7 +490,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   }
 
   void _showInstalledDetails(Map<String, dynamic> item) {
-    showModalBottomSheet<void>(context: context, backgroundColor: settingsCardColor(context), showDragHandle: true, builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    showModalBottomSheet<void>(context: context, backgroundColor: settingsCardColor(context), showDragHandle: false, builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
       Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
@@ -490,7 +508,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
         showModalBottomSheet<void>(
           context: context,
           backgroundColor: settingsCardColor(context),
-          showDragHandle: true,
+          showDragHandle: false,
           builder: (sheetContext) => SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(22),

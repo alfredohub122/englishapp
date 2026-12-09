@@ -7,6 +7,7 @@ import '../services/browseit_notifications.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/brand_svg_icon.dart';
+import '../widgets/looply_dialog.dart';
 
 class AiModelsScreen extends StatefulWidget {
   const AiModelsScreen({super.key});
@@ -69,16 +70,14 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
   }
 
   Future<void> _delete(LocalAiModelDefinition model) async {
-    final accepted = await showDialog<bool>(
+    final accepted = await showLooplyDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Apagar modelo?'),
-        content: Text('O ficheiro local de ${model.name} será removido.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Apagar')),
-        ],
-      ),
+      title: 'Apagar modelo?',
+      content: Text('O ficheiro local de ${model.name} será removido.'),
+      actions: const <LooplyDialogAction<bool>>[
+        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
+        LooplyDialogAction<bool>(label: 'Apagar', value: true, isPrimary: true, isDestructive: true),
+      ],
     );
     if (accepted != true) return;
     await LocalAiModelsService.delete(model.id);
@@ -97,7 +96,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: settingsCardColor(context),
-      showDragHandle: true,
+      showDragHandle: false,
       builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) {
         final busy = _busy.contains(model.id);
         return SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

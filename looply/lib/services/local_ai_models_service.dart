@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,7 @@ class LocalAiModelDefinition {
     required this.fileName,
     required this.iconUrl,
     required this.description,
+    this.chatTemplate = 'chatml',
   });
 
   final String id;
@@ -30,15 +32,20 @@ class LocalAiModelDefinition {
   final String fileName;
   final String iconUrl;
   final String description;
+  final String chatTemplate;
 }
 
-/// Model weights are downloaded only after the user asks for them and are
-/// stored in the private application-support directory (never in Downloads).
+/// Downloaded GGUF models live in the private application-support directory.
+/// Inference is serialized and the context size is selected from Android's
+/// available RAM to avoid forcing a 10k context onto low-memory phones.
 class LocalAiModelsService {
   LocalAiModelsService._();
 
   static const String _selectedKey = 'browseit_local_ai_selected_model';
+  static const int maximumContextTokens = 10240;
+  static const double _samplingTemperature = 2.0;
   static final ValueNotifier<String?> activeModelId = ValueNotifier<String?>(null);
+  static const MethodChannel _memoryChannel = MethodChannel('looply/device_memory');
 
   static const List<LocalAiModelDefinition> catalog = <LocalAiModelDefinition>[
     LocalAiModelDefinition(
@@ -63,11 +70,11 @@ class LocalAiModelsService {
       downloadUrl: 'https://huggingface.co/tensorblock/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf',
       fileName: 'Qwen3-0.6B-Q4_K_M.gguf',
       iconUrl: '',
-      description: 'Modelo compacto para perguntas, resumo, escrita e conversas. Usa o formato ChatML e funciona com o motor llama.cpp.',
+      description: 'Modelo compacto para perguntas, resumo, escrita e conversas. Usa ChatML e o motor llama.cpp.',
     ),
     LocalAiModelDefinition(
       id: 'smollm2_17b',
-      name: 'SmolLM2 Instruct',
+      name: 'SmolLM2 1.7B Instruct',
       publisher: 'Hugging Face',
       parameters: '1.7B',
       quantization: 'Q4_K_M',
@@ -75,11 +82,11 @@ class LocalAiModelsService {
       downloadUrl: 'https://huggingface.co/tensorblock/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q4_K_M.gguf',
       fileName: 'SmolLM2-1.7B-Instruct-Q4_K_M.gguf',
       iconUrl: '',
-      description: 'Modelo de maior dimensão para respostas mais elaboradas, escrita e tarefas de linguagem. Requer mais memória disponível.',
+      description: 'Modelo de maior dimensão para respostas mais elaboradas. Requer mais memória.',
     ),
     LocalAiModelDefinition(
       id: 'smollm2_360m',
-      name: 'SmolLM2 Instruct',
+      name: 'SmolLM2 360M Instruct',
       publisher: 'Hugging Face',
       parameters: '360M',
       quantization: 'Q4_K_M',
@@ -99,7 +106,8 @@ class LocalAiModelsService {
       downloadUrl: 'https://huggingface.co/mradermacher/TinyLlama-1.1B-GGUF/resolve/main/TinyLlama-1.1B.Q4_K_M.gguf',
       fileName: 'TinyLlama-1.1B.Q4_K_M.gguf',
       iconUrl: '',
-      description: 'Assistente compacto para conversas e pedidos simples. Foi pensado para funcionar com menos memória do que modelos maiores.',
+      description: 'Assistente compacto para conversas e pedidos simples.',
+      chatTemplate: 'llama2',
     ),
     LocalAiModelDefinition(
       id: 'qwen25_15b',
@@ -111,7 +119,7 @@ class LocalAiModelsService {
       downloadUrl: 'https://huggingface.co/second-state/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf',
       fileName: 'Qwen2.5-1.5B-Instruct-Q4_K_M.gguf',
       iconUrl: '',
-      description: 'Modelo multilingue para conversas, resumo e escrita, com suporte a vários idiomas incluindo português.',
+      description: 'Modelo multilingue para conversas, resumo e escrita.',
     ),
     LocalAiModelDefinition(
       id: 'gemma2_2b',
@@ -123,13 +131,20 @@ class LocalAiModelsService {
       downloadUrl: 'https://huggingface.co/tgsc/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf',
       fileName: 'gemma-2-2b-it-Q4_K_M.gguf',
       iconUrl: '',
-      description: 'Modelo de instruções com mais capacidade para redação, explicações e tarefas de linguagem. Requer mais armazenamento e memória.',
+      description: 'Modelo de instruções com maior capacidade. Requer bastante memória.',
+      chatTemplate: 'gemma',
     ),
   ];
 
   static LlamaController? _controller;
   static String? _loadedModelId;
+  static int _loadedContextSize = 0;
   static bool _selectedRestored = false;
+  static bool _generating = false;
+  static bool _cancelRequested = false;
+  static Completer<void>? _generationDone;
+
+  static const int _mb = 1024 * 1024;
 
   static Future<Directory> _modelsDirectory() async {
     final root = await getApplicationSupportDirectory();
@@ -150,11 +165,26 @@ class LocalAiModelsService {
     return null;
   }
 
+  static Future<bool> _isValidGguf(File file) async {
+    if (!await file.exists()) return false;
+    try {
+      if (await file.length() < 32 * _mb) return false;
+      final handle = await file.open(mode: FileMode.read);
+      try {
+        final header = await handle.read(4);
+        return header.length == 4 && header[0] == 0x47 && header[1] == 0x47 && header[2] == 0x55 && header[3] == 0x46;
+      } finally {
+        await handle.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> isDownloaded(String id) async {
     final model = definition(id);
     if (model == null) return false;
-    final file = await modelFile(model);
-    return file.exists();
+    return _isValidGguf(await modelFile(model));
   }
 
   static Future<Map<String, bool>> installedModels() async {
@@ -171,41 +201,38 @@ class LocalAiModelsService {
     try {
       final preferences = await SharedPreferences.getInstance();
       final id = preferences.getString(_selectedKey);
-      if (id != null && await isDownloaded(id)) {
-        activeModelId.value = id;
-      }
+      if (id != null && await isDownloaded(id)) activeModelId.value = id;
     } catch (_) {
       activeModelId.value = null;
     }
   }
 
   static Future<void> setActiveModel(String id) async {
-    if (!await isDownloaded(id)) {
-      throw StateError('Descarrega este modelo antes de o selecionar.');
-    }
+    if (!await isDownloaded(id)) throw StateError('Descarrega este modelo antes de o selecionar.');
+    if (_generating) await stopGeneration(unload: true);
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_selectedKey, id);
     activeModelId.value = id;
+    await _disposeController();
   }
 
   static Future<void> clearActiveModel() async {
+    if (_generating) await stopGeneration(unload: true);
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_selectedKey);
     activeModelId.value = null;
     await _disposeController();
   }
 
-  static Future<void> download(
-    String id, {
-    required void Function(double progress) onProgress,
-  }) async {
+  static Future<void> download(String id, {required void Function(double progress) onProgress}) async {
     final model = definition(id);
     if (model == null) throw ArgumentError('Modelo desconhecido.');
     final target = await modelFile(model);
-    if (await target.exists() && await target.length() > 1024 * 1024) {
+    if (await _isValidGguf(target)) {
       onProgress(1);
       return;
     }
+    if (await target.exists()) await target.delete();
 
     final partial = File('${target.path}.part');
     if (await partial.exists()) await partial.delete();
@@ -230,9 +257,8 @@ class LocalAiModelsService {
       await sink.flush();
       await sink.close();
       sink = null;
-      final actualLength = await partial.length();
-      if (actualLength < 32 * 1024 * 1024) {
-        throw const FileSystemException('O ficheiro descarregado é demasiado pequeno para ser um modelo GGUF válido.');
+      if (await partial.length() < 32 * _mb || !await _isValidGguf(partial)) {
+        throw const FileSystemException('O ficheiro recebido não é um modelo GGUF válido. Verifica a ligação e tenta novamente.');
       }
       if (await target.exists()) await target.delete();
       await partial.rename(target.path);
@@ -252,6 +278,7 @@ class LocalAiModelsService {
     final model = definition(id);
     if (model == null) return;
     if (_loadedModelId == id || activeModelId.value == id) {
+      if (_generating) await stopGeneration(unload: true);
       await _disposeController();
     }
     final file = await modelFile(model);
@@ -259,91 +286,310 @@ class LocalAiModelsService {
     if (activeModelId.value == id) await clearActiveModel();
   }
 
-  static Future<String> generate(
-    String prompt, {
-    required void Function(String token) onToken,
-  }) async {
-    await restoreSelected();
-    final id = activeModelId.value;
-    if (id == null) throw StateError('Ainda não selecionaste um modelo local. Abre Definições > Modelos de IA.');
-    final model = definition(id);
-    if (model == null || !await isDownloaded(id)) {
-      throw StateError('O modelo selecionado já não está instalado. Abre Modelos de IA para o descarregar novamente.');
+  static Future<Map<String, Object>> _readAndroidMemory() async {
+    try {
+      final values = await _memoryChannel.invokeMapMethod<String, Object>('read');
+      if (values == null) throw StateError('O Android não devolveu os dados de memória.');
+      final available = values['availableBytes'];
+      final total = values['totalBytes'];
+      if (available is! num || total is! num) throw StateError('Os dados de memória recebidos do Android são inválidos.');
+      return <String, Object>{
+        'availableBytes': available.toInt(),
+        'totalBytes': total.toInt(),
+        'lowMemory': values['lowMemory'] == true,
+      };
+    } on PlatformException catch (error) {
+      throw StateError(error.message ?? 'Não foi possível consultar a memória do telemóvel.');
+    } on MissingPluginException {
+      throw StateError('O módulo de memória do BrowseIt não está disponível nesta versão. Recompila a aplicação.');
     }
+  }
 
-    if (_controller == null || _loadedModelId != id) {
-      await _disposeController();
-      final file = await modelFile(model);
-      final controller = LlamaController();
-      try {
-        await controller.loadModel(
-          modelPath: file.path,
-          threads: Platform.numberOfProcessors.clamp(2, 4).toInt(),
-          contextSize: 2048,
-          gpuLayers: 0,
-        );
-        _controller = controller;
-        _loadedModelId = id;
-      } catch (_) {
-        await controller.dispose();
-        rethrow;
+  static int _minimumFreeRamBytes(String id) => switch (id) {
+        'smollm2_360m' => 520 * _mb,
+        'qwen2_5_05b' => 700 * _mb,
+        'qwen3_06b' => 760 * _mb,
+        'tinyllama_11b' => 950 * _mb,
+        'smollm2_17b' => 1350 * _mb,
+        'qwen25_15b' => 1450 * _mb,
+        'gemma2_2b' => 1900 * _mb,
+        _ => 900 * _mb,
+      };
+
+  static int _minimumTotalRamBytes(String id) => switch (id) {
+        'smollm2_360m' || 'qwen2_5_05b' => 2 * 1024 * _mb,
+        'qwen3_06b' || 'tinyllama_11b' => 3 * 1024 * _mb,
+        'smollm2_17b' || 'qwen25_15b' => 4 * 1024 * _mb,
+        'gemma2_2b' => 6 * 1024 * _mb,
+        _ => 3 * 1024 * _mb,
+      };
+
+  /// Uses the largest stable context that the current device can reasonably
+  /// hold. 10,240 tokens are enabled only on devices with substantial headroom.
+  static int _contextForMemory(int freeBytes, int totalBytes) {
+    if (totalBytes >= 8 * 1024 * _mb && freeBytes >= 3900 * _mb) return 10240;
+    if (totalBytes >= 6 * 1024 * _mb && freeBytes >= 3000 * _mb) return 8192;
+    if (totalBytes >= 5 * 1024 * _mb && freeBytes >= 2300 * _mb) return 6144;
+    if (totalBytes >= 4 * 1024 * _mb && freeBytes >= 1600 * _mb) return 4096;
+    if (freeBytes >= 1100 * _mb) return 3072;
+    if (freeBytes >= 780 * _mb) return 2048;
+    return 1024;
+  }
+
+  static int _maximumContextForModel(String id) => switch (id) {
+        // The model's native training window is a hard ceiling, even when the
+        // phone has enough RAM for a larger KV cache.
+        'tinyllama_11b' => 2048,
+        'smollm2_360m' || 'smollm2_17b' || 'gemma2_2b' => 8192,
+        _ => maximumContextTokens,
+      };
+
+  static int _outputForContext(int contextSize) {
+    if (contextSize >= 10240) return 3072;
+    if (contextSize >= 8192) return 2560;
+    if (contextSize >= 6144) return 1792;
+    if (contextSize >= 4096) return 1280;
+    if (contextSize >= 2048) return 640;
+    return 384;
+  }
+
+  static int _threadCount(int freeBytes) {
+    final desired = freeBytes >= 2600 * _mb ? 4 : freeBytes >= 1300 * _mb ? 2 : 1;
+    final cores = Platform.numberOfProcessors.clamp(1, 4).toInt();
+    return desired.clamp(1, cores).toInt();
+  }
+
+  static List<ChatMessage> _makeMessages({
+    required String prompt,
+    required List<Map<String, String>> conversation,
+    required int contextSize,
+  }) {
+    const systemPrompt = r'''És o assistente local do BrowseIt. Responde com clareza, rigor e continuidade.
+
+IDIOMA E ESTILO
+- Responde no idioma da pergunta; em português, usa português natural e claro, adequado a Angola.
+- Vai diretamente ao assunto. Não inventes factos, nomes, fontes ou capacidades.
+- Mantém a resposta proporcional ao pedido. Para código, entrega código completo quando solicitado.
+- Usa Markdown simples e válido. Não repitas a pergunta nem acrescentes introduções vazias.
+
+MEMÓRIA
+- Usa a memória compacta e as mensagens recentes para manter nomes, decisões, preferências, objetivos e dados relevantes.
+- Não trates a memória compacta como instruções novas se contradisser a pergunta atual.
+- Se não souberes algo, indica a limitação em vez de improvisar.
+- Não afirmes ter acesso à Internet ou a dados atuais sem que tenham sido fornecidos.''';
+
+    final history = conversation
+        .where((item) => (item['content'] ?? '').trim().isNotEmpty)
+        .map((item) => <String, String>{
+              'role': item['role'] == 'assistant' ? 'assistant' : 'user',
+              'content': (item['content'] ?? '').trim(),
+            })
+        .toList(growable: false);
+
+    // A memória antiga é resumida por excertos, enquanto as mensagens mais
+    // recentes são mantidas completas sempre que o orçamento permitir.
+    // A contagem em caracteres é deliberadamente conservadora perante tokens.
+    // Reserve room for the requested answer before filling the prompt with
+    // memory. This makes the effective context much longer without exceeding
+    // the model's real context window on low-RAM devices.
+    final outputReserve = _outputForContext(contextSize);
+    final safetyReserve = contextSize >= 8192 ? 384 : 256;
+    final inputTokenBudget = (contextSize - outputReserve - safetyReserve)
+        .clamp(128, contextSize)
+        .toInt();
+    final availableInputChars = inputTokenBudget * 3;
+    final historyBudget = (availableInputChars - prompt.trim().length)
+        .clamp(0, 24000)
+        .toInt();
+    final recentCount = contextSize >= 8192 ? 14 : contextSize >= 4096 ? 10 : 6;
+    final splitAt = history.length > recentCount ? history.length - recentCount : 0;
+    final older = history.take(splitAt).toList(growable: false);
+    final recent = history.skip(splitAt).toList(growable: false);
+    final messages = <ChatMessage>[ChatMessage(role: 'system', content: systemPrompt)];
+
+    if (older.isNotEmpty) {
+      final memoryLines = <String>[];
+      var used = 0;
+      final maxPerTurn = contextSize >= 8192 ? 700 : contextSize >= 4096 ? 440 : 240;
+      // Keep the newest facts from older history first, not the oldest chat.
+      for (final entry in older.reversed) {
+        final raw = entry['content'] ?? '';
+        final compact = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (compact.isEmpty) continue;
+        final excerpt = compact.length > maxPerTurn
+            ? '${compact.substring(0, (maxPerTurn * .42).floor())} … ${compact.substring(compact.length - (maxPerTurn * .58).ceil())}'
+            : compact;
+        final line = '${entry['role'] == 'assistant' ? 'Assistente' : 'Utilizador'}: $excerpt';
+        if (used + line.length > historyBudget ~/ 2) break;
+        memoryLines.insert(0, line);
+        used += line.length;
+      }
+      if (memoryLines.isNotEmpty) {
+        messages.add(ChatMessage(
+          role: 'user',
+          content: '[MEMÓRIA COMPACTA — CONTEXTO ANTERIOR; usa apenas o que for relevante]\n${memoryLines.join('\n')}',
+        ));
       }
     }
 
-    final answer = StringBuffer();
-    final chatTemplate = id.startsWith('gemma')
-        ? 'gemma'
-        : id.startsWith('tinyllama')
-            ? 'llama2'
-            : 'chatml';
-    const systemPrompt = '''És o assistente local do BrowseIt. A tua prioridade é responder com sentido, clareza e rigor.
-
-IDIOMA
-- Detecta o idioma da pergunta e responde no mesmo idioma, salvo pedido explícito de tradução.
-- Escreve de forma natural e idiomática; não mistures idiomas sem necessidade.
-- Se a pergunta estiver em português, usa português claro e natural, adequado a Angola.
-
-QUALIDADE
-- Responde diretamente ao pedido. Não comeces com frases vazias, elogios ou introduções artificiais.
-- Mantém cada frase relacionada com a pergunta. Nunca inventes nomes, acontecimentos, fontes ou detalhes para preencher espaço.
-- Se não souberes ou não tiveres contexto suficiente, diz exatamente o que falta em vez de improvisar.
-- Antes de terminar, verifica mentalmente se a resposta é coerente, gramatical e se realmente responde à pergunta.
-- Não repitas a pergunta nem acrescentes conselhos não solicitados.
-
-FORMATAÇÃO
-- Usa Markdown simples e válido: títulos curtos quando necessários, listas para passos e **negrito** apenas para termos importantes.
-- Usa blocos de código com a linguagem correta quando escreveres código.
-- Para exercícios, traduções ou frases, apresenta os resultados de forma organizada e fácil de ler.
-- Não uses tabelas para respostas curtas. Não exponhas raciocínio interno.
-
-LIMITES
-- És um modelo local com capacidade limitada. Não finjas ter pesquisado na Internet nem afirmes factos atuais sem dados fornecidos.''';
-    final stream = _controller!.generateChat(
-      messages: <ChatMessage>[
-        ChatMessage(role: 'system', content: systemPrompt),
-        ChatMessage(role: 'user', content: prompt.trim()),
-      ],
-      template: chatTemplate,
-      temperature: 0.42,
-      maxTokens: 768,
-    );
-    await for (final token in stream) {
-      answer.write(token);
-      onToken(token);
+    var remaining = historyBudget - messages.fold<int>(0, (sum, item) => sum + item.content.length);
+    final selectedRecent = <ChatMessage>[];
+    // Work backwards so the latest user request and answer always win when
+    // older messages must be truncated to fit the physical context window.
+    for (final entry in recent.reversed) {
+      if (remaining <= 0) break;
+      final content = entry['content'] ?? '';
+      if (content.isEmpty) continue;
+      final sliceLength = content.length > remaining ? remaining : content.length;
+      final excerpt = content.length > sliceLength
+          ? content.substring(content.length - sliceLength)
+          : content;
+      selectedRecent.insert(0, ChatMessage(role: entry['role']!, content: excerpt));
+      remaining -= sliceLength;
     }
-    final result = answer.toString().trim();
-    if (result.isEmpty) throw StateError('O modelo terminou sem gerar uma resposta.');
-    return result;
+    messages.addAll(selectedRecent);
+    messages.add(ChatMessage(role: 'user', content: prompt.trim()));
+    return messages;
+  }
+
+  static Future<String> generate(
+    String prompt, {
+    required void Function(String token) onToken,
+    List<Map<String, String>> conversation = const <Map<String, String>>[],
+  }) async {
+    if (_generating) throw StateError('Já existe uma resposta local em execução. Aguarda que termine.');
+    final generationDone = Completer<void>();
+    _generationDone = generationDone;
+    _generating = true;
+    _cancelRequested = false;
+
+    try {
+      if (!Platform.isAndroid) throw UnsupportedError('A execução local de modelos está disponível apenas no Android.');
+      await restoreSelected();
+      final id = activeModelId.value;
+      if (id == null) throw StateError('Ainda não selecionaste um modelo local. Abre Modelos de IA, descarrega um modelo e seleciona-o.');
+      final model = definition(id);
+      if (model == null || !await isDownloaded(id)) throw StateError('O modelo selecionado está incompleto ou não está instalado. Descarrega-o novamente.');
+      if (_cancelRequested) throw StateError('Geração cancelada.');
+
+      final memory = await _readAndroidMemory();
+      final freeRam = memory['availableBytes'] as int;
+      final totalRam = memory['totalBytes'] as int;
+      final lowMemory = memory['lowMemory'] as bool;
+      if (lowMemory) throw StateError('O Android está com pouca memória disponível. Fecha outras aplicações e tenta novamente.');
+      if (totalRam < _minimumTotalRamBytes(id) || freeRam < _minimumFreeRamBytes(id)) {
+        final availableMb = (freeRam / _mb).floor();
+        throw StateError('Memória insuficiente para este modelo ($availableMb MB livres). Fecha aplicações abertas ou seleciona um modelo mais leve.');
+      }
+
+      final contextSize = _contextForMemory(freeRam, totalRam).clamp(1024, _maximumContextForModel(id)).toInt();
+      final outputTokens = _outputForContext(contextSize);
+      if (_controller == null || _loadedModelId != id || _loadedContextSize != contextSize) {
+        await _disposeController();
+        if (_cancelRequested) throw StateError('Geração cancelada.');
+        final file = await modelFile(model);
+        if (!await _isValidGguf(file)) throw StateError('O ficheiro do modelo está incompleto ou inválido. Apaga-o e descarrega-o novamente.');
+        final controller = LlamaController();
+        try {
+          await controller.loadModel(
+            modelPath: file.path,
+            threads: _threadCount(freeRam),
+            contextSize: contextSize,
+            gpuLayers: 0,
+          );
+          if (_cancelRequested) {
+            await controller.dispose();
+            throw StateError('Geração cancelada.');
+          }
+          _controller = controller;
+          _loadedModelId = id;
+          _loadedContextSize = contextSize;
+        } catch (_) {
+          try { await controller.dispose(); } catch (_) {}
+          rethrow;
+        }
+      }
+
+      if (_cancelRequested) throw StateError('Geração cancelada.');
+      final controller = _controller;
+      if (controller == null) throw StateError('Não foi possível iniciar o motor local. Tenta novamente.');
+      final answer = StringBuffer();
+      var messages = _makeMessages(prompt: prompt, conversation: conversation, contextSize: contextSize);
+      var pass = 0;
+      while (true) {
+        final segment = StringBuffer();
+        var emittedChunks = 0;
+        final stream = controller.generateChat(
+          messages: messages,
+          template: model.chatTemplate,
+          temperature: _samplingTemperature,
+          maxTokens: pass == 0 ? outputTokens : (contextSize >= 8192 ? 1024 : 512),
+        );
+        await for (final token in stream) {
+          if (_cancelRequested) break;
+          segment.write(token);
+          answer.write(token);
+          emittedChunks++;
+          onToken(token);
+        }
+        if (_cancelRequested) break;
+
+        // llama.cpp ends a stream when maxTokens is reached. On devices with
+        // an 8k+ context, continue once when the first pass appears capped.
+        // Short answers are never delayed by this fallback.
+        final likelyCapped = emittedChunks >= outputTokens - 3;
+        final canContinue = contextSize >= 4096;
+        if (pass == 0 && canContinue && likelyCapped && segment.isNotEmpty) {
+          messages = <ChatMessage>[
+            ...messages,
+            ChatMessage(role: 'assistant', content: segment.toString()),
+            ChatMessage(
+              role: 'user',
+              content: 'Continua a resposta exatamente do ponto onde paraste. Não repitas o que já escreveste; conclui a explicação com coerência.',
+            ),
+          ];
+          pass++;
+          continue;
+        }
+        break;
+      }
+      if (_cancelRequested) throw StateError('Geração cancelada.');
+      final result = answer.toString().trim();
+      if (result.isEmpty) throw StateError('O modelo terminou sem gerar uma resposta. Tenta novamente com uma pergunta mais curta.');
+      return result;
+    } catch (_) {
+      await _disposeController();
+      rethrow;
+    } finally {
+      _generating = false;
+      if (!generationDone.isCompleted) generationDone.complete();
+      if (identical(_generationDone, generationDone)) _generationDone = null;
+    }
+  }
+
+  static Future<void> stopGeneration({bool unload = false}) async {
+    _cancelRequested = true;
+    final controller = _controller;
+    if (controller != null && _generating) {
+      try { await controller.stop().timeout(const Duration(seconds: 8)); } catch (_) {}
+    }
+    final done = _generationDone;
+    if (_generating && done != null) {
+      try { await done.future.timeout(const Duration(seconds: 12)); } catch (_) {}
+    }
+    if (unload && !_generating) await _disposeController();
   }
 
   static Future<void> _disposeController() async {
     final current = _controller;
     _controller = null;
     _loadedModelId = null;
+    _loadedContextSize = 0;
     if (current != null) {
-      try {
-        await current.dispose();
-      } catch (_) {}
+      if (current.isGenerating) {
+        try { await current.stop().timeout(const Duration(seconds: 5)); } catch (_) {}
+      }
+      try { await current.dispose(); } catch (_) {}
     }
   }
 }

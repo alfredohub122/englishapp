@@ -26,73 +26,101 @@ Future<T?> showLooplyDialog<T>({
   IconData? icon,
   bool barrierDismissible = true,
 }) {
-  return showDialog<T>(
+  return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     useSafeArea: true,
-    barrierDismissible: barrierDismissible,
-    barrierColor: Colors.black.withOpacity(.18),
-    builder: (dialogContext) {
-      final isDark = Theme.of(dialogContext).brightness == Brightness.dark;
-      final surface = isDark ? settingsCardColor(dialogContext) : Colors.white;
-      final media = MediaQuery.of(dialogContext);
-      final availableHeight = (media.size.height - media.viewInsets.bottom - 48)
-          .clamp(240.0, media.size.height)
+    enableDrag: true,
+    isDismissible: barrierDismissible,
+    showDragHandle: false,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withOpacity(.40),
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 330),
+      reverseDuration: Duration(milliseconds: 240),
+    ),
+    builder: (sheetContext) {
+      final surface = popupSurfaceColor(sheetContext);
+      final media = MediaQuery.of(sheetContext);
+      final availableHeight = (media.size.height - media.viewInsets.bottom - 24)
+          .clamp(220.0, media.size.height * .86)
           .toDouble();
-      return AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        backgroundColor: surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 6,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-        title: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              AppMaterialIcon(icon, color: mainText(dialogContext), size: 24),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Text(
-                title,
-                textAlign: TextAlign.start,
-                softWrap: true,
-                style: TextStyle(
-                  color: mainText(dialogContext),
-                  fontSize: 20,
-                  height: 1.25,
-                  letterSpacing: -.2,
-                  fontWeight: FontWeight.w600,
+      return LooplyModalSystemBar(
+        child: Material(
+          color: surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 18,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + media.viewInsets.bottom),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: availableHeight),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: mutedText(sheetContext).withOpacity(.45),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        if (icon != null) ...[
+                          AppMaterialIcon(icon, color: mainText(sheetContext), size: 23),
+                          const SizedBox(width: 11),
+                        ],
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              color: mainText(sheetContext),
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: DefaultTextStyle.merge(
+                          style: TextStyle(color: mutedText(sheetContext), fontSize: 14, height: 1.5),
+                          child: content,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final action in actions)
+                          _DialogActionButton<T>(
+                            action: action,
+                            onPressed: () => Navigator.of(sheetContext, rootNavigator: true).pop(action.value),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-        content: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 560, maxHeight: availableHeight),
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            physics: const BouncingScrollPhysics(),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: mutedText(dialogContext), fontSize: 14, height: 1.5),
-              child: content,
-            ),
           ),
         ),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-        actionsAlignment: MainAxisAlignment.end,
-        actionsOverflowAlignment: OverflowBarAlignment.end,
-        actionsOverflowDirection: VerticalDirection.down,
-        actionsOverflowButtonSpacing: 8,
-        actions: [
-          for (final action in actions)
-            _DialogActionButton<T>(
-              action: action,
-              onPressed: () => Navigator.of(dialogContext, rootNavigator: true).pop(action.value),
-            ),
-        ],
       );
     },
   );
@@ -172,7 +200,7 @@ class _LooplyPromptComposerState extends State<LooplyPromptComposer> {
       constraints: const BoxConstraints(maxWidth: 480),
       decoration: BoxDecoration(
         color: panelColor(context),
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: lineColor(context), width: 1.5),
       ),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -235,7 +263,7 @@ class LooplyFloatingModalFrame extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: margin,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(16),
           child: child,
         ),
       );

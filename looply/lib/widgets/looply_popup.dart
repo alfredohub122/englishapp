@@ -106,7 +106,7 @@ class _LooplyPopupMenuButtonState<T> extends State<LooplyPopupMenuButton<T>> {
         shadowColor: Colors.black.withOpacity(.20),
         elevation: 13,
         padding: const EdgeInsets.symmetric(vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         minWidth: width,
         maxWidth: width,
         position: m3e_menu.M3EMenuPosition.over,

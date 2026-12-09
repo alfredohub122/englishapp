@@ -1,7 +1,7 @@
 import 'dart:async';
-import '../shell/slide_up_push_route.dart';
 import 'dart:typed_data';
 
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -15,7 +15,6 @@ import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../services/local_ai_models_service.dart';
-import '../services/browseit_notifications.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
@@ -103,6 +102,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
 
   @override
   void dispose() {
+    unawaited(LocalAiModelsService.stopGeneration(unload: true));
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamBuffer.clear();
@@ -149,6 +149,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
   }
 
   void _startNewConversation() {
+    unawaited(LocalAiModelsService.stopGeneration());
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamUpdateTimer = null;
@@ -175,70 +176,51 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
 
   Future<void> _showAttachmentModal() async {
     if (!mounted) return;
-    await showGeneralDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Fechar anexos',
-      barrierColor: Colors.black.withOpacity(.18),
-      transitionDuration: const Duration(milliseconds: 280),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        final safe = MediaQuery.viewPaddingOf(dialogContext);
-        return SafeArea(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                safe.left > 0 ? safe.left + 7 : 12,
-                12,
-                safe.right > 0 ? safe.right + 7 : 12,
-                safe.bottom + 12,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      enableDrag: true,
+      isDismissible: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.40),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 320),
+        reverseDuration: Duration(milliseconds: 230),
+      ),
+      builder: (sheetContext) => Material(
+        color: popupSurfaceColor(sheetContext),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: AppMaterialIcon(AppIcons.image, size: 23, color: mainText(sheetContext)),
+                title: Text('Imagem', style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w600)),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_handleAttachmentAction(_AiAttachmentAction.image));
+                },
               ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Material(
-                  color: popupSurfaceColor(dialogContext),
-                  surfaceTintColor: Colors.transparent,
-                  borderRadius: BorderRadius.circular(28),
-                  clipBehavior: Clip.antiAlias,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      ListTile(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                        leading: AppMaterialIcon(AppIcons.image, size: 23, color: mainText(dialogContext)),
-                        title: Text('Imagem', style: TextStyle(color: mainText(dialogContext), fontSize: 15, fontWeight: FontWeight.w600)),
-                        onTap: () {
-                          Navigator.of(dialogContext).pop();
-                          unawaited(_handleAttachmentAction(_AiAttachmentAction.image));
-                        },
-                      ),
-                      ListTile(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                        leading: AppMaterialIcon(Symbols.photo_camera_rounded, size: 23, color: mainText(dialogContext)),
-                        title: Text('Câmara', style: TextStyle(color: mainText(dialogContext), fontSize: 15, fontWeight: FontWeight.w600)),
-                        onTap: () {
-                          Navigator.of(dialogContext).pop();
-                          unawaited(_handleAttachmentAction(_AiAttachmentAction.camera));
-                        },
-                      ),
-                    ]),
-                  ),
-                ),
+              ListTile(
+                leading: AppMaterialIcon(Symbols.photo_camera_rounded, size: 23, color: mainText(sheetContext)),
+                title: Text('Câmara', style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w600)),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_handleAttachmentAction(_AiAttachmentAction.camera));
+                },
               ),
-            ),
+            ]),
           ),
-        );
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, .075), end: Offset.zero).animate(curved),
-            child: ScaleTransition(scale: Tween<double>(begin: .985, end: 1).animate(curved), child: child),
-          ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -345,8 +327,19 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
       if (image != null) {
         throw StateError('Os modelos locais disponíveis nesta versão trabalham com texto. Remove a imagem para continuar.');
       }
+      final previousMessages = _messages.length > 2
+          ? _messages.sublist(0, _messages.length - 2)
+          : const <_AiChatMessage>[];
+      final conversation = previousMessages
+          .where((message) => !message.isStreaming && message.text.trim().isNotEmpty)
+          .map((message) => <String, String>{
+                'role': message.role == _AiChatRole.assistant ? 'assistant' : 'user',
+                'content': message.text,
+              })
+          .toList(growable: false);
       final answer = await LocalAiModelsService.generate(
         clean,
+        conversation: conversation,
         onToken: (token) => _queueStreamToken(token, request),
       );
       if (!mounted || request != _requestId) return;
@@ -356,13 +349,17 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
-      unawaited(BrowseItNotifications.aiResponse(clean, answer));
     } catch (error) {
       if (!mounted || request != _requestId) return;
       _flushStreamTokens(request);
       final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
       setState(() {
-        _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
+        final partial = _messages.last.text.trim();
+        if (partial.isNotEmpty) {
+          _messages.last.text = '$partial\n\n[Resposta interrompida: ${message.isEmpty ? appText('answer_failed') : message}]';
+        } else {
+          _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
+        }
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
@@ -492,7 +489,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
                         onTap: () {
                           FocusScope.of(context).unfocus();
                           Navigator.of(context).push<void>(
-                            BrowseItSlideUpRoute<void>(builder: (_) => const SearchScreen()),
+                            CupertinoPageRoute<void>(builder: (_) => const SearchScreen()),
                           );
                         },
                         child: SizedBox(

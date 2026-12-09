@@ -578,7 +578,7 @@ class _AssistiveSitesPaperSheetState extends State<_AssistiveSitesPaperSheet> {
         return Material(
           color: popupSurfaceColor(context),
           surfaceTintColor: Colors.transparent,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(16),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: double.infinity,

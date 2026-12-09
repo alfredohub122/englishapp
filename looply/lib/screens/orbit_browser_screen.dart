@@ -12,6 +12,7 @@ import '../shell/shell_tab_request.dart';
 import '../shell/fade_page_route.dart';
 import 'bookmarks_screen.dart';
 import 'downloads_screen.dart';
+import 'extensions_screen.dart';
 import 'ai_search_screen.dart';
 import 'history_screen.dart';
 import 'search_screen.dart';
@@ -306,6 +307,10 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
 
         case 'settings':
           await _pushFlutterPage(const SettingsScreen());
+          return;
+
+        case 'extensions':
+          await _pushFlutterPage(const ExtensionsScreen());
           return;
 
         case 'search':

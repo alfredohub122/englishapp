@@ -501,7 +501,7 @@ void showThemeSheet(BuildContext context) {
             color: surface,
             surfaceTintColor: Colors.transparent,
             clipBehavior: Clip.antiAlias,
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(16),
             child: SafeArea(
               top: false,
               child: Padding(
