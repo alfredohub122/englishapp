@@ -389,4 +389,4 @@ jobs:
             url="https://github.com/${{ github.repository }}/releases/download/latest-build/${name}"
             echo "| $name | [Baixar]($url) |" >> "$GITHUB_STEP_SUMMARY"
             echo "$name -> $url"
-          done
+          donecreativespace750@gmail.com
