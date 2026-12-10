@@ -37,6 +37,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Node.js for Solar icon package
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -133,12 +138,14 @@ jobs:
             tools/download_site_favicons.py \
             tools/patch_m3e_haptics_agp9.py
 
-      - name: Download Solar icons for offline APK
+      - name: Download Solar icons for offline APK (npm package, API-independent)
         shell: bash
+        env:
+          SOLAR_ICONIFY_VERSION: '1.2.13'
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          python3 tools/download_solar_icons.py
+          python3 tools/download_solar_icons.py --package-version "$SOLAR_ICONIFY_VERSION"
 
       - name: Download known-site favicons for offline APK
         shell: bash
