@@ -28,12 +28,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _loadingMore = false;
   bool _searchVisible = false;
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
     _searchController.addListener(_onSearchChanged);
+    // Carrega automaticamente todos os documentos do telemóvel assim que a
+    // tela abre, sem exigir nenhum toque do utilizador — tal como a
+    // biblioteca de Música/Vídeos/Galeria já faz.
     _loadDocuments(refresh: true);
   }
 
@@ -43,6 +47,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     _scrollController.dispose();
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -53,7 +58,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   void _onScroll() {
     if (!_scrollController.hasClients || !_hasMoreDocuments || _loading || _loadingMore) return;
-    if (_scrollController.position.extentAfter < 420) _loadDocuments();
+    if (_scrollController.position.extentAfter < 650) _loadDocuments();
   }
 
   Future<void> _loadDocuments({bool refresh = false}) async {
@@ -91,6 +96,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
+  /// Ação secundária, para ficheiros fora do âmbito da consulta automática
+  /// (por exemplo dentro de uma pasta isolada por Storage Access Framework).
+  /// A lista principal já é povoada sozinha por `_loadDocuments`.
   Future<void> _pickDocuments() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -179,11 +187,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  String _documentIcon(String mime) {
-    if (mime.contains('pdf')) return 'file-pdf';
-    if (mime.contains('sheet') || mime.contains('excel') || mime.contains('csv')) return 'file-text';
-    if (mime.contains('presentation') || mime.contains('powerpoint')) return 'file-text';
-    return 'document-text';
+  /// Extensão real extraída do nome, usada como chave de ícone/cor por tipo
+  /// de documento (PDF, Word, Excel, PowerPoint, texto, genérico).
+  String _extensionOf(String name, String mime) {
+    final dot = name.lastIndexOf('.');
+    if (dot != -1 && dot < name.length - 1) return name.substring(dot + 1).toLowerCase();
+    if (mime.contains('pdf')) return 'pdf';
+    if (mime.contains('wordprocessingml') || mime.contains('msword')) return 'docx';
+    if (mime.contains('spreadsheetml') || mime.contains('ms-excel')) return 'xlsx';
+    if (mime.contains('presentationml') || mime.contains('ms-powerpoint')) return 'pptx';
+    if (mime.contains('csv')) return 'csv';
+    if (mime.contains('text/plain')) return 'txt';
+    return '';
   }
 
   @override
@@ -193,70 +208,228 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final normalized = _query.trim().toLowerCase();
     final docs = _documents.where((entry) => normalized.isEmpty || entry.name.toLowerCase().contains(normalized)).toList(growable: false);
     final picked = _selectedFiles.where((entry) => normalized.isEmpty || entry.name.toLowerCase().contains(normalized)).toList(growable: false);
+    final isEmpty = !_loading && docs.isEmpty && picked.isEmpty;
+
     return Scaffold(
       backgroundColor: pageBg(context),
-      body: SafeArea(child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(17, 14, 14, 13),
-          child: Row(children: [
-            IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('back', color: text, size: 23)),
-            const SizedBox(width: 3),
-            Expanded(child: _searchVisible
-                ? LibrarySearchField(controller: _searchController, hintText: 'Pesquisar documentos', height: 40, onBack: () { _searchController.clear(); setState(() => _searchVisible = false); FocusScope.of(context).unfocus(); })
-                : Text('Documentos', style: TextStyle(color: text, fontSize: 25, fontWeight: FontWeight.w800))),
-            if (!_searchVisible) IconButton(tooltip: 'Pesquisar', onPressed: () => setState(() => _searchVisible = true), icon: AppSvgIcon('search', color: text, size: 22)),
-            IconButton(tooltip: 'Atualizar', onPressed: () => _loadDocuments(refresh: true), icon: AppSvgIcon('refresh', color: muted, size: 22)),
-            IconButton(tooltip: 'Selecionar documentos', onPressed: _pickDocuments, icon: AppSvgIcon('folder', color: text, size: 22)),
-          ]),
-        ),
-        if (!_nativeLibraryAvailable)
-          Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 12), child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(12), border: Border.all(color: lineColor(context).withOpacity(.35))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [AppSvgIcon('info', color: muted, size: 19), const SizedBox(width: 9), Expanded(child: Text('Na primeira utilização, escolhe a pasta do armazenamento interno. O BrowseIt lista os documentos dessa pasta e das subpastas autorizadas.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)))]))),
-        Expanded(child: RefreshIndicator.adaptive(onRefresh: () => _loadDocuments(refresh: true), child: ListView(controller: _scrollController, padding: const EdgeInsets.fromLTRB(18, 4, 18, 26), children: [
-          if (_loading) const Padding(padding: EdgeInsets.symmetric(vertical: 42), child: Center(child: BrowseItLoader(size: 27))),
-          if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text(_error!, style: TextStyle(color: muted, fontSize: 12))),
-          if (_nativeLibraryAvailable && !_loading && docs.isEmpty && normalized.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 26), child: Column(children: [AppSvgIcon('folder-open', color: muted, size: 34), const SizedBox(height: 10), Text('Nenhum documento encontrado', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700)), const SizedBox(height: 5), Text('Os documentos disponíveis no telemóvel aparecerão aqui.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12))])),
-          if (docs.isNotEmpty) ...[
-            Text('No telemóvel', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            for (final entry in docs) _DocumentTile(name: entry.name, subtitle: _sizeLabel(entry.size), icon: _documentIcon(entry.mimeType), onTap: _busy ? null : () => _openDocument(entry)),
-          ],
-          if (picked.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text('Selecionados recentemente', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            for (final file in picked) _DocumentTile(name: file.name, subtitle: _sizeLabel(file.size), icon: _documentIcon(_mimeFor(file)), onTap: _busy ? null : () => _openSelected(file)),
-          ],
-          if (!_loading && docs.isEmpty && picked.isEmpty && normalized.isNotEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 25), child: Center(child: Text('Nenhum resultado para “$_query”.', style: TextStyle(color: muted, fontSize: 13)))),
-          if (_loadingMore) const Padding(padding: EdgeInsets.only(top: 12), child: Center(child: BrowseItLoader(size: 21))),
-          if (!_hasMoreDocuments && docs.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Center(child: Text('Fim da lista', style: TextStyle(color: muted, fontSize: 11)))),
-          if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: Center(child: BrowseItLoader(size: 21))),
-        ]))),
-      ])),
+      body: SafeArea(
+        child: Column(children: [
+          // Mesmo cabeçalho usado em Música/Vídeos/Galeria: título, lupa e
+          // a pílula com duas ações (adicionar por seletor / fechar).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(17, 13, 17, 9),
+            child: Row(children: [
+              Expanded(child: Text('Documentos', style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+              GestureDetector(
+                onTap: () {
+                  setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchController.clear(); });
+                  if (_searchVisible) FocusScope.of(context).requestFocus(_searchFocus);
+                },
+                child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon(_searchVisible ? 'close' : 'search', color: text, size: 23)),
+              ),
+              Container(
+                decoration: BoxDecoration(border: Border.all(color: lineColor(context).withOpacity(.65)), borderRadius: BorderRadius.circular(24)),
+                child: Row(children: [
+                  GestureDetector(
+                    onTap: _busy ? null : _pickDocuments,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                      child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : AppSvgIcon('folder', color: text, size: 22),
+                    ),
+                  ),
+                  Container(width: 1, height: 25, color: lineColor(context).withOpacity(.65)),
+                  GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), child: AppSvgIcon('close', color: text, size: 22))),
+                ]),
+              ),
+            ]),
+          ),
+          if (_searchVisible) Padding(
+            padding: const EdgeInsets.fromLTRB(17, 8, 17, 10),
+            child: LibrarySearchField(
+              controller: _searchController,
+              focusNode: _searchFocus,
+              hintText: 'Pesquisar documentos',
+              height: 40,
+              onBack: () {
+                _searchController.clear();
+                FocusScope.of(context).unfocus();
+                setState(() => _searchVisible = false);
+              },
+            ),
+          ),
+          if (!_nativeLibraryAvailable)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(17, 0, 17, 10),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(12), border: Border.all(color: lineColor(context).withOpacity(.35))),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  AppSvgIcon('info', color: muted, size: 19),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text('Na primeira utilização, escolhe a pasta do armazenamento interno. O BrowseIt lista os documentos dessa pasta e das subpastas autorizadas.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4))),
+                ]),
+              ),
+            ),
+          Expanded(
+            child: RefreshIndicator.adaptive(
+              onRefresh: () => _loadDocuments(refresh: true),
+              child: _loading
+                  ? const Center(child: BrowseItLoader(size: 27))
+                  : _error != null
+                      ? _DocumentsEmptyState(icon: 'document-text', title: 'Não foi possível carregar', subtitle: _error!, action: 'Tentar novamente', onAction: () => _loadDocuments(refresh: true))
+                      : isEmpty
+                          ? _DocumentsEmptyState(
+                              icon: 'folder-open',
+                              title: normalized.isEmpty ? 'Ainda não há documentos' : 'Nenhum resultado',
+                              subtitle: normalized.isEmpty ? 'Os documentos compatíveis do telemóvel aparecerão aqui automaticamente.' : 'Experimenta outro termo de pesquisa.',
+                              action: 'Atualizar',
+                              onAction: () => _loadDocuments(refresh: true),
+                            )
+                          : ListView.separated(
+                              controller: _scrollController,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 26),
+                              itemCount: docs.length + picked.length + (picked.isNotEmpty ? 1 : 0) + (_loadingMore ? 1 : 0) + (!_hasMoreDocuments && docs.isNotEmpty ? 1 : 0),
+                              separatorBuilder: (_, __) => Divider(height: 1, indent: 66, color: lineColor(context).withOpacity(.35)),
+                              itemBuilder: (context, index) {
+                                if (index < docs.length) {
+                                  final entry = docs[index];
+                                  return _DocumentRow(
+                                    name: entry.name,
+                                    subtitle: _sizeLabel(entry.size),
+                                    extension: _extensionOf(entry.name, entry.mimeType),
+                                    onTap: _busy ? null : () => _openDocument(entry),
+                                  );
+                                }
+                                var remaining = index - docs.length;
+                                if (picked.isNotEmpty) {
+                                  if (remaining == 0) {
+                                    return Padding(
+                                      padding: const EdgeInsets.fromLTRB(1, 14, 1, 7),
+                                      child: Text('Selecionados recentemente', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
+                                    );
+                                  }
+                                  remaining -= 1;
+                                  if (remaining < picked.length) {
+                                    final file = picked[remaining];
+                                    return _DocumentRow(
+                                      name: file.name,
+                                      subtitle: _sizeLabel(file.size),
+                                      extension: _extensionOf(file.name, _mimeFor(file)),
+                                      onTap: _busy ? null : () => _openSelected(file),
+                                    );
+                                  }
+                                  remaining -= picked.length;
+                                }
+                                if (_loadingMore && remaining == 0) {
+                                  return const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()));
+                                }
+                                if (_loadingMore) remaining -= 1;
+                                if (!_hasMoreDocuments && docs.isNotEmpty && remaining == 0) {
+                                  return Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Center(child: Text('Fim da lista', style: TextStyle(color: muted, fontSize: 11))));
+                                }
+                                return const SizedBox.shrink();
+                              },
+                            ),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
 
-class _DocumentTile extends StatelessWidget {
-  const _DocumentTile({required this.name, required this.subtitle, required this.icon, required this.onTap});
-  final String name;
-  final String subtitle;
-  final String icon;
-  final VoidCallback? onTap;
+class _DocumentsEmptyState extends StatelessWidget {
+  const _DocumentsEmptyState({required this.icon, required this.title, required this.subtitle, required this.action, required this.onAction});
+  final String icon, title, subtitle, action;
+  final VoidCallback onAction;
   @override
-  Widget build(BuildContext context) => Material(
-        color: settingsCardColor(context),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12), child: Row(children: [
-            Container(width: 42, height: 42, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(11)), child: Center(child: AppSvgIcon(icon, color: accentColor(context), size: 22))),
-            const SizedBox(width: 11),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13, fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(subtitle, style: TextStyle(color: mutedText(context), fontSize: 11))])),
-            AppSvgIcon('chevron-right', color: mutedText(context), size: 18),
-          ])),
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AppSvgIcon(icon, size: 48, color: mutedText(context)),
+            const SizedBox(height: 15),
+            Text(title, style: TextStyle(color: mainText(context), fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text(subtitle, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12.5)),
+            const SizedBox(height: 14),
+            GestureDetector(onTap: onAction, child: Text(action, style: TextStyle(color: accentColor(context), fontWeight: FontWeight.w600))),
+          ]),
         ),
       );
 }
+
+/// Linha de documento no mesmo formato visual de `_MediaRow` (thumbnail
+/// arredondada + nome + subtítulo + chevron), mas com um ícone e uma cor
+/// próprios por tipo de ficheiro (PDF, Word, Excel, PowerPoint, texto...)
+/// em vez de um único ícone genérico para todos os documentos.
+class _DocumentRow extends StatelessWidget {
+  const _DocumentRow({required this.name, required this.subtitle, required this.extension, required this.onTap});
+  final String name;
+  final String subtitle;
+  final String extension;
+  final VoidCallback? onTap;
+
+  _DocumentTypeStyle get _style => _documentTypeStyles[extension] ?? _documentTypeStyles['']!;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _style;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Container(
+              width: 50,
+              height: 50,
+              color: style.color.withOpacity(.16),
+              alignment: Alignment.center,
+              child: AppSvgIcon(style.icon, color: style.color, size: 24),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 14.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 12)),
+            ]),
+          ),
+          AppSvgIcon('chevron-right', color: mutedText(context), size: 18),
+        ]),
+      ),
+    );
+  }
+}
+
+class _DocumentTypeStyle {
+  const _DocumentTypeStyle(this.icon, this.color);
+  final String icon;
+  final Color color;
+}
+
+/// Mapa de extensão → (ícone Solar, cor). As entradas 'doc'/'docx',
+/// 'xls'/'xlsx' e 'ppt'/'pptx' usam os nomes de ícone baixados pelo
+/// `download_solar_icons.py` (ver tools/solar_icons_manifest.txt).
+const Map<String, _DocumentTypeStyle> _documentTypeStyles = <String, _DocumentTypeStyle>{
+  'pdf': _DocumentTypeStyle('file-pdf', Color(0xFFC0463D)),
+  'doc': _DocumentTypeStyle('file-word', Color(0xFF3A66B0)),
+  'docx': _DocumentTypeStyle('file-word', Color(0xFF3A66B0)),
+  'odt': _DocumentTypeStyle('file-word', Color(0xFF3A66B0)),
+  'xls': _DocumentTypeStyle('file-excel', Color(0xFF3B8752)),
+  'xlsx': _DocumentTypeStyle('file-excel', Color(0xFF3B8752)),
+  'csv': _DocumentTypeStyle('file-excel', Color(0xFF3B8752)),
+  'ods': _DocumentTypeStyle('file-excel', Color(0xFF3B8752)),
+  'ppt': _DocumentTypeStyle('file-powerpoint', Color(0xFFBD6A34)),
+  'pptx': _DocumentTypeStyle('file-powerpoint', Color(0xFFBD6A34)),
+  'odp': _DocumentTypeStyle('file-powerpoint', Color(0xFFBD6A34)),
+  'txt': _DocumentTypeStyle('file-text', Color(0xFF6B6F76)),
+  'md': _DocumentTypeStyle('file-text', Color(0xFF6B6F76)),
+  'rtf': _DocumentTypeStyle('file-text', Color(0xFF6B6F76)),
+  '': _DocumentTypeStyle('document-text', Color(0xFF6B6F76)),
+};

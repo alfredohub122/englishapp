@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
+import '../widgets/material_symbols.dart';
 
 class AiModelsScreen extends StatefulWidget {
   const AiModelsScreen({super.key});

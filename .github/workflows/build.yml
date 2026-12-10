@@ -114,7 +114,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
+          # Remove qualquer pubspec.lock desatualizado (local ou em cache de
+          # execuções anteriores do runner) antes de resolver, para que o
+          # file_picker e as suas dependências de plataforma sejam sempre
+          # resolvidos de novo a partir das versões do pubspec.yaml.
+          rm -f pubspec.lock
           flutter pub get
+          echo "--- file_picker resolvido ---"
+          grep -A2 "^  file_picker:" pubspec.lock || true
+          grep -A2 "^  file_picker_platform_interface:" pubspec.lock || true
 
       - name: Validate BrowseIt asset tools
         shell: bash

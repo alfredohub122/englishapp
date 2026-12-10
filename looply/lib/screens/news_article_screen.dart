@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/news_service.dart';
 import '../cloud_sync.dart';
+import '../shell/browser_navigation.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
