@@ -103,14 +103,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowMultiple: true,
-        withData: false,
         allowedExtensions: const ['pdf', 'txt', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'md', 'odt', 'ods', 'odp'],
       );
-      if (result == null || !mounted) return;
-      for (final file in result.files.reversed) {
+      if (files.isEmpty || !mounted) return;
+      for (final file in files.reversed) {
         _selectedFiles.removeWhere((item) => item.path == file.path && item.name == file.name);
         _selectedFiles.insert(0, file);
       }
@@ -314,7 +312,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                     final file = picked[remaining];
                                     return _DocumentRow(
                                       name: file.name,
-                                      subtitle: _sizeLabel(file.size),
+                                      subtitle: _sizeLabel(file.lengthSync() ?? 0),
                                       extension: _extensionOf(file.name, _mimeFor(file)),
                                       onTap: _busy ? null : () => _openSelected(file),
                                     );

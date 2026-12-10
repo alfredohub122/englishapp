@@ -162,7 +162,21 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
     'Ângulo': {'rad': 1, '°': 0.017453292519943295, 'grad': 0.015707963267948967},
   };
   static const List<String> _temperatureUnits = <String>['°C', '°F', 'K'];
-  static const List<String> _categories = <String>[..._factors.keys, 'Temperatura'];
+  static const List<String> _categories = <String>[
+    'Comprimento',
+    'Área',
+    'Massa',
+    'Volume',
+    'Tempo',
+    'Velocidade',
+    'Dados',
+    'Pressão',
+    'Energia',
+    'Potência',
+    'Frequência',
+    'Ângulo',
+    'Temperatura',
+  ];
 
   @override
   void dispose() {

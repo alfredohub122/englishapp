@@ -2151,7 +2151,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             errorCode == WebViewClient.ERROR_HOST_LOOKUP ->
                 localizedBrowserText("Endereço não encontrado", "Address not found") to
                     localizedBrowserText("Verifica o endereço e a ligação à Internet.", "Check the address and your internet connection.")
-            errorCode == WebViewClient.ERROR_CONNECT || errorCode == WebViewClient.ERROR_FAILED ->
+            errorCode == WebViewClient.ERROR_CONNECT || errorCode == WebViewClient.ERROR_IO ->
                 localizedBrowserText("Não foi possível ligar", "Connection failed") to
                     localizedBrowserText("O servidor não respondeu ou recusou a ligação.", "The server did not respond or refused the connection.")
             errorCode == WebViewClient.ERROR_TIMEOUT ->
