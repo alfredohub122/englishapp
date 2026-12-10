@@ -14,6 +14,7 @@ import '../shell/browser_navigation.dart';
 import '../shell/shell_tab_request.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/looply_dialog.dart';
 import 'browseit_ai_screen.dart';
 import 'news_feed_section.dart';
 import 'profile_screen.dart';
