@@ -32,6 +32,16 @@ https://creativecommons.org/licenses/by/4.0/
 Source data: @iconify-json/solar, published by Iconify.
 """
 
+# A few display names used by BrowseIt are not present in the pinned Solar
+# package version. Resolve them to existing Solar glyphs locally so the APK
+# build never depends on the public Iconify API being reachable. The output
+# files keep the original requested names, so Dart code does not need edits.
+SOLAR_FALLBACKS: dict[str, tuple[str, ...]] = {
+    "menu-2-linear": ("menu-dots-bold",),
+    "speedometer-linear": ("chart-2-linear",),
+    "text-search-linear": ("magnifer-linear",),
+}
+
 
 def read_solar_names(source_file: Path) -> list[str]:
     source = source_file.read_text(encoding="utf-8")
@@ -264,6 +274,21 @@ def main() -> int:
         if svg is not None:
             destination.write_text(svg, encoding="utf-8")
             print(f"[{index}/{len(names)}] {name} (npm package)")
+            continue
+
+        # Resolve known package omissions to an existing Solar glyph. Keep the
+        # requested output filename stable for AppSvgIcon/SolarIcon.
+        fallback_used: str | None = None
+        if icon_set is not None:
+            for fallback_name in SOLAR_FALLBACKS.get(name, ()):
+                fallback_svg = icon_to_svg(icon_set, fallback_name)
+                if fallback_svg is not None:
+                    svg = fallback_svg
+                    fallback_used = fallback_name
+                    break
+        if svg is not None and fallback_used is not None:
+            destination.write_text(svg, encoding="utf-8")
+            print(f"[{index}/{len(names)}] {name} (Solar fallback: {fallback_used})")
             continue
 
         # Preserve a previously validated asset if the package/API has a brief outage.
