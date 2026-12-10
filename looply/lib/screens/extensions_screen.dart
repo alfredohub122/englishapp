@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:http/http.dart' as http;
 
 import '../localization.dart';
@@ -23,11 +24,12 @@ class ExtensionsScreen extends StatefulWidget {
 class _ExtensionsScreenState extends State<ExtensionsScreen> {
   static const MethodChannel _native = MethodChannel('looply/native_extensions');
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   final List<_UserScriptListing> _results = <_UserScriptListing>[];
   List<Map<String, dynamic>> _installed = <Map<String, dynamic>>[];
   bool _searching = false;
   bool _loadingInstalled = true;
-  bool _searchVisible = false;
+  bool _searchActive = false;
   String? _searchError;
   String? _workingId;
 
@@ -35,12 +37,12 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   void initState() {
     super.initState();
     _loadInstalled();
-
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -59,6 +61,21 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       if (!mounted) return;
       setState(() => _loadingInstalled = false);
     }
+  }
+
+  void _openSearch() {
+    setState(() => _searchActive = true);
+    _searchFocusNode.requestFocus();
+  }
+
+  void _closeSearch() {
+    _searchFocusNode.unfocus();
+    _searchController.clear();
+    setState(() {
+      _searchActive = false;
+      _results.clear();
+      _searchError = null;
+    });
   }
 
   Future<void> _search(String query) async {
@@ -201,28 +218,6 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     }
   }
 
-  Widget _builtinCard(_BuiltinExtension extension) {
-    final installed = _isInstalled(extension.id);
-    final working = _workingId == extension.id;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 7),
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [
-        GestureDetector(onTap: () => _showBuiltinDetails(extension), child: Container(width: 42, height: 42, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Center(child: AppSvgIcon(extension.icon, color: mainText(context), size: 23)))),
-        const SizedBox(width: 12),
-        Expanded(child: GestureDetector(onTap: () => _showBuiltinDetails(extension), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(extension.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), const SizedBox(height: 3), Text(extension.siteLabel, style: TextStyle(color: mutedText(context), fontSize: 11))]))),
-        const SizedBox(width: 8),
-        if (working) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-        else TextButton(
-          onPressed: installed ? null : () => _installBuiltin(extension),
-          style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7)),
-          child: Text(installed ? 'Instalada' : 'Instalar', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-        ),
-      ]),
-    );
-  }
-
   Future<void> _promptImportByUrl() async {
     final controller = TextEditingController();
     final url = await showModalBottomSheet<String>(
@@ -284,7 +279,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       context: context,
       title: 'Instalar script?',
       content: Text(
-        '“$name” será transferido de $host. Um UserScript pode ler e alterar o conteúdo das páginas dos sites indicados no seu cabeçalho e pode enviar dados para servidores externos. Instala apenas código de fontes em que confias.',
+        '"$name" será transferido de $host. Um UserScript pode ler e alterar o conteúdo das páginas dos sites indicados no seu cabeçalho e pode enviar dados para servidores externos. Instala apenas código de fontes em que confias.',
       ),
       actions: const <LooplyDialogAction<bool>>[
         LooplyDialogAction<bool>(label: 'Cancelar', value: false),
@@ -313,7 +308,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     final confirmed = await showLooplyDialog<bool>(
       context: context,
       title: 'Remover script?',
-      content: Text('Queres remover “${item['name'] ?? 'Script'}” do BrowseIt?'),
+      content: Text('Queres remover "${item['name'] ?? 'Script'}" do BrowseIt?'),
       actions: const <LooplyDialogAction<bool>>[
         LooplyDialogAction<bool>(label: 'Cancelar', value: false),
         LooplyDialogAction<bool>(label: 'Remover', value: true, isPrimary: true, isDestructive: true),
@@ -352,7 +347,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             padding: const EdgeInsets.fromLTRB(21, 8, 21, 24),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Container(width: 48, height: 48, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(13)), child: Center(child: AppSvgIcon(extension.icon, size: 27, color: mainText(context)))),
+              Container(width: 48, height: 48, decoration: BoxDecoration(color: extension.color, borderRadius: BorderRadius.circular(16)), child: Center(child: AppSvgIcon(extension.icon, size: 25, color: Colors.white))),
               const SizedBox(width: 13),
               Expanded(child: Text(extension.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))),
             ]),
@@ -380,101 +375,6 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, color: pageBg(context), size: 18), const SizedBox(width: 8), Text(label, style: TextStyle(color: pageBg(context), fontSize: 13, fontWeight: FontWeight.w600))])),
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final bg = pageBg(context);
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: bg,
-        statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: Scaffold(
-        backgroundColor: bg,
-        body: SafeArea(child: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 13), child: Row(children: [
-            GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: text, size: 25)),
-            const SizedBox(width: 13),
-            Expanded(child: Text('Extensões', style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700))),
-            GestureDetector(onTap: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) { _searchController.clear(); _results.clear(); _searchError = null; } }), child: Padding(padding: const EdgeInsets.all(7), child: AppSvgIcon(_searchVisible ? 'close' : 'search', color: text, size: 23))),
-            GestureDetector(onTap: _promptImportByUrl, child: Padding(padding: const EdgeInsets.all(7), child: AppSvgIcon('plus', color: text, size: 24))),
-          ])),
-          if (_searchVisible) Padding(
-            padding: const EdgeInsets.fromLTRB(17, 0, 17, 10),
-            child: Row(children: [
-              Expanded(child: LibrarySearchField(
-                controller: _searchController,
-                hintText: 'Pesquisar UserScripts',
-                height: 40,
-                onSubmitted: _search,
-                onBack: () {
-                  _searchController.clear();
-                  setState(() { _searchVisible = false; _results.clear(); _searchError = null; });
-                  FocusScope.of(context).unfocus();
-                },
-              )),
-              const SizedBox(width: 7),
-              IconButton(
-                tooltip: 'Pesquisar',
-                onPressed: _searching ? null : () => _search(_searchController.text),
-                icon: _searching ? const BrowseItLoader(size: 19, strokeWidth: 2) : AppSvgIcon('search', color: text, size: 21),
-              ),
-            ]),
-          ),
-          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(17, 0, 17, 26), children: [
-            Text('Scripts compatíveis', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)),
-              child: Text(
-                'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e aplicações da Chrome Web Store não são instaladas nesta versão.',
-                style: TextStyle(color: muted, fontSize: 11.5, height: 1.4),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(children: [Expanded(child: Text('Instaladas no BrowseIt', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700))), Text('${_installed.length}', style: TextStyle(color: muted, fontSize: 12))]),
-            const SizedBox(height: 8),
-            if (_loadingInstalled) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
-            else if (_installed.isEmpty) _EmptyExtensionsCard(onImport: _promptImportByUrl)
-            else ..._installed.map(_installedCard),
-            const SizedBox(height: 18),
-            Text('Incluídas no BrowseIt', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 7),
-            for (final extension in _builtinExtensions) _builtinCard(extension),
-            if (_searchError != null) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: muted, fontSize: 12))),
-            if (_results.isNotEmpty) ...[
-              const SizedBox(height: 17),
-              Text('Resultados da loja', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 7),
-              ..._results.map(_listingCard),
-            ],
-            const SizedBox(height: 10),
-          ])),
-        ])),
-      ),
-    );
-  }
-
-  Widget _installedCard(Map<String, dynamic> item) {
-    final name = item['name']?.toString() ?? 'Script';
-    final description = item['description']?.toString() ?? '';
-    final enabled = item['enabled'] == true;
-    return Container(margin: const EdgeInsets.only(bottom: 7), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(12)), child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 7, 10), child: Row(children: [
-      Container(width: 39, height: 39, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(11)), child: Center(child: AppSvgIcon('extensions', color: mainText(context), size: 22))),
-      const SizedBox(width: 11),
-      Expanded(child: GestureDetector(onTap: () => _showInstalledDetails(item), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)), if (description.isNotEmpty) const SizedBox(height: 3), if (description.isNotEmpty) Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11))]))),
-      M3ExpressiveSwitch(value: enabled, onChanged: (value) => _toggleInstalled(item, value)),
-      GestureDetector(onTap: () => _removeInstalled(item), child: const Padding(padding: EdgeInsets.all(7), child: AppSvgIcon('trash', color: Color(0xFFE44848), size: 20))),
-    ])));
-  }
-
   void _showInstalledDetails(Map<String, dynamic> item) {
     showModalBottomSheet<void>(context: context, backgroundColor: Colors.transparent, showDragHandle: false, sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)), builder: (sheetContext) => Material(color: settingsCardColor(sheetContext), shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))), clipBehavior: Clip.antiAlias, child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)),
@@ -485,153 +385,471 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     ])))));
   }
 
-  Widget _listingCard(_UserScriptListing item) {
+  void _showListingDetails(_UserScriptListing item) {
     final installed = _isInstalled('greasyfork-${item.id}');
     final working = _workingId == 'greasyfork-${item.id}';
-
-    return GestureDetector(
-      onTap: () {
-        showModalBottomSheet<void>(
-          context: context,
-          backgroundColor: Colors.transparent,
-          showDragHandle: false,
-          sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
-          builder: (sheetContext) => Material(
-            color: settingsCardColor(sheetContext),
-            shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    style: TextStyle(
-                      color: mainText(context),
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      showDragHandle: false,
+      sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
+      builder: (sheetContext) => Material(
+        color: settingsCardColor(sheetContext),
+        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              Text(item.description.isEmpty ? 'Sem descrição disponível.' : item.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+              const SizedBox(height: 12),
+              Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 11)),
+              const SizedBox(height: 17),
+              GestureDetector(
+                onTap: installed || working ? null : () { Navigator.pop(sheetContext); _installListing(item); },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)),
+                  child: Center(
+                    child: Text(
+                      installed ? 'Instalada' : working ? 'A instalar…' : 'Instalar',
+                      style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    item.description.isEmpty
-                        ? 'Sem descrição disponível.'
-                        : item.description,
-                    style: TextStyle(
-                      color: mutedText(context),
-                      fontSize: 13,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${item.totalInstalls} instalações',
-                    style: TextStyle(
-                      color: mutedText(context),
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 17),
-                  GestureDetector(
-                    onTap: installed || working
-                        ? null
-                        : () {
-                            Navigator.pop(sheetContext);
-                            _installListing(item);
-                          },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      decoration: BoxDecoration(
-                        color: mainText(context),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Center(
-                        child: Text(
-                          installed
-                              ? 'Instalada'
-                              : working
-                                  ? 'A instalar…'
-                                  : 'Instalar',
-                          style: TextStyle(
-                            color: pageBg(context),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
                 ),
               ),
-            ),
+            ]),
           ),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 7),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: settingsCardColor(context),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 39,
-              height: 39,
-              decoration: BoxDecoration(
-                color: pillColor(context),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Center(
-                child: AppSvgIcon(
-                  'extensions',
-                  color: mainText(context),
-                  size: 22,
-                ),
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: mainText(context),
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    '${item.totalInstalls} instalações',
-                    style: TextStyle(
-                      color: mutedText(context),
-                      fontSize: 10.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            AppSvgIcon(
-              installed ? 'check' : 'chevron-right',
-              color: installed ? const Color(0xFF23956F) : mutedText(context),
-              size: 19,
-            ),
-          ],
         ),
       ),
     );
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final bg = pageBg(context);
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    return PopScope<void>(
+      canPop: !_searchActive,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _closeSearch();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+          statusBarColor: bg,
+          statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: Scaffold(
+          backgroundColor: bg,
+          body: SafeArea(
+            top: false,
+            bottom: true,
+            child: CustomScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                _ExtensionsSliverAppBar(
+                  searchActive: _searchActive,
+                  searchController: _searchController,
+                  searchFocusNode: _searchFocusNode,
+                  searching: _searching,
+                  onBack: () => _searchActive ? _closeSearch() : Navigator.of(context).maybePop(),
+                  onOpenSearch: _openSearch,
+                  onCloseSearch: _closeSearch,
+                  onSubmitSearch: _search,
+                  onAddByUrl: _promptImportByUrl,
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                  sliver: SliverList.list(children: [
+                    if (!_searchActive) ...[
+                      Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(16)),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          AppSvgIcon('info', size: 19, color: muted),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e a Chrome Web Store não são suportadas nesta versão.',
+                              style: TextStyle(color: muted, fontSize: 11, height: 1.35),
+                            ),
+                          ),
+                        ]),
+                      ),
+                      const SizedBox(height: 18),
+                      _ExtensionsSection(
+                        title: 'Instaladas',
+                        trailing: '${_installed.length}',
+                        children: _loadingInstalled
+                            ? [const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator.adaptive()))]
+                            : _installed.isEmpty
+                                ? [_EmptyExtensionsRow(onImport: _promptImportByUrl)]
+                                : [for (final item in _installed) _InstalledRow(item: item, onTap: () => _showInstalledDetails(item), onToggle: (value) => _toggleInstalled(item, value), onRemove: () => _removeInstalled(item))],
+                      ),
+                      const SizedBox(height: 18),
+                      _ExtensionsSection(
+                        title: 'Incluídas no BrowseIt',
+                        trailing: 'Adicionar por URL',
+                        onTrailing: _promptImportByUrl,
+                        children: [for (final extension in _builtinExtensions) _BuiltinRow(extension: extension, installed: _isInstalled(extension.id), working: _workingId == extension.id, onTap: () => _showBuiltinDetails(extension), onInstall: () => _installBuiltin(extension))],
+                      ),
+                    ],
+                    if (_searchActive) ...[
+                      const SizedBox(height: 4),
+                      if (_searchError != null)
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: muted, fontSize: 12)))
+                      else if (_searching)
+                        const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
+                      else if (_results.isEmpty)
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Pesquisa UserScripts na loja Greasy Fork.', style: TextStyle(color: muted, fontSize: 12.5))))
+                      else
+                        _ExtensionsSection(
+                          title: 'Resultados da loja',
+                          trailing: '${_results.length}',
+                          children: [for (final item in _results) _ListingRow(item: item, installed: _isInstalled('greasyfork-${item.id}'), working: _workingId == 'greasyfork-${item.id}', onTap: () => _showListingDetails(item))],
+                        ),
+                    ],
+                  ]),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// AppBar igual, elemento a elemento, à da tela de Histórico: título padrão
+// M3 expressive, sem transparência nem elevação, com o campo de pesquisa
+// a substituir o título via AnimatedSwitcher e o próprio botão de voltar
+// embutido na pílula de busca.
+class _ExtensionsSliverAppBar extends StatelessWidget {
+  const _ExtensionsSliverAppBar({
+    required this.searchActive,
+    required this.searchController,
+    required this.searchFocusNode,
+    required this.searching,
+    required this.onBack,
+    required this.onOpenSearch,
+    required this.onCloseSearch,
+    required this.onSubmitSearch,
+    required this.onAddByUrl,
+  });
+
+  final bool searchActive;
+  final TextEditingController searchController;
+  final FocusNode searchFocusNode;
+  final bool searching;
+  final VoidCallback onBack;
+  final VoidCallback onOpenSearch;
+  final VoidCallback onCloseSearch;
+  final ValueChanged<String> onSubmitSearch;
+  final VoidCallback onAddByUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = pageBg(context);
+    final text = mainText(context);
+
+    return SliverAppBar(
+      pinned: true,
+      floating: false,
+      snap: false,
+      primary: true,
+      toolbarHeight: 64,
+      titleSpacing: NavigationToolbar.kMiddleSpacing,
+      backgroundColor: bg,
+      foregroundColor: text,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      automaticallyImplyLeading: false,
+      leading: searchActive
+          ? null
+          : _ExtensionsIconButton(
+              tooltip: 'Voltar',
+              icon: 'back',
+              onTap: onBack,
+            ),
+      title: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SizeTransition(sizeFactor: animation, axis: Axis.horizontal, axisAlignment: -1, child: child),
+        ),
+        child: searchActive
+            ? LibrarySearchField(
+                key: const ValueKey<String>('search-field'),
+                controller: searchController,
+                focusNode: searchFocusNode,
+                onBack: onCloseSearch,
+                hintText: 'Pesquisar UserScripts',
+                onSubmitted: onSubmitSearch,
+              )
+            : Text(
+                'Extensões',
+                key: const ValueKey<String>('title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w500),
+              ),
+      ),
+      actions: searchActive
+          ? [
+              if (searching)
+                const Padding(padding: EdgeInsets.all(18), child: SizedBox(width: 18, height: 18, child: BrowseItLoader(size: 18, strokeWidth: 2)))
+              else
+                _ExtensionsIconButton(tooltip: 'Pesquisar', icon: 'search', onTap: () => onSubmitSearch(searchController.text)),
+              const SizedBox(width: 4),
+            ]
+          : [
+              _ExtensionsIconButton(tooltip: 'Pesquisar UserScripts', icon: 'search', onTap: onOpenSearch),
+              const SizedBox(width: 4),
+            ],
+    );
+  }
+}
+
+class _ExtensionsIconButton extends StatelessWidget {
+  const _ExtensionsIconButton({required this.tooltip, required this.icon, required this.onTap});
+  final String tooltip;
+  final String icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: AppSvgIcon(icon, color: mainText(context), size: 23),
+        splashRadius: 22,
+        style: IconButton.styleFrom(backgroundColor: Colors.transparent, highlightColor: Colors.transparent, padding: EdgeInsets.zero),
+      );
+}
+
+// Mesmo padrão visual seccionado usado em Settings e em Modelos de IA:
+// título discreto por cima e os itens agrupados num único cartão com
+// cantos bem arredondados e separadores finos entre linhas.
+class _ExtensionsSection extends StatelessWidget {
+  const _ExtensionsSection({required this.title, required this.children, this.trailing, this.onTrailing});
+
+  final String title;
+  final List<Widget> children;
+  final String? trailing;
+  final VoidCallback? onTrailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = mutedText(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
+          child: Row(children: [
+            Expanded(child: Text(title, style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: .15))),
+            if (trailing != null)
+              GestureDetector(
+                onTap: onTrailing,
+                child: Text(trailing!, style: TextStyle(color: onTrailing == null ? muted : accentColor(context), fontSize: 12, fontWeight: onTrailing == null ? FontWeight.w500 : FontWeight.w700)),
+              ),
+          ]),
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: SizedBox(
+            width: double.infinity,
+            child: ExcludeFocus(
+              child: M3ESegmentedColumn(
+                children: children,
+                color: settingsCardColor(context),
+                outerRadius: 22,
+                innerRadius: 8,
+                gap: 2,
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// Linha compacta e neutra (sem badge de ícone) para scripts instalados:
+// o nome e a descrição já identificam o script, o switch liga/desliga,
+// e remover fica atrás de um ícone discreto só visível ao lado.
+class _InstalledRow extends StatelessWidget {
+  const _InstalledRow({required this.item, required this.onTap, required this.onToggle, required this.onRemove});
+  final Map<String, dynamic> item;
+  final VoidCallback onTap;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = item['name']?.toString() ?? 'Script';
+    final description = item['description']?.toString() ?? '';
+    final enabled = item['enabled'] == true;
+    final text = mainText(context);
+    final muted = mutedText(context);
+
+    return SizedBox(
+      width: double.infinity,
+      child: InkWell(
+        onTap: onTap,
+        canRequestFocus: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 58),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11)),
+                  ],
+                ]),
+              ),
+              const SizedBox(width: 6),
+              M3ExpressiveSwitch(value: enabled, onChanged: onToggle),
+              GestureDetector(onTap: onRemove, child: const Padding(padding: EdgeInsets.all(8), child: AppSvgIcon('trash', color: Color(0xFFE44848), size: 18))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Linha de extensão incluída no BrowseIt. O ícone colorido (um por
+// extensão) é mantido; o que foi removido foi o círculo neutro cinza
+// que não combinava com o cartão seccionado.
+class _BuiltinRow extends StatelessWidget {
+  const _BuiltinRow({required this.extension, required this.installed, required this.working, required this.onTap, required this.onInstall});
+  final _BuiltinExtension extension;
+  final bool installed;
+  final bool working;
+  final VoidCallback onTap;
+  final VoidCallback onInstall;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+
+    return SizedBox(
+      width: double.infinity,
+      child: InkWell(
+        onTap: onTap,
+        canRequestFocus: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: extension.color, borderRadius: BorderRadius.circular(13)),
+                child: Center(child: AppSvgIcon(extension.icon, color: Colors.white, size: 20)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(extension.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text(extension.siteLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              if (working)
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+              else
+                TextButton(
+                  onPressed: installed ? null : onInstall,
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7)),
+                  child: Text(installed ? 'Instalada' : 'Instalar', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Linha compacta de resultado da loja: sem badge de ícone genérico,
+// só o nome, o número de instalações e um indicador de estado à direita.
+class _ListingRow extends StatelessWidget {
+  const _ListingRow({required this.item, required this.installed, required this.working, required this.onTap});
+  final _UserScriptListing item;
+  final bool installed;
+  final bool working;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+
+    return SizedBox(
+      width: double.infinity,
+      child: InkWell(
+        onTap: onTap,
+        canRequestFocus: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 58),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text('${item.totalInstalls} instalações', style: TextStyle(color: muted, fontSize: 10.5)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              if (working)
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+              else
+                AppSvgIcon(installed ? 'check' : 'chevron-right', color: installed ? const Color(0xFF23956F) : muted, size: 18),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyExtensionsRow extends StatelessWidget {
+  const _EmptyExtensionsRow({required this.onImport});
+  final VoidCallback onImport;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(children: [
+          Expanded(child: Text('Ainda não instalaste scripts.', style: TextStyle(color: mutedText(context), fontSize: 12))),
+          TextButton(onPressed: onImport, child: const Text('Adicionar')),
+        ]),
+      );
 }
 
 class _UserScriptListing {
@@ -650,54 +868,6 @@ class _UserScriptListing {
   final int totalInstalls;
 }
 
-class _CompatibilityNotice extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final bg = settingsCardColor(context);
-    final muted = mutedText(context);
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(13)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppSvgIcon('info', size: 21, color: mainText(context)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'O WebView usa Chromium, mas não inclui o runtime completo de extensões do Chrome. Esta loja instala UserScripts com @match/@include (padrões simples com *). APIs chrome.*, processos em segundo plano, @require e GM_* não são suportados.',
-              style: TextStyle(color: muted, fontSize: 10.5, height: 1.3),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyExtensionsCard extends StatelessWidget {
-  const _EmptyExtensionsCard({required this.onImport});
-
-  final VoidCallback onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-      decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
-      child: Row(
-        children: [
-          AppSvgIcon('extensions', color: mutedText(context), size: 22),
-          const SizedBox(width: 10),
-          Expanded(child: Text('Ainda não instalaste scripts.', style: TextStyle(color: mutedText(context), fontSize: 12))),
-          TextButton(onPressed: onImport, child: const Text('Adicionar')),
-        ],
-      ),
-    );
-  }
-}
-
-
 class _BuiltinExtension {
   const _BuiltinExtension({
     required this.id,
@@ -705,6 +875,7 @@ class _BuiltinExtension {
     required this.description,
     required this.siteLabel,
     required this.icon,
+    required this.color,
     required this.source,
   });
 
@@ -713,6 +884,7 @@ class _BuiltinExtension {
   final String description;
   final String siteLabel;
   final String icon;
+  final Color color;
   final String source;
 }
 
@@ -723,6 +895,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     description: 'Adiciona um botão discreto para alternar uma aparência escura em páginas compatíveis.',
     siteLabel: 'Vários sites',
     icon: 'theme',
+    color: Color(0xFF4F6598),
     source: r'''// ==UserScript==
 // @name BrowseIt Night Toggle
 // @namespace browseit.local
@@ -768,6 +941,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     description: 'Oculta prateleiras e blocos de Shorts para reduzir distrações no YouTube.',
     siteLabel: 'YouTube',
     icon: 'play',
+    color: Color(0xFFB2586F),
     source: r'''// ==UserScript==
 // @name BrowseIt YouTube Shorts Cleaner
 // @namespace browseit.local
@@ -799,6 +973,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     description: 'Botão flutuante para alternar a velocidade do vídeo entre 1× e 2×.',
     siteLabel: 'YouTube',
     icon: 'speed',
+    color: Color(0xFFA8793F),
     source: r'''// ==UserScript==
 // @name BrowseIt YouTube Speed Control
 // @namespace browseit.local
@@ -833,6 +1008,7 @@ const List<_BuiltinExtension> _builtinExtensions = <_BuiltinExtension>[
     description: 'Alarga a coluna do artigo e reduz elementos laterais na Wikipédia.',
     siteLabel: 'Wikipedia',
     icon: 'document',
+    color: Color(0xFF3F8572),
     source: r'''// ==UserScript==
 // @name BrowseIt Wikipedia Reading Layout
 // @namespace browseit.local

@@ -26,6 +26,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
   bool _loadingMusic = true;
   List<MediaFileEntry> _music = const <MediaFileEntry>[];
   MediaFileEntry? _recentTrack;
+  bool _filesExpanded = false;
+
+  // Quantos atalhos cabem na primeira linha, agora que os cartões de
+  // Ficheiros são retangulares (2 por linha) em vez de quadrados (4 por linha).
+  static const int _filesCollapsedRowSize = 2;
 
   @override
   void dispose() {
@@ -114,23 +119,63 @@ class _ToolsScreenState extends State<ToolsScreen> {
           if (show('Música')) _musicCard(context),
           if (show('Ficheiros Downloads Música Vídeos Documentos Galeria Leitor de documentos Leitor de vídeos')) ...[
             const SizedBox(height: 16),
-            _sectionCard(context, title: 'Ficheiros', trailing: 'Recentes', onTrailing: () => _open(const DownloadsScreen()), child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
-              child: Wrap(spacing: 2, runSpacing: 14, children: [
-                _ToolShortcut(title: 'Downloads', icon: 'downloads', color: const Color(0xFF379DEB), onTap: () => _open(const DownloadsScreen())),
-                _ToolShortcut(title: 'Música', icon: 'music', color: const Color(0xFFE84F78), onTap: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
-                _ToolShortcut(title: 'Vídeos', icon: 'video', color: const Color(0xFF9054D8), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
-                _ToolShortcut(title: 'Documentos', icon: 'document-text', color: const Color(0xFFE5B300), onTap: () => _open(const DocumentsScreen())),
-                _ToolShortcut(title: 'Galeria', icon: 'photo', color: const Color(0xFF3B9C82), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
-                _ToolShortcut(title: 'Status Saver', icon: 'status-saver', color: const Color(0xFF24986D), onTap: () => _open(const StatusSaverScreen())),
-                _ToolShortcut(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4B6CCB), onTap: () => _open(const CalculatorScreen())),
-                _ToolShortcut(title: 'Conversor', icon: 'convert', color: const Color(0xFF16A085), onTap: () => _open(const UnitConverterScreen())),
-                _ToolShortcut(title: 'Cronómetro', icon: 'timer', color: const Color(0xFFEA8A31), onTap: () => _open(const StopwatchScreen())),
-              ]),
-            )),
+            _filesCard(context),
           ],
         ])),
       ])),
+    );
+  }
+
+  Widget _filesCard(BuildContext context) {
+    final muted = mutedText(context);
+    final allShortcuts = <_ToolShortcutData>[
+      _ToolShortcutData(title: 'Downloads', icon: 'downloads', color: const Color(0xFF4A79A8), onTap: () => _open(const DownloadsScreen())),
+      _ToolShortcutData(title: 'Música', icon: 'music', color: const Color(0xFFB2586F), onTap: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
+      _ToolShortcutData(title: 'Vídeos', icon: 'video', color: const Color(0xFF7C6392), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
+      _ToolShortcutData(title: 'Documentos', icon: 'document-text', color: const Color(0xFFA68A3B), onTap: () => _open(const DocumentsScreen())),
+      _ToolShortcutData(title: 'Galeria', icon: 'photo', color: const Color(0xFF3F8572), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
+      _ToolShortcutData(title: 'Status Saver', icon: 'status-saver', color: const Color(0xFF358069), onTap: () => _open(const StatusSaverScreen())),
+      _ToolShortcutData(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4F6598), onTap: () => _open(const CalculatorScreen())),
+      _ToolShortcutData(title: 'Conversor', icon: 'convert', color: const Color(0xFF357A72), onTap: () => _open(const UnitConverterScreen())),
+      _ToolShortcutData(title: 'Cronómetro', icon: 'timer', color: const Color(0xFFA8793F), onTap: () => _open(const StopwatchScreen())),
+    ];
+
+    final visible = _filesExpanded ? allShortcuts : allShortcuts.take(_filesCollapsedRowSize).toList(growable: false);
+    final hasMore = allShortcuts.length > _filesCollapsedRowSize;
+
+    return _sectionCard(
+      context,
+      title: 'Ficheiros',
+      trailing: 'Recentes',
+      onTrailing: () => _open(const DownloadsScreen()),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(13, 4, 13, 14),
+        child: Column(children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [for (final shortcut in visible) _FileToolTile(data: shortcut)],
+          ),
+          if (hasMore) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: () => setState(() => _filesExpanded = !_filesExpanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(_filesExpanded ? 'Mostrar menos' : 'Mostrar mais', style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: _filesExpanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: AppSvgIcon('chevron-down', color: muted, size: 18),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ]),
+      ),
     );
   }
 
@@ -177,11 +222,50 @@ class _RecentSongRow extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Expanded(child: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12.5))), const SizedBox(width: 8), AppSvgIcon('play', size: 20, color: mainText(context))])));
 }
 
-class _ToolShortcut extends StatelessWidget {
-  const _ToolShortcut({required this.title, required this.icon, required this.color, required this.onTap});
+class _ToolShortcutData {
+  const _ToolShortcutData({required this.title, required this.icon, required this.color, required this.onTap});
   final String title, icon;
   final Color color;
   final VoidCallback onTap;
+}
+
+/// Atalho retangular e totalmente arredondado (pill), dois por linha, usado
+/// na secção Ficheiros. Substitui o antigo cartão quadrado de ícone + label
+/// empilhados, que ficava com 4 por linha.
+class _FileToolTile extends StatelessWidget {
+  const _FileToolTile({required this.data});
+  final _ToolShortcutData data;
+
   @override
-  Widget build(BuildContext context) => SizedBox(width: (MediaQuery.sizeOf(context).width - 64) / 4, child: GestureDetector(onTap: onTap, child: Column(children: [Container(width: 47, height: 47, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)), child: Center(child: AppSvgIcon(icon, size: 25, color: Colors.white))), const SizedBox(height: 6), Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 10.5, fontWeight: FontWeight.w600))])));
+  Widget build(BuildContext context) {
+    final width = (MediaQuery.sizeOf(context).width - 36 - 26 - 10) / 2;
+    return SizedBox(
+      width: width,
+      child: GestureDetector(
+        onTap: data.onTap,
+        child: Container(
+          height: 64,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(color: data.color, borderRadius: BorderRadius.circular(32)),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(.18), shape: BoxShape.circle),
+              child: Center(child: AppSvgIcon(data.icon, size: 20, color: Colors.white)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                data.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

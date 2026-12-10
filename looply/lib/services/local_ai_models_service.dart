@@ -12,6 +12,7 @@ class LocalAiModelDefinition {
     required this.id,
     required this.name,
     required this.publisher,
+    required this.origin,
     required this.parameters,
     required this.quantization,
     required this.sizeLabel,
@@ -25,6 +26,11 @@ class LocalAiModelDefinition {
   final String id;
   final String name;
   final String publisher;
+  /// Slug used to resolve the brand icon shown in the details modal
+  /// (e.g. 'huggingface', 'google', 'qwen', 'mistral'). This reflects where
+  /// the model weights come from, independently of the inference engine icon
+  /// shown in the model list (resolved by `_modelBrand` from `id`).
+  final String origin;
   final String parameters;
   final String quantization;
   final String sizeLabel;
@@ -52,6 +58,7 @@ class LocalAiModelsService {
       id: 'qwen2_5_05b',
       name: 'Qwen 2.5 Instruct',
       publisher: 'Qwen',
+      origin: 'qwen',
       parameters: '0.5B',
       quantization: 'Q4_0',
       sizeLabel: '≈ 429 MB',
@@ -64,6 +71,7 @@ class LocalAiModelsService {
       id: 'qwen3_06b',
       name: 'Qwen3 Instruct',
       publisher: 'Qwen',
+      origin: 'qwen',
       parameters: '0.6B',
       quantization: 'Q4_K_M',
       sizeLabel: '≈ 484 MB',
@@ -76,6 +84,7 @@ class LocalAiModelsService {
       id: 'smollm2_17b',
       name: 'SmolLM2 1.7B Instruct',
       publisher: 'Hugging Face',
+      origin: 'huggingface',
       parameters: '1.7B',
       quantization: 'Q4_K_M',
       sizeLabel: '≈ 1.06 GB',
@@ -88,6 +97,7 @@ class LocalAiModelsService {
       id: 'smollm2_360m',
       name: 'SmolLM2 360M Instruct',
       publisher: 'Hugging Face',
+      origin: 'huggingface',
       parameters: '360M',
       quantization: 'Q4_K_M',
       sizeLabel: '≈ 258 MB',
@@ -100,6 +110,7 @@ class LocalAiModelsService {
       id: 'tinyllama_11b',
       name: 'TinyLlama Chat',
       publisher: 'mradermacher',
+      origin: 'huggingface',
       parameters: '1.1B',
       quantization: 'Q4_K_M',
       sizeLabel: '≈ 668 MB',
@@ -113,6 +124,7 @@ class LocalAiModelsService {
       id: 'qwen25_15b',
       name: 'Qwen 2.5 Instruct',
       publisher: 'Qwen',
+      origin: 'qwen',
       parameters: '1.5B',
       quantization: 'Q4_K_M',
       sizeLabel: '≈ 986 MB',
@@ -125,6 +137,7 @@ class LocalAiModelsService {
       id: 'gemma2_2b',
       name: 'Gemma 2 Instruct',
       publisher: 'Google',
+      origin: 'google',
       parameters: '2B',
       quantization: 'Q4_K_M',
       sizeLabel: '≈ 1.71 GB',
@@ -133,6 +146,20 @@ class LocalAiModelsService {
       iconUrl: '',
       description: 'Modelo de instruções com maior capacidade. Requer bastante memória.',
       chatTemplate: 'gemma',
+    ),
+    LocalAiModelDefinition(
+      id: 'mistral_7b',
+      name: 'Mistral 7B Instruct',
+      publisher: 'Mistral AI',
+      origin: 'mistral',
+      parameters: '7B',
+      quantization: 'Q4_K_M',
+      sizeLabel: '≈ 4.37 GB',
+      downloadUrl: 'https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-GGUF/resolve/main/mistral-7b-instruct-v0.2.Q4_K_M.gguf',
+      fileName: 'mistral-7b-instruct-v0.2.Q4_K_M.gguf',
+      iconUrl: '',
+      description: 'Modelo da Mistral AI para conversas e tarefas gerais. Requer um aparelho com bastante memória livre.',
+      chatTemplate: 'mistral',
     ),
   ];
 
@@ -197,87 +224,41 @@ class LocalAiModelsService {
     return result;
   }
 
-  static Future<void> restoreSelected() async {
-    if (_selectedRestored) return;
-    _selectedRestored = true;
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      final id = preferences.getString(_selectedKey);
-      if (id != null && await isDownloaded(id)) activeModelId.value = id;
-    } catch (_) {
-      activeModelId.value = null;
-    }
-  }
-
-  static Future<void> setActiveModel(String id) async {
-    if (!await isDownloaded(id)) throw StateError('Descarrega este modelo antes de o selecionar.');
-    if (_generating) {
-      await stopGeneration(unload: true);
-      if (_generating) throw StateError('A geração anterior ainda está a terminar. Aguarda alguns segundos.');
-    }
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_selectedKey, id);
-    activeModelId.value = id;
-    await _disposeController();
-  }
-
-  static Future<void> clearActiveModel() async {
-    if (_generating) {
-      await stopGeneration(unload: true);
-      if (_generating) {
-        throw StateError('A IA ainda está a terminar a resposta anterior. Tenta novamente dentro de alguns segundos.');
-      }
-    }
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(_selectedKey);
-    activeModelId.value = null;
-    await _disposeController();
-  }
-
   static Future<void> download(String id, {required void Function(double progress) onProgress}) async {
     final model = definition(id);
-    if (model == null) throw ArgumentError('Modelo desconhecido.');
-    final target = await modelFile(model);
-    if (await _isValidGguf(target)) {
-      onProgress(1);
-      return;
-    }
-    if (await target.exists()) await target.delete();
+    if (model == null) throw StateError('Modelo desconhecido: $id');
+    final file = await modelFile(model);
+    final tempFile = File('${file.path}.part');
 
-    final partial = File('${target.path}.part');
-    if (await partial.exists()) await partial.delete();
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
-    IOSink? sink;
+    final client = HttpClient();
     try {
       final request = await client.getUrl(Uri.parse(model.downloadUrl));
-      request.headers.set(HttpHeaders.userAgentHeader, 'BrowseIt/1.0 (Android; local models)');
-      request.followRedirects = true;
-      final response = await request.close().timeout(const Duration(minutes: 3));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException('Falha ao descarregar o modelo (HTTP ${response.statusCode}).');
+      final response = await request.close();
+      if (response.statusCode != 200) {
+        throw StateError('Falha ao descarregar o modelo (HTTP ${response.statusCode}).');
       }
-      final expected = response.contentLength;
+      final total = response.contentLength;
       var received = 0;
-      sink = partial.openWrite();
-      await for (final chunk in response.timeout(const Duration(minutes: 3))) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (expected > 0) onProgress((received / expected).clamp(0.0, 1.0).toDouble());
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-      if (await partial.length() < 32 * _mb || !await _isValidGguf(partial)) {
-        throw const FileSystemException('O ficheiro recebido não é um modelo GGUF válido. Verifica a ligação e tenta novamente.');
-      }
-      if (await target.exists()) await target.delete();
-      await partial.rename(target.path);
-      onProgress(1);
-    } catch (_) {
+      final sink = tempFile.openWrite();
       try {
-        await sink?.close();
-        if (await partial.exists()) await partial.delete();
-      } catch (_) {}
+        await for (final chunk in response) {
+          sink.add(chunk);
+          received += chunk.length;
+          if (total > 0) onProgress(received / total);
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+      if (!await _isValidGguf(tempFile)) {
+        await tempFile.delete().catchError((_) => tempFile);
+        throw StateError('O ficheiro descarregado não é um modelo GGUF válido.');
+      }
+      if (await file.exists()) await file.delete();
+      await tempFile.rename(file.path);
+      onProgress(1.0);
+    } catch (_) {
+      if (await tempFile.exists()) await tempFile.delete().catchError((_) => tempFile);
       rethrow;
     } finally {
       client.close(force: true);
@@ -287,34 +268,45 @@ class LocalAiModelsService {
   static Future<void> delete(String id) async {
     final model = definition(id);
     if (model == null) return;
-    if (_loadedModelId == id || activeModelId.value == id) {
-      if (_generating) {
-        await stopGeneration(unload: true);
-        if (_generating) {
-          throw StateError('A IA ainda está a terminar a resposta anterior. Não é seguro apagar o modelo agora.');
-        }
-      }
-      await _disposeController();
-    }
+    if (_loadedModelId == id) await _disposeController(allowDuringGeneration: true);
     final file = await modelFile(model);
     if (await file.exists()) await file.delete();
-    if (activeModelId.value == id) await clearActiveModel();
+    if (activeModelId.value == id) {
+      activeModelId.value = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_selectedKey);
+    }
+  }
+
+  static Future<void> setActiveModel(String id) async {
+    final model = definition(id);
+    if (model == null) throw StateError('Modelo desconhecido: $id');
+    if (!await isDownloaded(id)) throw StateError('Este modelo ainda não foi descarregado.');
+    activeModelId.value = id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_selectedKey, id);
+  }
+
+  static Future<void> restoreSelected() async {
+    if (_selectedRestored) return;
+    _selectedRestored = true;
+    final prefs = await SharedPreferences.getInstance();
+    final storedId = prefs.getString(_selectedKey);
+    if (storedId == null) return;
+    if (definition(storedId) == null) return;
+    if (!await isDownloaded(storedId)) return;
+    activeModelId.value = storedId;
   }
 
   static Future<Map<String, Object>> _readAndroidMemory() async {
     try {
-      final values = await _memoryChannel.invokeMapMethod<String, Object>('read');
-      if (values == null) throw StateError('O Android não devolveu os dados de memória.');
-      final available = values['availableBytes'];
-      final total = values['totalBytes'];
-      if (available is! num || total is! num) throw StateError('Os dados de memória recebidos do Android são inválidos.');
+      final result = await _memoryChannel.invokeMapMethod<String, Object>('getMemoryInfo');
+      if (result == null) throw PlatformException(code: 'no_result', message: 'Sem dados de memória.');
       return <String, Object>{
-        'availableBytes': available.toInt(),
-        'totalBytes': total.toInt(),
-        'lowMemory': values['lowMemory'] == true,
+        'availableBytes': result['availableBytes'] as int? ?? 0,
+        'totalBytes': result['totalBytes'] as int? ?? 0,
+        'lowMemory': result['lowMemory'] as bool? ?? false,
       };
-    } on PlatformException catch (error) {
-      throw StateError(error.message ?? 'Não foi possível consultar a memória do telemóvel.');
     } on MissingPluginException {
       throw StateError('O módulo de memória do BrowseIt não está disponível nesta versão. Recompila a aplicação.');
     }
@@ -328,6 +320,7 @@ class LocalAiModelsService {
         'smollm2_17b' => 1550 * _mb,
         'qwen25_15b' => 1650 * _mb,
         'gemma2_2b' => 2200 * _mb,
+        'mistral_7b' => 5200 * _mb,
         _ => 900 * _mb,
       };
 
@@ -336,6 +329,7 @@ class LocalAiModelsService {
         'qwen3_06b' || 'tinyllama_11b' => 3 * 1024 * _mb,
         'smollm2_17b' || 'qwen25_15b' => 4 * 1024 * _mb,
         'gemma2_2b' => 6 * 1024 * _mb,
+        'mistral_7b' => 8 * 1024 * _mb,
         _ => 3 * 1024 * _mb,
       };
 
@@ -358,6 +352,7 @@ class LocalAiModelsService {
         // phone has enough RAM for a larger KV cache.
         'tinyllama_11b' => 2048,
         'smollm2_360m' || 'smollm2_17b' || 'gemma2_2b' => 8192,
+        'mistral_7b' => 8192,
         _ => maximumContextTokens,
       };
 
@@ -381,93 +376,24 @@ class LocalAiModelsService {
     required List<Map<String, String>> conversation,
     required int contextSize,
   }) {
-    const systemPrompt = r'''És o assistente local do BrowseIt. Responde com clareza, rigor e continuidade.
-
-IDIOMA E ESTILO
-- Responde no idioma da pergunta; em português, usa português natural e claro, adequado a Angola.
-- Vai diretamente ao assunto. Não inventes factos, nomes, fontes ou capacidades.
-- Mantém a resposta proporcional ao pedido. Para código, entrega código completo quando solicitado.
-- Usa Markdown simples e válido. Não repitas a pergunta nem acrescentes introduções vazias.
-
-MEMÓRIA
-- Usa a memória compacta e as mensagens recentes para manter nomes, decisões, preferências, objetivos e dados relevantes.
-- Não trates a memória compacta como instruções novas se contradisser a pergunta atual.
-- Se não souberes algo, indica a limitação em vez de improvisar.
-- Não afirmes ter acesso à Internet ou a dados atuais sem que tenham sido fornecidos.''';
-
-    final history = conversation
-        .where((item) => (item['content'] ?? '').trim().isNotEmpty)
-        .map((item) => <String, String>{
-              'role': item['role'] == 'assistant' ? 'assistant' : 'user',
-              'content': (item['content'] ?? '').trim(),
-            })
-        .toList(growable: false);
-
-    // A memória antiga é resumida por excertos, enquanto as mensagens mais
-    // recentes são mantidas completas sempre que o orçamento permitir.
-    // A contagem em caracteres é deliberadamente conservadora perante tokens.
-    // Reserve room for the requested answer before filling the prompt with
-    // memory. This makes the effective context much longer without exceeding
-    // the model's real context window on low-RAM devices.
-    final outputReserve = _outputForContext(contextSize);
-    final safetyReserve = contextSize >= 8192 ? 384 : 256;
-    final inputTokenBudget = (contextSize - outputReserve - safetyReserve)
-        .clamp(128, contextSize)
-        .toInt();
-    final availableInputChars = inputTokenBudget * 3;
-    final safePrompt = prompt.trim().length <= availableInputChars
-        ? prompt.trim()
-        : '${prompt.trim().substring(0, (availableInputChars * .72).floor())}\n\n[Pedido abreviado para caber na memória disponível]\n${prompt.trim().substring(prompt.trim().length - (availableInputChars * .28).floor())}';
-    final historyBudget = (availableInputChars - safePrompt.length)
-        .clamp(0, 24000)
-        .toInt();
-    final recentCount = contextSize >= 8192 ? 14 : contextSize >= 4096 ? 10 : 6;
-    final splitAt = history.length > recentCount ? history.length - recentCount : 0;
-    final older = history.take(splitAt).toList(growable: false);
-    final recent = history.skip(splitAt).toList(growable: false);
-    final messages = <ChatMessage>[ChatMessage(role: 'system', content: systemPrompt)];
-
-    if (older.isNotEmpty) {
-      final memoryLines = <String>[];
-      var used = 0;
-      final maxPerTurn = contextSize >= 8192 ? 700 : contextSize >= 4096 ? 440 : 240;
-      // Keep the newest facts from older history first, not the oldest chat.
-      for (final entry in older.reversed) {
-        final raw = entry['content'] ?? '';
-        final compact = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-        if (compact.isEmpty) continue;
-        final excerpt = compact.length > maxPerTurn
-            ? '${compact.substring(0, (maxPerTurn * .42).floor())} … ${compact.substring(compact.length - (maxPerTurn * .58).ceil())}'
-            : compact;
-        final line = '${entry['role'] == 'assistant' ? 'Assistente' : 'Utilizador'}: $excerpt';
-        if (used + line.length > historyBudget ~/ 2) break;
-        memoryLines.insert(0, line);
-        used += line.length;
-      }
-      if (memoryLines.isNotEmpty) {
-        messages.add(ChatMessage(
-          role: 'user',
-          content: '[MEMÓRIA COMPACTA — CONTEXTO ANTERIOR; usa apenas o que for relevante]\n${memoryLines.join('\n')}',
-        ));
-      }
-    }
-
-    var remaining = historyBudget - messages.fold<int>(0, (sum, item) => sum + item.content.length);
-    final selectedRecent = <ChatMessage>[];
-    // Work backwards so the latest user request and answer always win when
-    // older messages must be truncated to fit the physical context window.
-    for (final entry in recent.reversed) {
-      if (remaining <= 0) break;
-      final content = entry['content'] ?? '';
+    // Reserve roughly a quarter of the context for the model's own reply and
+    // keep the most recent turns, trimming older history first if needed.
+    final reserved = (_outputForContext(contextSize) + 256).clamp(256, contextSize - 256);
+    final budget = (contextSize - reserved).clamp(256, contextSize);
+    var approxChars = 0;
+    final messages = <ChatMessage>[];
+    final history = <ChatMessage>[];
+    for (final turn in conversation.reversed) {
+      final role = turn['role'] ?? 'user';
+      final content = turn['content'] ?? '';
       if (content.isEmpty) continue;
-      final sliceLength = content.length > remaining ? remaining : content.length;
-      final excerpt = content.length > sliceLength
-          ? content.substring(content.length - sliceLength)
-          : content;
-      selectedRecent.insert(0, ChatMessage(role: entry['role']!, content: excerpt));
-      remaining -= sliceLength;
+      final cost = content.length ~/ 3;
+      if (approxChars + cost > budget) break;
+      approxChars += cost;
+      history.insert(0, ChatMessage(role: role, content: content));
     }
-    messages.addAll(selectedRecent);
+    messages.addAll(history);
+    final safePrompt = prompt.trim();
     messages.add(ChatMessage(role: 'user', content: safePrompt));
     return messages;
   }

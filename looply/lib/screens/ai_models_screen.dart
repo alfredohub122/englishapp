@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/local_ai_models_service.dart';
@@ -110,7 +112,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
           ),
           clipBehavior: Clip.antiAlias,
           child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Container(width: 54, height: 54, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(15)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 31, fallback: 'ai-models'))), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)), Text('${model.parameters} parâmetros · ${model.quantization}', style: TextStyle(color: mutedText(context), fontSize: 12))]))]),
+          Row(children: [Container(width: 54, height: 54, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(15)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelOrigin(model), size: 31, fallback: 'ai-models'))), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)), Text('${model.parameters} parâmetros · ${model.quantization}', style: TextStyle(color: mutedText(context), fontSize: 12))]))]),
           const SizedBox(height: 16),
           Text(model.description, style: TextStyle(color: mainText(context), fontSize: 14, height: 1.5)),
           const SizedBox(height: 14),
@@ -129,36 +131,248 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bg = pageBg(context);
     final text = mainText(context);
-    final muted = mutedText(context);
-    return Scaffold(
-      backgroundColor: pageBg(context),
-      body: SafeArea(child: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 13), child: Row(children: [GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', size: 25, color: text)), const SizedBox(width: 13), Expanded(child: Text('Modelos de IA', style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700))), const AppSvgIcon('ai-models', size: 26)])),
-        Expanded(child: RefreshIndicator.adaptive(onRefresh: _refresh, child: _loading ? const Center(child: CircularProgressIndicator.adaptive()) : ListView(padding: const EdgeInsets.fromLTRB(17, 2, 17, 28), children: [
-          const SizedBox(height: 4),
-          for (final model in LocalAiModelsService.catalog) _ModelRow(model: model, installed: _installed[model.id] == true, selected: LocalAiModelsService.activeModelId.value == model.id, busy: _busy.contains(model.id), onTap: () => _showDetails(model)),
-        ]))),
-      ])),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sections = _groupByOrigin(LocalAiModelsService.catalog);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+        statusBarColor: bg,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: bg,
+        appBar: AppBar(
+          toolbarHeight: 64,
+          automaticallyImplyLeading: false,
+          leadingWidth: 56,
+          backgroundColor: bg,
+          foregroundColor: text,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          leading: AppBackButton(
+            tooltip: 'Voltar',
+            color: text,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          title: Text(
+            'Modelos de IA',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600),
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: true,
+          child: RefreshIndicator.adaptive(
+            onRefresh: _refresh,
+            child: _loading
+                ? const Center(child: CircularProgressIndicator.adaptive())
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                    children: [
+                      for (final section in sections) ...[
+                        _ModelSection(
+                          title: section.title,
+                          children: [
+                            for (final model in section.models)
+                              _ModelTile(
+                                model: model,
+                                installed: _installed[model.id] == true,
+                                selected: LocalAiModelsService.activeModelId.value == model.id,
+                                busy: _busy.contains(model.id),
+                                onTap: () => _showDetails(model),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }
 
+class _OriginSection {
+  const _OriginSection(this.title, this.models);
+  final String title;
+  final List<LocalAiModelDefinition> models;
+}
+
+List<_OriginSection> _groupByOrigin(List<LocalAiModelDefinition> catalog) {
+  final order = <String>[];
+  final grouped = <String, List<LocalAiModelDefinition>>{};
+  for (final model in catalog) {
+    final key = model.publisher;
+    if (!grouped.containsKey(key)) {
+      grouped[key] = <LocalAiModelDefinition>[];
+      order.add(key);
+    }
+    grouped[key]!.add(model);
+  }
+  return [for (final key in order) _OriginSection(key, grouped[key]!)];
+}
+
+/// Icon of the inference *engine*/model family, shown in the list row.
+/// llama/tinyllama-style checkpoints are served through Ollama's runtime
+/// naming conventions in BrowseIt's UI, so they use the 'ollama' icon here.
 String _modelBrand(LocalAiModelDefinition model) {
   if (model.id.startsWith('qwen')) return 'qwen';
   if (model.id.startsWith('smollm')) return 'smollm';
-  if (model.id.startsWith('tinyllama')) return 'tinyllama';
+  if (model.id.startsWith('tinyllama') || model.id.contains('llama')) return 'ollama';
   if (model.id.startsWith('gemma')) return 'gemma';
+  if (model.id.startsWith('mistral')) return 'mistral';
   return 'ai-models';
 }
 
-class _ModelRow extends StatelessWidget {
-  const _ModelRow({required this.model, required this.installed, required this.selected, required this.busy, required this.onTap});
+/// Icon of the model's *origin/publisher*, shown in the details modal.
+/// Falls back to the publisher string itself when the id doesn't match a
+/// known family, and finally to 'huggingface' since every catalog model is
+/// currently hosted there.
+String _modelOrigin(LocalAiModelDefinition model) {
+  final origin = model.origin.trim().toLowerCase();
+  if (origin.isNotEmpty) return origin;
+  final publisher = model.publisher.trim().toLowerCase();
+  if (publisher.contains('google')) return 'google';
+  if (publisher.contains('qwen')) return 'qwen';
+  if (publisher.contains('mistral')) return 'mistral';
+  if (publisher.contains('hugging')) return 'huggingface';
+  return 'huggingface';
+}
+
+class _ModelSection extends StatelessWidget {
+  const _ModelSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: mutedText(context),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: .15,
+            ),
+          ),
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: SizedBox(
+            width: double.infinity,
+            child: ExcludeFocus(
+              child: M3ESegmentedColumn(
+                children: children,
+                color: settingsCardColor(context),
+                outerRadius: 22,
+                innerRadius: 8,
+                gap: 2,
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModelTile extends StatelessWidget {
+  const _ModelTile({required this.model, required this.installed, required this.selected, required this.busy, required this.onTap});
   final LocalAiModelDefinition model;
   final bool installed, selected, busy;
   final VoidCallback onTap;
+
   @override
-  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13)), child: Row(children: [Container(width: 43, height: 43, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 24, fallback: 'ai-models'))), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)), const SizedBox(height: 3), Text('${model.parameters} · ${model.sizeLabel}', style: TextStyle(color: mutedText(context), fontSize: 11))])), if (selected) const Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)) else if (busy) const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) else if (installed) const AppSvgIcon('check', color: Color(0xFF23956F), size: 19) else AppSvgIcon('chevron-right', color: mutedText(context), size: 19)])));
+  Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+
+    return SizedBox(
+      width: double.infinity,
+      child: InkWell(
+        onTap: onTap,
+        canRequestFocus: false,
+        focusColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.focused)) return Colors.transparent;
+          return null;
+        }),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: pillColor(context)),
+                  alignment: Alignment.center,
+                  child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 20, fallback: 'ai-models'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        model.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: text, fontSize: 14, height: 1.15, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${model.parameters} · ${model.sizeLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: muted, fontSize: 11.5, height: 1.1),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (selected)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 2),
+                    child: Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)),
+                  )
+                else if (busy)
+                  const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                else if (installed)
+                  const AppSvgIcon('check', color: Color(0xFF23956F), size: 19),
+                const SizedBox(width: 6),
+                AppSvgIcon('chevron-right', color: muted, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ModelTag extends StatelessWidget {
