@@ -507,10 +507,10 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         message: appText('clear'),
         child: Material(
           color: settingsCardColor(context),
-          shape: const CircleBorder(),
+          borderRadius: BorderRadius.circular(8),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            customBorder: const CircleBorder(),
+            borderRadius: BorderRadius.circular(8),
             onTap: () {
               _controller.clear();
               _suggestions = <String>[];

@@ -1,8 +1,9 @@
-import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/category_pill.dart';
+import '../widgets/looply_dialog.dart';
 
 class CalculatorScreen extends StatefulWidget {
   const CalculatorScreen({super.key});
@@ -68,17 +69,20 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 330), reverseDuration: Duration(milliseconds: 240)),
       builder: (sheetContext) => DraggableScrollableSheet(
         expand: false, initialChildSize: .42, minChildSize: .28, maxChildSize: .92,
-        builder: (context, controller) => Material(
-          color: pageBg(context),
-          shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(context).withOpacity(.6)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: [
-            const SizedBox(height: 10), Container(width: 34, height: 4, decoration: BoxDecoration(color: mutedText(context).withOpacity(.45), borderRadius: BorderRadius.circular(8))),
-            Padding(padding: const EdgeInsets.fromLTRB(19, 15, 15, 10), child: Row(children: [Expanded(child: Text('Histórico', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), IconButton(onPressed: () { setState(_history.clear); Navigator.pop(sheetContext); }, icon: AppSvgIcon('trash', size: 20, color: mutedText(context)))])),
-            Expanded(child: _history.isEmpty
-              ? Center(child: Text('Os cálculos aparecerão aqui.', style: TextStyle(color: mutedText(context), fontSize: 13)))
-              : ListView.separated(controller: controller, itemCount: _history.length, separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(context).withOpacity(.25)), itemBuilder: (context, index) => ListTile(title: Text(_history[index].split(' = ').first, style: TextStyle(color: mutedText(context), fontSize: 13)), trailing: Text(_history[index].split(' = ').last, style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700)), onTap: () { final result = _history[index].split(' = ').last; setState(() { _display = result; _expression = _history[index].split(' = ').first; _newNumber = true; }); Navigator.pop(sheetContext); }))),
-          ]),
+        builder: (context, controller) => BrowseItModalSurface(
+          safeArea: false,
+          backgroundColor: pageBg(context),
+          child: SafeArea(
+            top: false,
+            child: Column(children: [
+              const SizedBox(height: 10),
+              Container(width: 34, height: 4, decoration: BoxDecoration(color: mutedText(context).withOpacity(.45), borderRadius: BorderRadius.circular(8))),
+              Padding(padding: const EdgeInsets.fromLTRB(19, 15, 15, 10), child: Row(children: [Expanded(child: Text('Histórico', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), IconButton(onPressed: () { setState(_history.clear); Navigator.pop(sheetContext); }, icon: AppSvgIcon('trash', size: 24, color: mutedText(context)))])),
+              Expanded(child: _history.isEmpty
+                ? Center(child: Text('Os cálculos aparecerão aqui.', style: TextStyle(color: mutedText(context), fontSize: 13)))
+                : ListView.separated(controller: controller, itemCount: _history.length, separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(context).withOpacity(.25)), itemBuilder: (context, index) => ListTile(title: Text(_history[index].split(' = ').first, style: TextStyle(color: mutedText(context), fontSize: 13)), trailing: Text(_history[index].split(' = ').last, style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700)), onTap: () { final result = _history[index].split(' = ').last; setState(() { _display = result; _expression = _history[index].split(' = ').first; _newNumber = true; }); Navigator.pop(sheetContext); }))),
+            ]),
+          ),
         ),
       ),
     );
@@ -244,21 +248,19 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
       isScrollControlled: true,
       showDragHandle: false,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) => Material(
-        color: popupSurfaceColor(sheetContext),
-        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(height: 11),
-          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.4), borderRadius: BorderRadius.circular(4))),
-          Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 8), child: Align(alignment: Alignment.centerLeft, child: Text('$label — $_kind', style: TextStyle(color: mainText(sheetContext), fontSize: 18, fontWeight: FontWeight.w700)))),
-          Flexible(child: ListView.builder(shrinkWrap: true, itemCount: units.length, itemBuilder: (context, index) {
-            final unit = units[index];
-            final active = unit == selected;
-            return ListTile(title: Text(unit, style: TextStyle(color: active ? accentColor(context) : mainText(context), fontWeight: active ? FontWeight.w700 : FontWeight.w500)), trailing: active ? AppSvgIcon('check', color: accentColor(context), size: 20) : null, onTap: () => Navigator.of(sheetContext).pop(unit));
-          })),
-          const SizedBox(height: 8),
-        ])),
+      builder: (sheetContext) => BrowseItModalSheet(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * .78),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(18, 3, 18, 8), child: Align(alignment: Alignment.centerLeft, child: Text('$label — $_kind', style: TextStyle(color: mainText(sheetContext), fontSize: 18, fontWeight: FontWeight.w700)))),
+            Flexible(child: ListView.builder(shrinkWrap: true, itemCount: units.length, itemBuilder: (context, index) {
+              final unit = units[index];
+              final active = unit == selected;
+              return ListTile(title: Text(unit, style: TextStyle(color: active ? accentColor(context) : mainText(context), fontWeight: active ? FontWeight.w700 : FontWeight.w500)), trailing: active ? AppSvgIcon('check', color: accentColor(context), size: 24) : null, onTap: () => Navigator.of(sheetContext).pop(unit));
+            })),
+            const SizedBox(height: 8),
+          ]),
+        ),
       ),
     );
     if (result != null && mounted) onSelected(result);
@@ -277,7 +279,14 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
         const SizedBox(height: 9),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           for (final category in _categories)
-            Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(label: Text(category), selected: _kind == category, onSelected: (_) => _changeKind(category), showCheckmark: false, selectedColor: accent.withOpacity(.14), labelStyle: TextStyle(color: _kind == category ? accent : text, fontSize: 12, fontWeight: FontWeight.w600), side: BorderSide(color: _kind == category ? accent.withOpacity(.55) : lineColor(context).withOpacity(.45)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))),
+            Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: BrowseItCategoryPill(
+                label: category,
+                selected: _kind == category,
+                onTap: () => _changeKind(category),
+              ),
+            ),
         ])),
         const SizedBox(height: 22),
         Text('Valor', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),

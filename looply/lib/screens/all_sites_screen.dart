@@ -15,6 +15,7 @@ import '../widgets/material_symbols.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/m3_switch.dart';
+import '../widgets/category_pill.dart';
 
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
@@ -144,31 +145,21 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
       ),
       body: Column(children: [
         SizedBox(
-          height: 62,
+          height: 54,
           child: Stack(children: [
             ListView.separated(
               controller: _categoryScroll,
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 8, 52, 8),
+              padding: const EdgeInsets.fromLTRB(12, 7, 52, 7),
               itemCount: _categories.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final category = _categories[index];
                 final selected = category == _selectedCategory;
-                return GestureDetector(
+                return BrowseItCategoryPill(
+                  label: siteCategoryLabel(category),
+                  selected: selected,
                   onTap: () => _selectCategory(category),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: selected ? pillColor(context) : Colors.transparent,
-                      border: Border.all(color: selected ? mutedText(context).withOpacity(.65) : lineColor(context)),
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(siteCategoryLabel(category), style: TextStyle(color: text, fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
-                    ]),
-                  ),
                 );
               },
             ),

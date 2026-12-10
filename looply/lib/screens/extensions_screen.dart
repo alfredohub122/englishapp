@@ -234,17 +234,12 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
         duration: Duration(milliseconds: 330),
         reverseDuration: Duration(milliseconds: 240),
       ),
-      builder: (sheetContext) => Material(
-        color: popupSurfaceColor(sheetContext),
-        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-        clipBehavior: Clip.antiAlias,
+      builder: (sheetContext) => BrowseItModalSheet(
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 14, 20, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+            padding: EdgeInsets.fromLTRB(20, 2, 20, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 16),
               Text('Instalar por URL', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
               const SizedBox(height: 14),
               TextField(
@@ -337,14 +332,11 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(13))),
       showDragHandle: false,
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
-      builder: (sheetContext) => Material(
-        color: settingsCardColor(sheetContext),
-        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-        clipBehavior: Clip.antiAlias,
+      builder: (sheetContext) => BrowseItModalSheet(
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(21, 8, 21, 24),
+            padding: const EdgeInsets.fromLTRB(21, 2, 21, 24),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(width: 48, height: 48, decoration: BoxDecoration(color: extension.color, borderRadius: BorderRadius.circular(16)), child: Center(child: AppSvgIcon(extension.icon, size: 25, color: Colors.white))),
@@ -376,10 +368,10 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   );
 
   void _showInstalledDetails(Map<String, dynamic> item) {
-    showModalBottomSheet<void>(context: context, backgroundColor: Colors.transparent, showDragHandle: false, sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)), builder: (sheetContext) => Material(color: settingsCardColor(sheetContext), shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))), clipBehavior: Clip.antiAlias, child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)),
+    showModalBottomSheet<void>(context: context, backgroundColor: Colors.transparent, showDragHandle: false, sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)), builder: (sheetContext) => BrowseItModalSheet(child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(20, 2, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
-      Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+      Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.45)),
       const SizedBox(height: 18),
       GestureDetector(onTap: () { Navigator.pop(sheetContext); _removeInstalled(item); }, child: const Center(child: Text('Remover extensão', style: TextStyle(color: Color(0xFFE44848), fontWeight: FontWeight.w600)))),
     ])))));
@@ -393,10 +385,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       backgroundColor: Colors.transparent,
       showDragHandle: false,
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
-      builder: (sheetContext) => Material(
-        color: settingsCardColor(sheetContext),
-        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-        clipBehavior: Clip.antiAlias,
+      builder: (sheetContext) => BrowseItModalSheet(
         child: SafeArea(
           top: false,
           child: Padding(

@@ -10,6 +10,7 @@ import '../shell/browser_navigation.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/looply_dialog.dart';
 
 /// Leitor de notícias do BrowseIt. O desenho é intencionalmente editorial:
 /// título e origem no topo, fotografia larga, texto corrido e ações fixas em baixo.
@@ -181,25 +182,14 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       backgroundColor: Colors.transparent,
       showDragHandle: false,
       isScrollControlled: true,
-      builder: (sheetContext) => Material(
-        color: popupSurfaceColor(sheetContext),
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(4)))),
-              const SizedBox(height: 12),
-              _sheetAction(sheetContext, 'Copiar ligação', 'copy', _copyLink),
-              _sheetAction(sheetContext, 'Abrir publicação original', 'open-in-new', () => openOrbitTab(context, widget.article.url, title: widget.article.publisher)),
-              _sheetAction(sheetContext, 'Partilhar ligação', 'share', _shareLink),
-            ]),
-          ),
+      builder: (sheetContext) => BrowseItModalSheet(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _sheetAction(sheetContext, 'Copiar ligação', 'copy', _copyLink),
+            _sheetAction(sheetContext, 'Abrir publicação original', 'open-in-new', () => openOrbitTab(context, widget.article.url, title: widget.article.publisher)),
+            _sheetAction(sheetContext, 'Partilhar ligação', 'share', _shareLink),
+          ]),
         ),
       ),
     );

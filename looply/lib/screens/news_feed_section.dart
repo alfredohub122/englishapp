@@ -1,11 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import '../shell/slide_up_push_route.dart';
 
 import '../services/news_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/category_pill.dart';
+import '../widgets/looply_loader.dart';
 import 'news_article_screen.dart';
 
 class NewsFeedSection extends StatefulWidget {
@@ -56,13 +56,40 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   Future<void> _load() async {
-    final articles = await NewsService.fetchLatest();
-    if (!mounted) return;
-    setState(() {
-      _articles = articles;
-      _loading = false;
-      _failed = articles.isEmpty;
-    });
+    try {
+      final articles = await NewsService.fetchLatest();
+      if (!mounted) return;
+      setState(() {
+        _articles = articles;
+        _loading = false;
+        _failed = articles.isEmpty;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = _articles.isEmpty;
+      });
+    }
+  }
+
+  Future<void> refresh() async {
+    try {
+      final articles = await NewsService.fetchLatest();
+      if (!mounted) return;
+      setState(() {
+        _articles = articles;
+        _loading = false;
+        _failed = articles.isEmpty;
+        _visibleCount = 12;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = _articles.isEmpty;
+      });
+    }
   }
 
   /// Chamado pela rolagem principal: acrescenta o próximo lote sem botão
@@ -105,7 +132,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 35),
         decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)),
-        child: const Center(child: CircularProgressIndicator.adaptive()),
+        child: const Center(child: BrowseItLoader(size: 48, strokeWidth: 5)),
       );
     }
 
@@ -124,32 +151,37 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       );
     }
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(widget.isScrolled ? 0 : 12, 5, widget.isScrolled ? 0 : 12, 5),
-      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(widget.isScrolled ? 0 : 13)),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeInOutCubic,
+      padding: EdgeInsets.fromLTRB(widget.isScrolled ? 18 : 12, 5, widget.isScrolled ? 18 : 12, 5),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(widget.isScrolled ? 0 : 13),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.showCategoryBar) SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final category in _categories)
-                  GestureDetector(
-                    onTap: () => setState(() { _category = category; _visibleCount = 12; }),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 9),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        Text(category, style: TextStyle(color: _activeCategory == category ? text : muted, fontSize: 13, fontWeight: _activeCategory == category ? FontWeight.w700 : FontWeight.w400)),
-                        const SizedBox(height: 7),
-                        Container(width: math.max(28.0, category.length * 6.8), height: 2.5, decoration: BoxDecoration(color: _activeCategory == category ? text : Colors.transparent, borderRadius: BorderRadius.circular(99))),
-                      ]),
-                    ),
-                  ),
-              ],
+          if (widget.showCategoryBar)
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _categories.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 3),
+                itemBuilder: (context, index) {
+                  final category = _categories[index];
+                  return BrowseItCategoryPill(
+                    label: category,
+                    selected: _activeCategory == category,
+                    onTap: () => setState(() {
+                      _category = category;
+                      _visibleCount = 12;
+                    }),
+                  );
+                },
+              ),
             ),
-          ),
           Divider(height: 1, color: lineColor(context)),
           if (visibleArticles.isEmpty)
             Padding(
@@ -161,6 +193,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               _NewsTile(
                 article: visibleArticles[index],
                 relativeDate: _relativeDate(visibleArticles[index].publishedAt),
+                expanded: widget.isScrolled,
                 onTap: () => _open(visibleArticles[index]),
               ),
               if (index < visibleArticles.length.clamp(0, _visibleCount) - 1)
@@ -173,10 +206,16 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
 }
 
 class _NewsTile extends StatelessWidget {
-  const _NewsTile({required this.article, required this.relativeDate, required this.onTap});
+  const _NewsTile({
+    required this.article,
+    required this.relativeDate,
+    required this.expanded,
+    required this.onTap,
+  });
 
   final NewsArticle article;
   final String relativeDate;
+  final bool expanded;
   final VoidCallback onTap;
 
   @override
@@ -188,8 +227,13 @@ class _NewsTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+        child: AnimatedPadding(
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeInOutCubic,
+          padding: EdgeInsets.symmetric(
+            vertical: expanded ? 17 : 12,
+            horizontal: expanded ? 2 : 1,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -225,7 +269,7 @@ class _NewsTile extends StatelessWidget {
                               ? child
                               : ColoredBox(
                                   color: pillColor(context),
-                                  child: const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
+                                  child: const Center(child: BrowseItLoader(size: 18, strokeWidth: 2)),
                                 ),
                           errorBuilder: (_, __, ___) => ColoredBox(
                             color: pillColor(context),

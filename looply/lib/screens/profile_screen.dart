@@ -70,7 +70,7 @@ class _AccountCard extends StatelessWidget {
           radius: 37,
           backgroundColor: lineColor(context).withOpacity(.45),
           foregroundImage: user?.photoUrl != null ? NetworkImage(user!.photoUrl!) : null,
-          child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 45, color: muted) : null,
+          child: user?.photoUrl == null ? AppSvgIcon('profile', size: 45, color: muted) : null,
         ),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

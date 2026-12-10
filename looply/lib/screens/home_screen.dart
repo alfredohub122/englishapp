@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Rect;
-import '../shell/slide_up_push_route.dart';
 import 'dart:convert';
+
+import '../shell/slide_up_push_route.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +23,8 @@ import 'all_sites_screen.dart';
 import 'media_library_screen.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/search_engine_picker.dart';
+import '../widgets/category_pill.dart';
+import '../widgets/looply_loader.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -96,6 +101,9 @@ class _HomeLandingState extends State<_HomeLanding> {
   final ScrollController _homeScroll = ScrollController();
   final GlobalKey<NewsFeedSectionState> _newsFeedKey = GlobalKey<NewsFeedSectionState>();
   bool _hasScrolled = false;
+  bool _refreshing = false;
+  bool _pullStartedAtTop = false;
+  double _pullDistance = 0;
   String _newsCategory = 'Para si';
   static const List<String> _newsCategories = <String>['Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade'];
 
@@ -109,7 +117,73 @@ class _HomeLandingState extends State<_HomeLanding> {
     if (!_homeScroll.hasClients) return;
     final next = _homeScroll.offset > 2;
     if (next != _hasScrolled && mounted) setState(() => _hasScrolled = next);
-    if (_homeScroll.position.extentAfter < 620) _newsFeedKey.currentState?.loadMoreIfNeeded();
+    if (_homeScroll.position.extentAfter < 620) {
+      _newsFeedKey.currentState?.loadMoreIfNeeded();
+    }
+  }
+
+  bool _handleHomeScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+
+    if (notification is ScrollStartNotification) {
+      _pullStartedAtTop =
+          notification.metrics.pixels <= notification.metrics.minScrollExtent + .5;
+      _pullDistance = 0;
+    }
+
+    if (!_refreshing && notification is ScrollUpdateNotification &&
+        notification.dragDetails != null &&
+        notification.metrics.axisDirection == AxisDirection.down) {
+      final distance = notification.metrics.minScrollExtent -
+          notification.metrics.pixels;
+      if (distance > 0) {
+        _pullStartedAtTop = true;
+        _setPullDistance(distance);
+      }
+    }
+
+    if (!_refreshing && notification is OverscrollNotification &&
+        notification.dragDetails != null &&
+        notification.metrics.axisDirection == AxisDirection.down &&
+        notification.overscroll < 0) {
+      _pullStartedAtTop = true;
+      _setPullDistance(_pullDistance + notification.overscroll.abs());
+    }
+
+    if (notification is ScrollEndNotification && _pullStartedAtTop) {
+      final shouldRefresh = _pullDistance >= 68 && !_refreshing;
+      _pullStartedAtTop = false;
+      if (shouldRefresh) {
+        unawaited(_refreshHomeFeed());
+      } else if (_pullDistance > 0 && mounted) {
+        setState(() => _pullDistance = 0);
+      }
+    }
+    return false;
+  }
+
+  void _setPullDistance(double value) {
+    final next = value.clamp(0.0, 120.0).toDouble();
+    if ((next - _pullDistance).abs() < 1 || !mounted) return;
+    setState(() => _pullDistance = next);
+  }
+
+  Future<void> _refreshHomeFeed() async {
+    if (_refreshing) return;
+    setState(() {
+      _refreshing = true;
+      _pullDistance = 0;
+    });
+    try {
+      await _newsFeedKey.currentState?.refresh();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+          _pullDistance = 0;
+        });
+      }
+    }
   }
 
   @override
@@ -146,7 +220,7 @@ class _HomeLandingState extends State<_HomeLanding> {
               builder: (context, engine, _) => BrandSvgIcon(
                 folder: 'search-engines',
                 name: engine.name.toLowerCase().replaceAll(' ', '-'),
-                size: 21,
+                size: 24,
                 fallback: 'search-engine',
               ),
             ),
@@ -166,8 +240,12 @@ class _HomeLandingState extends State<_HomeLanding> {
         children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            decoration: BoxDecoration(border: _hasScrolled ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7)) : null),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              border: _hasScrolled
+                  ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7))
+                  : null,
+            ),
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
             child: Row(
               children: [
@@ -179,7 +257,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                       decoration: BoxDecoration(
                         color: settingsCardColor(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.transparent, width: 0),
                       ),
                       padding: const EdgeInsets.symmetric(horizontal: 11),
                       child: Row(
@@ -221,7 +298,12 @@ class _HomeLandingState extends State<_HomeLanding> {
                                 fit: BoxFit.scaleDown,
                                 child: Text(
                                   count > 99 ? '99+' : '$count',
-                                  style: TextStyle(color: text, fontSize: count > 99 ? 8.5 : 11, fontWeight: FontWeight.w700, height: 1),
+                                  style: TextStyle(
+                                    color: text,
+                                    fontSize: count > 99 ? 8.5 : 11,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1,
+                                  ),
                                 ),
                               ),
                             ),
@@ -234,57 +316,160 @@ class _HomeLandingState extends State<_HomeLanding> {
               ],
             ),
           ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            height: _hasScrolled ? 37 : 44,
-            decoration: BoxDecoration(
-              color: bg,
-              border: _hasScrolled ? Border(bottom: BorderSide(color: line.withOpacity(.5), width: .6)) : null,
-            ),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
-              children: [
-                for (final category in _newsCategories)
-                  GestureDetector(
-                    onTap: () => setState(() => _newsCategory = category),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      margin: const EdgeInsets.only(right: 7),
-                      padding: EdgeInsets.symmetric(horizontal: _hasScrolled ? 11 : 13, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: _newsCategory == category ? pillColor(context) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: _newsCategory == category ? line.withOpacity(.75) : Colors.transparent),
+          Expanded(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleHomeScrollNotification,
+              child: CustomScrollView(
+                controller: _homeScroll,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: _HomeSitesSection(
+                        onOpenSite: (site) {
+                          if (site.url == 'browseit://ai') {
+                            Navigator.of(context).push<void>(
+                              BrowseItSlideUpRoute<void>(
+                                builder: (_) => const BrowseItAiScreen(),
+                              ),
+                            );
+                          } else {
+                            openOrbitTab(context, site.url, title: site.name);
+                          }
+                        },
+                        onOpenAll: () => _showAllSitesSheet(context),
+                        onOpenMusic: () => Navigator.of(context).push<void>(
+                          BrowseItSlideUpRoute<void>(
+                            builder: (_) => const MediaLibraryScreen(
+                              kind: 'audio',
+                              title: 'Biblioteca',
+                            ),
+                          ),
+                        ),
                       ),
-                      child: Center(child: Text(category, style: TextStyle(color: _newsCategory == category ? text : muted, fontSize: _hasScrolled ? 11.5 : 12.5, fontWeight: _newsCategory == category ? FontWeight.w700 : FontWeight.w500))),
                     ),
                   ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              controller: _homeScroll,
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-              padding: const EdgeInsets.fromLTRB(18, 2, 18, 30),
-              children: [
-                _HomeSitesSection(
-                  onOpenSite: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
-                  onOpenAll: () => _showAllSitesSheet(context),
-                  onOpenMusic: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
-                ),
-                const SizedBox(height: 16),
-                RecentTabPreviewsCard(previewKeys: widget.previewKeys),
-                const SizedBox(height: 18),
-                NewsFeedSection(key: _newsFeedKey, isScrolled: _hasScrolled, category: _newsCategory, showCategoryBar: false),
-              ],
+                  SliverToBoxAdapter(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 170),
+                      curve: Curves.easeOutCubic,
+                      height: _refreshing || _pullDistance > 1 ? 58 : 0,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 140),
+                        opacity: _refreshing
+                            ? 1.0
+                            : (_pullDistance / 68).clamp(0.0, 1.0).toDouble(),
+                        child: const Center(
+                          child: BrowseItLoader(size: 48, strokeWidth: 5),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _NewsCategoryHeaderDelegate(
+                      height: 52,
+                      backgroundColor: bg,
+                      dividerColor: line.withOpacity(_hasScrolled ? .65 : .18),
+                      child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 13),
+                          itemCount: _newsCategories.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 3),
+                          itemBuilder: (context, index) {
+                            final category = _newsCategories[index];
+                            return BrowseItCategoryPill(
+                              label: category,
+                              selected: _newsCategory == category,
+                              onTap: () => setState(() => _newsCategory = category),
+                            );
+                          },
+                        ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 15, 18, 0),
+                      child: RecentTabPreviewsCard(
+                        previewKeys: widget.previewKeys,
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: AnimatedPadding(
+                      duration: const Duration(milliseconds: 420),
+                      curve: Curves.easeInOutCubic,
+                      padding: EdgeInsets.fromLTRB(
+                        _hasScrolled ? 0 : 18,
+                        18,
+                        _hasScrolled ? 0 : 18,
+                        0,
+                      ),
+                      child: NewsFeedSection(
+                        key: _newsFeedKey,
+                        isScrolled: _hasScrolled,
+                        category: _newsCategory,
+                        showCategoryBar: false,
+                      ),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 30)),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+}
+
+
+class _NewsCategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _NewsCategoryHeaderDelegate({
+    required this.height,
+    required this.backgroundColor,
+    required this.dividerColor,
+    required this.child,
+  });
+
+  final double height;
+  final Color backgroundColor;
+  final Color dividerColor;
+  final Widget child;
+
+  @override
+  double get minExtent => height - 8;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final extent = (maxExtent - shrinkOffset).clamp(minExtent, maxExtent);
+    return Container(
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        border: Border(bottom: BorderSide(color: dividerColor, width: .7)),
+      ),
+      alignment: Alignment.center,
+      padding: EdgeInsets.symmetric(
+        vertical: math.max(0.0, (extent - 38) / 2).toDouble(),
+      ),
+      child: SizedBox(height: 38, child: child),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _NewsCategoryHeaderDelegate oldDelegate) =>
+      height != oldDelegate.height ||
+      backgroundColor != oldDelegate.backgroundColor ||
+      dividerColor != oldDelegate.dividerColor ||
+      child != oldDelegate.child;
 }
 
 

@@ -97,36 +97,153 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
     final selected = LocalAiModelsService.activeModelId.value == model.id;
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       showDragHandle: false,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(13)),
+      barrierColor: Colors.black.withOpacity(.40),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 330),
+        reverseDuration: Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
       ),
-      builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) {
-        final busy = _busy.contains(model.id);
-        return Material(
-          color: settingsCardColor(context),
-          shape: RoundedRectangleBorder(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-            side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(.35)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Container(width: 54, height: 54, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(15)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelOrigin(model), size: 31, fallback: 'ai-models'))), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)), Text('${model.parameters} parâmetros · ${model.quantization}', style: TextStyle(color: mutedText(context), fontSize: 12))]))]),
-          const SizedBox(height: 16),
-          Text(model.description, style: TextStyle(color: mainText(context), fontSize: 14, height: 1.5)),
-          const SizedBox(height: 14),
-          Wrap(spacing: 8, children: [_ModelTag(model.sizeLabel), _ModelTag(model.publisher), if (selected) const _ModelTag('Ativo')]),
-          const SizedBox(height: 18),
-          if (busy) ...[LinearProgressIndicator(value: (_progress[model.id] ?? 0) > 0 ? _progress[model.id] : null, minHeight: 5), const SizedBox(height: 8), Text('A transferir ${((_progress[model.id] ?? 0) * 100).round()}%', style: TextStyle(color: mutedText(context), fontSize: 12))]
-          else if (!installed) _ActionButton(label: 'Descarregar · ${model.sizeLabel}', icon: 'downloads', onTap: () async { await _download(model); if (mounted) setSheetState(() {}); })
-          else if (selected) const _ActionButton(label: 'Modelo selecionado', icon: 'check', enabled: false)
-          else _ActionButton(label: 'Usar este modelo', icon: 'play', onTap: () async { await _activate(model); if (mounted) setSheetState(() {}); }),
-          if (installed) ...[const SizedBox(height: 7), GestureDetector(onTap: () async { Navigator.pop(sheetContext); await _delete(model); }, child: const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Center(child: Text('Apagar modelo', style: TextStyle(color: Color(0xFFE34B4B), fontWeight: FontWeight.w600)))))],
-        ]))),
-        );
-      }),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final busy = _busy.contains(model.id);
+          return BrowseItModalSheet(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: pillColor(context),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        alignment: Alignment.center,
+                        child: BrandSvgIcon(
+                          folder: 'ai-models',
+                          name: _modelOrigin(model),
+                          size: 28,
+                          fallback: 'ai-models',
+                        ),
+                      ),
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              model.name,
+                              style: TextStyle(
+                                color: mainText(context),
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${model.parameters} parâmetros · ${model.quantization}',
+                              style: TextStyle(
+                                color: mutedText(context),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    model.description,
+                    style: TextStyle(
+                      color: mainText(context),
+                      fontSize: 14,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 13),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 7,
+                    children: [
+                      _ModelTag(model.sizeLabel),
+                      _ModelTag(model.publisher),
+                      if (selected) const _ModelTag('Ativo'),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  if (busy) ...[
+                    LinearProgressIndicator(
+                      value: (_progress[model.id] ?? 0) > 0
+                          ? _progress[model.id]
+                          : null,
+                      minHeight: 5,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'A transferir ${((_progress[model.id] ?? 0) * 100).round()}%',
+                      style: TextStyle(color: mutedText(context), fontSize: 12),
+                    ),
+                  ] else if (!installed)
+                    _ActionButton(
+                      label: 'Descarregar · ${model.sizeLabel}',
+                      icon: 'downloads',
+                      onTap: () async {
+                        await _download(model);
+                        if (mounted) setSheetState(() {});
+                      },
+                    )
+                  else if (selected)
+                    const _ActionButton(
+                      label: 'Modelo selecionado',
+                      icon: 'check',
+                      enabled: false,
+                    )
+                  else
+                    _ActionButton(
+                      label: 'Usar este modelo',
+                      icon: 'play',
+                      onTap: () async {
+                        await _activate(model);
+                        if (mounted) setSheetState(() {});
+                      },
+                    ),
+                  if (installed) ...[
+                    const SizedBox(height: 7),
+                    GestureDetector(
+                      onTap: () async {
+                        Navigator.pop(sheetContext);
+                        await _delete(model);
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Center(
+                          child: Text(
+                            'Apagar modelo',
+                            style: TextStyle(
+                              color: Color(0xFFE34B4B),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

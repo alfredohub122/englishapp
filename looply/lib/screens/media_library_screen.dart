@@ -14,6 +14,7 @@ import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
+import '../widgets/looply_dialog.dart';
 
 class MediaLibraryScreen extends StatefulWidget {
   const MediaLibraryScreen({super.key, required this.kind, required this.title});
@@ -232,22 +233,14 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.40),
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
-      builder: (sheetContext) => Material(
-        color: settingsCardColor(sheetContext),
-        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 12),
-              Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 8), child: Align(alignment: Alignment.centerLeft, child: Text('Ordenar músicas', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)))),
-              ListTile(leading: AppSvgIcon('history', color: mainText(sheetContext), size: 22), title: const Text('Mais recentes primeiro'), trailing: _newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 19) : null, onTap: () => Navigator.of(sheetContext).pop('recent')),
-              ListTile(leading: AppSvgIcon('list-select', color: mainText(sheetContext), size: 22), title: const Text('Ordenar por nome'), trailing: !_newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 19) : null, onTap: () => Navigator.of(sheetContext).pop('name')),
-            ]),
-          ),
+      builder: (sheetContext) => BrowseItModalSheet(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 8), child: Align(alignment: Alignment.centerLeft, child: Text('Ordenar músicas', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)))),
+            ListTile(leading: AppSvgIcon('history', color: mainText(sheetContext), size: 24), title: const Text('Mais recentes primeiro'), trailing: _newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 24) : null, onTap: () => Navigator.of(sheetContext).pop('recent')),
+            ListTile(leading: AppSvgIcon('list-select', color: mainText(sheetContext), size: 24), title: const Text('Ordenar por nome'), trailing: !_newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 24) : null, onTap: () => Navigator.of(sheetContext).pop('name')),
+          ]),
         ),
       ),
     ).then((value) {
@@ -477,10 +470,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.40),
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
-      builder: (sheetContext) => Material(
-        color: _playerColor,
-        shape: RoundedRectangleBorder(side: BorderSide(color: Colors.white.withOpacity(.25)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
-        clipBehavior: Clip.antiAlias,
+      builder: (sheetContext) => BrowseItModalSurface(
+        safeArea: false,
+        backgroundColor: _playerColor,
         child: SafeArea(
           top: false,
           child: SizedBox(
@@ -500,10 +492,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                         Navigator.of(sheetContext).pop();
                         unawaited(_selectQueueTrack(entry));
                       },
-                      leading: ClipRRect(borderRadius: BorderRadius.circular(7), child: SizedBox(width: 42, height: 42, child: entry.artwork == null ? const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 22))) : Image.memory(entry.artwork!, fit: BoxFit.cover))),
+                      leading: ClipRRect(borderRadius: BorderRadius.circular(7), child: SizedBox(width: 42, height: 42, child: entry.artwork == null ? const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 24))) : Image.memory(entry.artwork!, fit: BoxFit.cover))),
                       title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
                       subtitle: Text(entry.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                      trailing: active ? const AppSvgIcon('equalizer-bars', color: Colors.white, size: 20) : Text(_formatDuration(entry.duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      trailing: active ? const AppSvgIcon('equalizer-bars', color: Colors.white, size: 24) : Text(_formatDuration(entry.duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
                     );
                   },
                 ),
@@ -567,33 +559,32 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: _playerColor,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: Colors.white.withOpacity(.25)),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-        ),
-        clipBehavior: Clip.antiAlias,
+        backgroundColor: Colors.transparent,
         showDragHandle: false,
         sheetAnimationStyle: const AnimationStyle(
           duration: Duration(milliseconds: 320),
           reverseDuration: Duration(milliseconds: 230),
         ),
-        builder: (sheetContext) => SafeArea(
-          child: FractionallySizedBox(
-            heightFactor: .86,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 9, 20, 22),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Center(child: Container(width: 34, height: 4, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(99)))),
-                const SizedBox(height: 15),
-                Row(children: [Expanded(child: Text('Letra da música', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), GestureDetector(onTap: () => Navigator.pop(sheetContext), child: const AppSvgIcon('close', color: Colors.white, size: 24))]),
-                const SizedBox(height: 5),
-                Text('${_track.title} · ${_track.artist}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                const SizedBox(height: 15),
-                Expanded(child: SingleChildScrollView(child: SelectableText(lyrics, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.65)))),
-                const SizedBox(height: 8),
-                const Text('Letra fornecida por lyrics.ovh', style: TextStyle(color: Colors.white54, fontSize: 10)),
-              ]),
+        builder: (sheetContext) => BrowseItModalSurface(
+          safeArea: false,
+          backgroundColor: _playerColor,
+          child: SafeArea(
+            child: FractionallySizedBox(
+              heightFactor: .86,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 9, 20, 22),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Center(child: Container(width: 34, height: 4, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(99)))),
+                  const SizedBox(height: 15),
+                  Row(children: [Expanded(child: Text('Letra da música', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Navigator.pop(sheetContext), child: const Padding(padding: EdgeInsets.all(4), child: AppSvgIcon('close', color: Colors.white, size: 24)))]),
+                  const SizedBox(height: 5),
+                  Text('${_track.title} · ${_track.artist}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(height: 15),
+                  Expanded(child: SingleChildScrollView(child: SelectableText(lyrics, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.65)))),
+                  const SizedBox(height: 8),
+                  const Text('Letra fornecida por lyrics.ovh', style: TextStyle(color: Colors.white54, fontSize: 10)),
+                ]),
+              ),
             ),
           ),
         ),

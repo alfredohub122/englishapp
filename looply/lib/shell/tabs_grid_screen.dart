@@ -279,7 +279,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                         LooplyPopupMenuButton<String>(
                           tooltip: appText('more_options'),
                           iconColor: text,
-                          menuWidth: 286,
+                          menuWidth: 180,
                           actions: <LooplyPopupAction<String>>[
                             LooplyPopupAction(value: 'incognito', icon: AppIcons.eyeSlash, label: appText('open_private_tab')),
                             LooplyPopupAction(value: 'new', icon: AppIcons.plus, label: appText('new_tab')),
@@ -372,8 +372,8 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                 tooltip: appText(_showIncognitoTabs ? 'new_private_tab' : 'new_tab'),
                 backgroundColor: _showIncognitoTabs ? Colors.white : looplyPrimary,
                 foregroundColor: _showIncognitoTabs ? Colors.black : Colors.white,
-                shape: const CircleBorder(),
-                elevation: 4,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                elevation: 3,
                 onPressed: _showIncognitoTabs ? widget.onNewIncognitoTab : widget.onNewTab,
                 child: AppMaterialIcon(AppIcons.plus, size: 24, color: _showIncognitoTabs ? Colors.black : Colors.white),
               ),
@@ -653,7 +653,7 @@ class TabGridCard extends StatelessWidget {
                     child: IconButton(
                       padding: EdgeInsets.zero,
                       tooltip: appText('close_tab'),
-                      style: IconButton.styleFrom(backgroundColor: pillColor(context), foregroundColor: muted),
+                      style: IconButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: muted, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7))),
                       icon: const AppMaterialIcon(AppIcons.x, size: 15),
                       onPressed: onClose,
                     ),

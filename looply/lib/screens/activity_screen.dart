@@ -15,6 +15,7 @@ import '../shell/browser_navigation.dart';
 import 'history_screen.dart';
 import 'site_usage_detail_screen.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/looply_dialog.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 enum _ChartRange { day, week, month, year }
@@ -369,32 +370,15 @@ class _AdBlockBarChartState extends State<_AdBlockBarChart> {
         duration: Duration(milliseconds: 310),
         reverseDuration: Duration(milliseconds: 220),
       ),
-      builder: (sheetContext) => Material(
-        color: popupSurfaceColor(sheetContext),
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: lineColor(sheetContext).withOpacity(.65), width: .8),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: mutedText(sheetContext).withOpacity(.45),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                _BarCalloutCard(label: selected.key, value: selected.value),
-              ],
-            ),
+      builder: (sheetContext) => BrowseItModalSheet(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 6),
+              _BarCalloutCard(label: selected.key, value: selected.value),
+            ],
           ),
         ),
       ),

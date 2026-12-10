@@ -275,7 +275,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
         tooltip: appText('add_blocked_site'),
         backgroundColor: looplyPrimary,
         foregroundColor: Colors.white,
-        shape: const CircleBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
         elevation: 3,
         onPressed: _addSite,
         child: const AppMaterialIcon(AppIcons.plus, size: 24, color: Colors.white),
