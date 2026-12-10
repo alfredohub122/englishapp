@@ -32,7 +32,6 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.PixelCopy
 import android.widget.PopupWindow
-import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -395,33 +394,33 @@ class OrbitBrowserActivity : AppCompatActivity() {
         get() = when {
             !dark -> Color.WHITE
             pureBlack -> Color.BLACK
-            else -> Color.rgb(25, 26, 28)
+            else -> Color.rgb(15, 15, 15)
         }
 
     private val toolbarBg: Int
         get() = pageToolbarColor ?: when {
             !dark -> Color.WHITE
-            pureBlack -> Color.rgb(16, 16, 16)
-            else -> Color.rgb(31, 33, 36)
+            pureBlack -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
         }
 
     private val primaryText: Int
         get() = if (dark) {
-            Color.rgb(232, 234, 237)
+            Color.rgb(245, 245, 245)
         } else {
             Color.rgb(32, 33, 36)
         }
 
     private val secondaryText: Int
         get() = if (dark) {
-            Color.rgb(174, 178, 184)
+            Color.rgb(168, 168, 168)
         } else {
             Color.rgb(95, 99, 104)
         }
 
     private val accent: Int
         get() = if (dark) {
-            Color.rgb(138, 180, 248)
+            Color.rgb(0, 149, 246)
         } else {
             Color.rgb(26, 115, 232)
         }
@@ -1368,8 +1367,8 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val overlay = if (dark) R.style.LooplyBrowserDialog_Dark else R.style.LooplyBrowserDialog_Light
         val dialogSurface = when {
             !dark -> Color.WHITE
-            pureBlack -> Color.rgb(25, 25, 25)
-            else -> Color.rgb(43, 45, 48)
+            pureBlack -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
         }
         return MaterialAlertDialogBuilder(this, overlay)
             .setBackground(rounded(dialogSurface, 24))
@@ -1501,246 +1500,125 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val popupWidth = minOf(dp(284), screenWidth - dp(24)).coerceAtLeast(dp(260))
-        val maxPopupHeight = (screenHeight * .76f).toInt().coerceAtLeast(dp(300))
+        val popupWidth = minOf(dp(180), screenWidth - dp(32)).coerceAtLeast(dp(150))
+        val maxPopupHeight = (screenHeight * .76f).toInt().coerceAtLeast(dp(220))
         val surface = when {
             !dark -> Color.WHITE
-            pureBlack -> Color.rgb(16, 16, 16)
-            else -> Color.rgb(43, 45, 48)
-        }
-        val quickSurface = when {
-            !dark -> Color.rgb(241, 243, 244)
-            pureBlack -> Color.rgb(25, 25, 25)
-            else -> Color.rgb(31, 33, 36)
+            pureBlack -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
         }
         val dividerColor = when {
             !dark -> Color.rgb(232, 234, 237)
-            pureBlack -> Color.rgb(41, 41, 41)
-            else -> Color.rgb(52, 54, 58)
+            pureBlack -> Color.rgb(54, 54, 54)
+            else -> Color.rgb(52, 53, 54)
         }
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(surface, 16)
+            setPadding(0, 0, 0, 0)
+            background = rounded(surface, 12)
             clipToOutline = true
         }
-
-        // Atalhos superiores num trilho horizontal. Em ecrãs estreitos o
-        // utilizador desliza esta faixa, sem aumentar a altura do popup.
-        val quickScroller = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
-            setPadding(dp(2), dp(3), dp(2), dp(7))
-        }
-        val quickRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        fun quickAction(
-            glyph: String,
-            description: String,
-            enabled: Boolean = true,
-            action: () -> Unit,
-        ) {
-            val icon = ImageView(this@OrbitBrowserActivity).apply {
-                setImageDrawable(
-                    MaterialSymbolsRounded.bitmapDrawable(
-                        this@OrbitBrowserActivity,
-                        glyph,
-                        primaryText,
-                        dp(27),
-                    )
-                )
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = description
-            }
-            val frame = android.widget.FrameLayout(this).apply {
-                isClickable = enabled
-                isFocusable = enabled
-                alpha = if (enabled) 1f else .38f
-                background = rounded(quickSurface, 999)
-                addView(icon, android.widget.FrameLayout.LayoutParams(dp(27), dp(27), Gravity.CENTER))
-                setOnClickListener {
-                    if (enabled) {
-                        popupWindowRef?.dismiss()
-                        action()
-                    }
-                }
-            }
-            quickRow.addView(
-                frame,
-                LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                    // Mantém o trilho realmente deslocável: os cinco atalhos
-                    // excedem ligeiramente a largura visível do popup estreito.
-                    marginStart = dp(5)
-                    marginEnd = dp(5)
-                },
-            )
-        }
-
-        quickAction("arrow_forward", menuText("forward", "Forward"), webView.canGoForward()) {
-            webView.goForward()
-        }
-        quickAction("star", menuText("bookmark", "Bookmark")) {
-            finishToFlutter("bookmark")
-        }
-        quickAction("download", menuText("downloads", "Downloads")) {
-            finishToFlutter("downloads")
-        }
-        quickAction("info", menuText("siteInfo", "Site information")) {
-            showSiteInfo()
-        }
-        quickAction("refresh", menuText("reload", "Reload page")) {
-            reloadCurrentPage()
-        }
-
-        quickScroller.addView(
-            quickRow,
-            android.widget.FrameLayout.LayoutParams(-2, -1),
-        )
-        content.addView(quickScroller, LinearLayout.LayoutParams(-1, dp(58)))
-
-        content.addView(View(this).apply { setBackgroundColor(dividerColor) },
-            LinearLayout.LayoutParams(-1, dp(1)).apply {
-                leftMargin = dp(8)
-                rightMargin = dp(8)
-                bottomMargin = dp(5)
-            })
 
         val menuScroll = ScrollView(this).apply {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
-            setPadding(0, 0, 0, dp(2))
+            setPadding(0, 0, 0, 0)
         }
         val menuItems = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         menuScroll.addView(menuItems, android.widget.FrameLayout.LayoutParams(-1, -2))
 
-        fun menuRow(label: String, glyph: String, action: () -> Unit) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+        // Itens textuais, sem ícones, como o menu popup HTML de referência.
+        fun menuRow(label: String, action: () -> Unit) {
+            val row = TextView(this).apply {
+                text = label
+                setTextColor(primaryText)
+                textSize = 15f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(13), 0, dp(13), 0)
-                minimumHeight = dp(50)
+                includeFontPadding = false
+                setPadding(dp(16), 0, dp(16), 0)
+                minimumHeight = dp(44)
                 background = selectableBackground()
                 isClickable = true
                 isFocusable = true
-                addView(
-                    ImageView(this@OrbitBrowserActivity).apply {
-                        setImageDrawable(
-                            MaterialSymbolsRounded.bitmapDrawable(
-                                this@OrbitBrowserActivity,
-                                glyph,
-                                secondaryText,
-                                dp(27),
-                            )
-                        )
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    },
-                    LinearLayout.LayoutParams(dp(27), dp(27)),
-                )
-                addView(View(this@OrbitBrowserActivity), LinearLayout.LayoutParams(dp(12), 1))
-                addView(
-                    TextView(this@OrbitBrowserActivity).apply {
-                        text = label
-                        setTextColor(primaryText)
-                        textSize = 14f
-                        maxLines = 2
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        gravity = Gravity.CENTER_VERTICAL
-                        includeFontPadding = false
-                    },
-                    LinearLayout.LayoutParams(0, -2, 1f),
-                )
                 setOnClickListener {
                     popupWindowRef?.dismiss()
                     action()
                 }
             }
-            menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(50)))
+            menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
         }
 
         fun menuDivider() {
-            menuItems.addView(View(this).apply { setBackgroundColor(dividerColor) },
+            menuItems.addView(
+                View(this).apply { setBackgroundColor(dividerColor) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply {
-                    marginStart = dp(10)
-                    marginEnd = dp(10)
-                    topMargin = dp(4)
-                    bottomMargin = dp(4)
-                })
+                    marginStart = dp(12)
+                    marginEnd = dp(12)
+                },
+            )
         }
 
-        menuRow(menuText("newTab", "New tab"), "add_box") { finishToFlutter("newTab") }
-        menuRow(menuText("tabs", "Manage tabs"), "tab") { finishToFlutter("tabs") }
+        menuRow(menuText("newTab", "New tab")) { finishToFlutter("newTab") }
+        menuRow(menuText("tabs", "Manage tabs")) { finishToFlutter("tabs") }
         if (!incognito) {
-            menuRow(menuText("bookmarks", "Bookmarks"), "bookmarks") { finishToFlutter("bookmarks") }
-            menuRow(menuText("history", "History"), "history") { finishToFlutter("history") }
+            menuRow(menuText("bookmarks", "Bookmarks")) { finishToFlutter("bookmarks") }
+            menuRow(menuText("history", "History")) { finishToFlutter("history") }
             menuDivider()
-            menuRow(menuText("downloads", "Downloads"), "download") { finishToFlutter("downloads") }
+            menuRow(menuText("downloads", "Downloads")) { finishToFlutter("downloads") }
         }
-        if (!incognito) menuRow(localizedBrowserText("Extensões", "Extensions"), "extension") { finishToFlutter("extensions") }
-        menuRow(menuText("find", "Find in page"), "search") { openFindBar() }
+        if (!incognito) menuRow(localizedBrowserText("Extensões", "Extensions")) { finishToFlutter("extensions") }
+        menuRow(menuText("find", "Find in page")) { openFindBar() }
         menuRow(
             menuText(if (desktopMode) "desktopOff" else "desktop", if (desktopMode) "Turn off desktop site" else "Desktop site"),
-            "desktop_windows",
         ) { toggleDesktopMode() }
-        menuRow(menuText("translate", "Translate"), "translate") { translatePage() }
+        menuRow(menuText("translate", "Translate")) { translatePage() }
         menuDivider()
-        menuRow(menuText("fontSize", "Font size"), "text_fields") { showScaleCard(pageScale = false) }
-        menuRow(menuText("pageZoom", "Page zoom"), "zoom_in") { showScaleCard(pageScale = true) }
-        menuRow(menuText("print", "Print page"), "print") { printPage() }
-        menuRow(menuText("share", "Share page"), "share") { shareAddress() }
-        menuRow(localizedBrowserText("Abrir no navegador externo", "Open in external browser"), "open_in_new") {
+        menuRow(menuText("fontSize", "Font size")) { showScaleCard(pageScale = false) }
+        menuRow(menuText("pageZoom", "Page zoom")) { showScaleCard(pageScale = true) }
+        menuRow(menuText("print", "Print page")) { printPage() }
+        menuRow(menuText("share", "Share page")) { shareAddress() }
+        menuRow(localizedBrowserText("Abrir no navegador externo", "Open in external browser")) {
             openCurrentPageExternally()
         }
-        menuRow(localizedBrowserText("Copiar ligação limpa", "Copy clean link"), "link") {
+        menuRow(localizedBrowserText("Copiar ligação limpa", "Copy clean link")) {
             copyCleanCurrentUrl()
         }
-        menuRow(localizedBrowserText("Copiar título e endereço", "Copy title and address"), "content_copy") {
+        menuRow(localizedBrowserText("Copiar título e endereço", "Copy title and address")) {
             copyText("$currentTitle\n$currentUrl")
         }
         menuDivider()
-        menuRow(localizedBrowserText("Modo de leitura", "Reader mode"), "description") {
-            showReaderMode()
-        }
-        menuRow(localizedBrowserText("Recarregar sem cache", "Hard reload"), "refresh") {
+        menuRow(localizedBrowserText("Modo de leitura", "Reader mode")) { showReaderMode() }
+        menuRow(localizedBrowserText("Recarregar sem cache", "Hard reload")) {
             webView.clearCache(false)
             reloadCurrentPage()
         }
-        menuRow(localizedBrowserText("Guardar página offline", "Save page offline"), "archive") {
-            savePageOffline()
-        }
+        menuRow(localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
         menuRow(
             if (webView.settings.loadsImagesAutomatically)
                 localizedBrowserText("Desativar imagens", "Disable images")
             else localizedBrowserText("Ativar imagens", "Enable images"),
-            "image",
         ) { togglePageImages() }
         menuRow(
             if (webView.settings.javaScriptEnabled)
                 localizedBrowserText("Desativar JavaScript", "Disable JavaScript")
             else localizedBrowserText("Ativar JavaScript", "Enable JavaScript"),
-            "code",
         ) { togglePageJavaScript() }
-        menuRow(localizedBrowserText("Ver código-fonte", "View page source"), "code_blocks") {
-            showPageSource()
-        }
-        menuRow(menuText("settings", "Browser settings"), "settings") { finishToFlutter("settings") }
+        menuRow(localizedBrowserText("Ver código-fonte", "View page source")) { showPageSource() }
+        menuRow(menuText("settings", "Browser settings")) { finishToFlutter("settings") }
 
-        val menuHeight = minOf(dp(570), maxPopupHeight - dp(66)).coerceAtLeast(dp(180))
+        val menuHeight = minOf(dp(570), maxPopupHeight).coerceAtLeast(dp(180))
         content.addView(menuScroll, LinearLayout.LayoutParams(-1, menuHeight))
-        val popupHeight = (menuHeight + dp(76)).coerceAtMost(maxPopupHeight)
+        val popupHeight = menuHeight
 
         val popup = PopupWindow(content, popupWidth, popupHeight, true).apply {
-            setBackgroundDrawable(rounded(surface, 16))
-            setElevation(dp(20).toFloat())
-            // A animação de janela do Android é a mesma utilizada por menus
-            // popup nativos: escala + fade a partir da âncora, com saída curta.
+            setBackgroundDrawable(rounded(surface, 12))
+            setElevation(dp(24).toFloat())
             setAnimationStyle(R.style.LooplyNativePopupWindowAnimation)
             isOutsideTouchable = true
             isClippingEnabled = true
@@ -1751,14 +1629,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
             if (popupWindowRef === popup) popupWindowRef = null
         }
 
-        // Coloca o menu sobre o próprio botão de overflow, alinhando a borda
-        // direita ao ícone. Assim o popup cobre o botão em vez de nascer abaixo.
         val anchorLocation = IntArray(2)
         anchor.getLocationOnScreen(anchorLocation)
         val visibleFrame = Rect()
         anchor.getWindowVisibleDisplayFrame(visibleFrame)
         val popupX = (anchorLocation[0] + anchor.width - popupWidth)
-            .coerceAtLeast(dp(8))
+            .coerceIn(dp(8), (screenWidth - popupWidth - dp(8)).coerceAtLeast(dp(8)))
         val preferredY = anchorLocation[1]
         val popupY = if (preferredY + popupHeight > visibleFrame.bottom) {
             (anchorLocation[1] + anchor.height - popupHeight).coerceAtLeast(visibleFrame.top)
@@ -1903,8 +1779,8 @@ class OrbitBrowserActivity : AppCompatActivity() {
         if (!isSafeWebUrl(primaryTarget)) return
 
         val dialog = Dialog(this)
-        val surface = if (!dark) Color.WHITE else if (pureBlack) Color.rgb(28, 28, 30) else Color.rgb(53, 55, 64)
-        val divider = if (!dark) Color.rgb(225, 227, 230) else Color.rgb(77, 79, 88)
+        val surface = if (!dark) Color.WHITE else if (pureBlack) Color.rgb(18, 18, 18) else Color.rgb(28, 29, 30)
+        val divider = if (!dark) Color.rgb(232, 234, 237) else Color.rgb(52, 53, 54)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(surface, 25)
@@ -1918,7 +1794,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
         val thumb = ImageView(this).apply {
             scaleType = if (isImage || isVideo) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER_INSIDE
-            background = rounded(if (dark) Color.rgb(44, 46, 54) else Color.rgb(239, 241, 244), if (isImage || isVideo) 3 else 999)
+            background = rounded(if (dark) Color.rgb(38, 39, 40) else Color.rgb(240, 241, 243), if (isImage || isVideo) 3 else 999)
             clipToOutline = true
         }
         val thumbnailUrl = when {
@@ -1938,8 +1814,8 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 text = hostInitial
                 textSize = 21f
                 gravity = Gravity.CENTER
-                setTextColor(if (dark) Color.WHITE else Color.rgb(45, 48, 54))
-                background = rounded(if (dark) Color.rgb(68, 71, 80) else Color.rgb(225, 228, 232), 999)
+                setTextColor(if (dark) Color.rgb(245, 245, 245) else Color.rgb(32, 33, 36))
+                background = rounded(if (dark) Color.rgb(52, 53, 54) else Color.rgb(240, 241, 243), 999)
             }
             val thumbFrame = android.widget.FrameLayout(this).apply {
                 addView(fallback, android.widget.FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
@@ -3317,14 +3193,19 @@ class OrbitBrowserActivity : AppCompatActivity() {
         return if (luminance > .55) {
             Color.rgb(32, 33, 36)
         } else {
-            Color.rgb(245, 246, 247)
+            Color.rgb(245, 245, 245)
         }
     }
 
     private fun toolbarPillColor(): Int {
-        val base = toolbarBg
-        // Sobre barras claras, escurece ligeiramente o pill (branco -> cinza
-        // muito claro). Sobre barras escuras, clareia-o para criar separação.
+        // Mesmos tokens de pillColor() do Flutter: #F0F1F3 no claro,
+        // #262728 no escuro e #262626 no AMOLED. Só o modo adaptativo
+        // do navegador mistura a cor declarada pelo próprio site.
+        val base = pageToolbarColor ?: return when {
+            !dark -> Color.rgb(240, 241, 243)
+            pureBlack -> Color.rgb(38, 38, 38)
+            else -> Color.rgb(38, 39, 40)
+        }
         val neutral = if (isLight(base)) Color.BLACK else Color.WHITE
         val fraction = if (isLight(base)) .055f else .12f
         return blendColor(base, neutral, fraction)
@@ -3344,7 +3225,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val status = toolbarBg
 
         window.statusBarColor = status
-        window.navigationBarColor = Color.TRANSPARENT
+        window.navigationBarColor = pageBg
 
         val controller = WindowInsetsControllerCompat(window, root)
         controller.isAppearanceLightStatusBars = isLight(status)

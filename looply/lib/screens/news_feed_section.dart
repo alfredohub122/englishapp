@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/quality_network_image.dart';
 import 'news_article_screen.dart';
 
 class NewsFeedSection extends StatefulWidget {
@@ -75,7 +76,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
 
   Future<void> refresh() async {
     try {
-      final articles = await NewsService.fetchLatest();
+      final articles = await NewsService.fetchLatest(forceRefresh: true);
       if (!mounted) return;
       setState(() {
         _articles = articles;
@@ -93,7 +94,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   /// Chamado pela rolagem principal: acrescenta o próximo lote sem botão
-  /// intermediário, até esgotar os artigos devolvidos pelos feeds RSS.
+  /// intermediário, até esgotar os artigos devolvidos pela API internacional GDELT.
   void loadMoreIfNeeded() {
     if (!mounted || _loading || _failed || _loadMoreScheduled) return;
     final total = _articles.where(_matchesCategory).length;
@@ -261,17 +262,9 @@ class _NewsTile extends StatelessWidget {
                           color: pillColor(context),
                           child: Center(child: AppSvgIcon('search-engine', color: muted, size: 25)),
                         )
-                      : Image.network(
-                          article.imageUrl!,
-                          fit: BoxFit.cover,
-                          filterQuality: FilterQuality.medium,
-                          loadingBuilder: (context, child, progress) => progress == null
-                              ? child
-                              : ColoredBox(
-                                  color: pillColor(context),
-                                  child: const Center(child: BrowseItLoader(size: 18, strokeWidth: 2)),
-                                ),
-                          errorBuilder: (_, __, ___) => ColoredBox(
+                      : QualityNetworkImage(
+                          url: article.imageUrl!,
+                          fallback: ColoredBox(
                             color: pillColor(context),
                             child: Center(child: AppSvgIcon('search-engine', color: muted, size: 25)),
                           ),

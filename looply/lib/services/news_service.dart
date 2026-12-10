@@ -20,77 +20,316 @@ class NewsArticle {
   final String publisher;
   final String summary;
   final String url;
-  /// Raw HTML body from RSS content:encoded when the publisher provides it.
+  /// Clean article HTML, fetched only from the publisher when the article opens.
   final String content;
   final String? imageUrl;
   final DateTime? publishedAt;
 }
 
-/// Agrega feeds RSS públicos de editoras e complementa as imagens ausentes
-/// usando metadados Open Graph/Twitter da página original do artigo.
-/// O artigo integral continua alojado e pertence à respetiva publicação.
+class _ArticleMetadata {
+  const _ArticleMetadata({this.summary = '', this.imageUrl});
+  final String summary;
+  final String? imageUrl;
+}
+
+/// International news collector backed by GDELT DOC 2.0.
+/// GDELT returns a large, worldwide article list; full article text remains
+/// hosted by the publisher and is never copied into the feed.
 class NewsService {
   NewsService._();
 
+  static const String _gdeltEndpoint = 'https://api.gdeltproject.org/api/v2/doc/doc';
+  static const String _internationalQuery =
+      'sourcelang:English (international OR global OR geopolitics OR diplomacy OR '
+      '"United Nations" OR NATO OR G7 OR G20 OR conflict OR war OR election OR '
+      '"world economy" OR global markets OR climate OR energy OR technology OR science OR '
+      'security OR trade OR sanctions OR migration OR humanitarian OR "foreign policy")';
+
   static const Map<String, String> _headers = <String, String>{
-    'User-Agent': 'BrowseIt/1.0 (Android; news reader)',
-    'Accept': 'application/rss+xml, application/xml, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5',
+    'User-Agent': 'BrowseIt/1.0 (international news reader)',
+    'Accept': 'application/json, text/html;q=0.8, */*;q=0.5',
   };
 
-  static const List<String> _publicFeeds = <String>[
-    'https://feeds.bbci.co.uk/news/world/africa/rss.xml',
-    'https://feeds.bbci.co.uk/news/world/rss.xml',
-    'https://www.aljazeera.com/xml/rss/all.xml',
-    'https://rss.dw.com/xml/rss-en-all',
-    'https://www.euronews.com/rss',
-    'https://www.theguardian.com/world/rss',
-  ];
+  static List<NewsArticle> _cachedArticles = const <NewsArticle>[];
+  static DateTime? _lastSuccessfulFetch;
+  static DateTime? _lastRequestStartedAt;
+  static Future<List<NewsArticle>>? _inFlight;
 
-  static Future<List<NewsArticle>> fetchLatest() async {
-    final feeds = await Future.wait<List<NewsArticle>>(
-      _publicFeeds.map((value) => _fetch(Uri.parse(value))),
-    );
+  static const Set<String> _trustedPublisherDomains = <String>{
+    'reuters.com', 'apnews.com', 'afp.com', 'bbc.com', 'bbc.co.uk', 'cnn.com',
+    'aljazeera.com', 'aljazeera.net', 'theguardian.com', 'nytimes.com',
+    'washingtonpost.com', 'ft.com', 'bloomberg.com', 'wsj.com', 'cnbc.com',
+    'npr.org', 'pbs.org', 'politico.com', 'axios.com', 'thehill.com',
+    'time.com', 'newsweek.com', 'fortune.com', 'marketwatch.com', 'economist.com',
+    'foreignpolicy.com', 'foreignaffairs.com', 'dw.com', 'france24.com',
+    'euronews.com', 'rfi.fr', 'sky.com', 'independent.co.uk', 'telegraph.co.uk',
+    'scmp.com', 'nikkei.com', 'asia.nikkei.com', 'japantimes.co.jp',
+    'channelnewsasia.com', 'straitstimes.com', 'thehindu.com', 'hindustantimes.com',
+    'economictimes.indiatimes.com', 'timesofindia.indiatimes.com', 'koreaherald.com',
+    'koreatimes.co.kr', 'taipeitimes.com', 'taiwannews.com.tw', 'bangkokpost.com',
+    'thenationalnews.com', 'arabnews.com', 'gulfnews.com', 'haaretz.com',
+    'timesofisrael.com', 'middleeasteye.net', 'al-monitor.com', 'iranintl.com',
+    'africanews.com', 'theafricareport.com', 'allafrica.com', 'dailymaverick.co.za',
+    'news24.com', 'businessdailyafrica.com', 'theeastafrican.co.ke',
+    'nature.com', 'science.org', 'sciencemag.org', 'technologyreview.com',
+    'wired.com', 'theverge.com', 'arstechnica.com', 'newscientist.com',
+    'sciencenews.org', 'space.com', 'theconversation.com', 'businessinsider.com',
+    'abcnews.go.com', 'cbsnews.com', 'nbcnews.com', 'voanews.com', 'theatlantic.com',
+  };
 
-    final combined = <NewsArticle>[];
-    final seen = <String>{};
-    for (final feed in feeds) {
-      for (final article in feed) {
-        if (seen.add(article.url)) combined.add(article);
+  /// Returns up to 250 recent international articles. Calls are coalesced and
+  /// successful results are cached briefly to avoid triggering GDELT rate limits.
+  static Future<List<NewsArticle>> fetchLatest({bool forceRefresh = false}) async {
+    final last = _lastSuccessfulFetch;
+    if (!forceRefresh && _cachedArticles.isNotEmpty && last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 2)) {
+      return _cachedArticles;
+    }
+
+    final pending = _inFlight;
+    if (pending != null) return pending;
+
+    // DOC 2.0 is a shared public service. Keep at least five seconds between
+    // completed requests, including manual pull-to-refresh gestures.
+    final lastRequest = _lastRequestStartedAt;
+    if (_cachedArticles.isNotEmpty && lastRequest != null &&
+        DateTime.now().difference(lastRequest) < const Duration(seconds: 5)) {
+      return _cachedArticles;
+    }
+
+    _lastRequestStartedAt = DateTime.now();
+    final request = _fetchGdelt();
+    _inFlight = request;
+    try {
+      final articles = await request;
+      if (articles.isNotEmpty) {
+        _cachedArticles = List<NewsArticle>.unmodifiable(articles);
+        _lastSuccessfulFetch = DateTime.now();
       }
+      return articles.isNotEmpty ? articles : _cachedArticles;
+    } finally {
+      if (identical(_inFlight, request)) _inFlight = null;
     }
-
-    combined.sort((a, b) {
-      final aDate = a.publishedAt;
-      final bDate = b.publishedAt;
-      if (aDate == null && bDate == null) return 0;
-      if (aDate == null) return 1;
-      if (bDate == null) return -1;
-      return bDate.compareTo(aDate);
-    });
-
-    final articles = combined.take(120).toList(growable: true);
-    // Resolve imagens apenas para os primeiros 36 artigos; as seguintes
-    // continuam a abrir por URL quando o utilizador chega a esses lotes.
-    final firstBatch = articles.take(36).toList(growable: true);
-    await _hydrateMissingImages(firstBatch);
-    for (var index = 0; index < firstBatch.length; index++) {
-      articles[index] = firstBatch[index];
-    }
-    return articles;
   }
 
+  static Future<List<NewsArticle>> _fetchGdelt() async {
+    final uri = Uri.parse(_gdeltEndpoint).replace(queryParameters: <String, String>{
+      'query': _internationalQuery,
+      'mode': 'ArtList',
+      'format': 'json',
+      'maxrecords': '250',
+      'timespan': '7d',
+      'sort': 'DateDesc',
+    });
 
-  /// Obtém parágrafos editoriais diretamente da publicação original.
-  /// Não contorna paywalls nem fabrica conteúdo: se o editor bloquear a página,
-  /// devolve null e o leitor mantém o resumo RSS.
+    try {
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 22));
+      if (response.statusCode != HttpStatus.ok || response.bodyBytes.length > 12 * 1024 * 1024) {
+        return _cachedArticles;
+      }
+
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<String, dynamic>) return _cachedArticles;
+      final rawArticles = decoded['articles'];
+      if (rawArticles is! List) return _cachedArticles;
+
+      final articles = <NewsArticle>[];
+      final seen = <String>{};
+      for (final raw in rawArticles) {
+        if (raw is! Map) continue;
+        final article = _parseGdeltArticle(Map<String, dynamic>.from(raw));
+        if (article == null || !seen.add(article.url)) continue;
+        articles.add(article);
+        if (articles.length == 250) break;
+      }
+
+      // Enrich the first page with publisher-provided descriptions and use
+      // only images that are unlikely to be tiny thumbnails.
+      await _hydrateArticleMetadata(articles.take(8).toList(growable: false), articles);
+      articles.sort((a, b) {
+        final ad = a.publishedAt;
+        final bd = b.publishedAt;
+        if (ad == null && bd == null) return 0;
+        if (ad == null) return 1;
+        if (bd == null) return -1;
+        return bd.compareTo(ad);
+      });
+      return articles;
+    } catch (_) {
+      return _cachedArticles;
+    }
+  }
+
+  static NewsArticle? _parseGdeltArticle(Map<String, dynamic> raw) {
+    final rawTitle = _plainText(raw['title']?.toString() ?? '');
+    final rawUrl = raw['url']?.toString().trim() ?? '';
+    final uri = Uri.tryParse(rawUrl);
+    if (rawTitle.length < 18 || uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    if (_isExcludedDomain(host) || !_isTrustedPublisher(host) || _isLowQualityHeadline(rawTitle)) return null;
+
+    final sourceCountry = raw['sourcecountry']?.toString().trim() ?? '';
+    // The source-country field describes the publisher, not the event location.
+    // Excluding Angola-based publishers keeps the feed from turning local.
+    if (sourceCountry.toLowerCase() == 'angola') return null;
+
+    final language = raw['language']?.toString().trim() ?? '';
+    if (language.isNotEmpty && language.toLowerCase() != 'english') return null;
+
+    final articleUrl = uri.replace(fragment: '').toString();
+    final image = _normalizeImageUrl(raw['socialimage']?.toString(), uri);
+    final date = _parseGdeltDate(raw['seendate']?.toString());
+    return NewsArticle(
+      id: articleUrl,
+      title: rawTitle,
+      publisher: _publisherName(host),
+      summary: '',
+      url: articleUrl,
+      imageUrl: image,
+      publishedAt: date,
+    );
+  }
+
+  static bool _isTrustedPublisher(String host) =>
+      _trustedPublisherDomains.any((domain) => host == domain || host.endsWith('.$domain'));
+
+  static bool _isExcludedDomain(String host) {
+    const blocked = <String>{
+      'facebook.com', 'instagram.com', 'tiktok.com', 'youtube.com', 'youtu.be',
+      'x.com', 'twitter.com', 'reddit.com', 'pinterest.com', 'telegram.me',
+      't.me', 'whatsapp.com', 'threads.net',
+    };
+    return blocked.any((domain) => host == domain || host.endsWith('.$domain'));
+  }
+
+  static bool _isLowQualityHeadline(String title) {
+    final clean = title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ').trim();
+    const rejected = <String>{
+      'home', 'homepage', 'latest news', 'breaking news', 'live updates',
+      'watch live', 'video', 'photos', 'opinion', 'subscribe',
+    };
+    return rejected.contains(clean) || clean.split(RegExp(r'\s+')).length < 4;
+  }
+
+  static String _publisherName(String host) {
+    const known = <String, String>{
+      'reuters.com': 'Reuters',
+      'apnews.com': 'Associated Press',
+      'bbc.com': 'BBC News',
+      'bbc.co.uk': 'BBC News',
+      'theguardian.com': 'The Guardian',
+      'aljazeera.com': 'Al Jazeera',
+      'dw.com': 'DW',
+      'france24.com': 'France 24',
+      'euronews.com': 'Euronews',
+      'npr.org': 'NPR',
+      'cnbc.com': 'CNBC',
+      'nytimes.com': 'The New York Times',
+      'washingtonpost.com': 'The Washington Post',
+      'ft.com': 'Financial Times',
+      'thehindu.com': 'The Hindu',
+      'scmp.com': 'South China Morning Post',
+      'japantimes.co.jp': 'The Japan Times',
+      'africanews.com': 'Africanews',
+    };
+    for (final entry in known.entries) {
+      if (host == entry.key || host.endsWith('.${entry.key}')) return entry.value;
+    }
+    final label = host.split('.').first.replaceAll(RegExp(r'[-_]'), ' ');
+    return label.isEmpty ? 'Fonte internacional' : label.split(' ').map((part) => part.isEmpty ? part : '${part[0].toUpperCase()}${part.substring(1)}').join(' ');
+  }
+
+  static DateTime? _parseGdeltDate(String? value) {
+    if (value == null) return null;
+    final match = RegExp(r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$').firstMatch(value.trim());
+    if (match == null) return DateTime.tryParse(value)?.toLocal();
+    try {
+      return DateTime.utc(
+        int.parse(match.group(1)!),
+        int.parse(match.group(2)!),
+        int.parse(match.group(3)!),
+        int.parse(match.group(4)!),
+        int.parse(match.group(5)!),
+        int.parse(match.group(6)!),
+      ).toLocal();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _hydrateArticleMetadata(List<NewsArticle> batch, List<NewsArticle> articles) async {
+    // Only the first eight stories are enriched, in a single bounded batch.
+    // GDELT already supplies headline, publisher, date and social image for
+    // the entire 250-result list, so enrichment must not serialize feed load.
+    final group = batch.take(8).toList(growable: false);
+    final updates = await Future.wait<_ArticleMetadata?>(
+      group.map((article) => _fetchArticleMetadata(article.url)),
+    ).timeout(const Duration(seconds: 6), onTimeout: () => List<_ArticleMetadata?>.filled(group.length, null));
+    for (var index = 0; index < group.length; index++) {
+      final metadata = updates[index];
+      if (metadata == null) continue;
+      final articleIndex = articles.indexWhere((item) => item.id == group[index].id);
+      if (articleIndex < 0) continue;
+      final old = articles[articleIndex];
+      articles[articleIndex] = NewsArticle(
+        id: old.id,
+        title: old.title,
+        publisher: old.publisher,
+        summary: metadata.summary.isNotEmpty ? metadata.summary : old.summary,
+        url: old.url,
+        content: old.content,
+        imageUrl: old.imageUrl ?? metadata.imageUrl,
+        publishedAt: old.publishedAt,
+      );
+    }
+  }
+
+  static Future<_ArticleMetadata?> _fetchArticleMetadata(String url) async {
+    try {
+      final response = await http.get(Uri.parse(url), headers: _headers).timeout(const Duration(seconds: 5));
+      if (response.statusCode < 200 || response.statusCode >= 400 || response.bodyBytes.length > 2 * 1024 * 1024) return null;
+      final html = utf8.decode(response.bodyBytes, allowMalformed: true);
+      final baseUri = response.request?.url ?? Uri.parse(url);
+      final description = _firstMeta(html, const <(String, String)>[
+        ('og:description', 'property'),
+        ('description', 'name'),
+        ('twitter:description', 'name'),
+      ]);
+      final candidates = <String?>[
+        _metaContent(html, property: 'og:image'),
+        _metaContent(html, property: 'og:image:secure_url'),
+        _metaContent(html, name: 'twitter:image'),
+        _metaContent(html, name: 'twitter:image:src'),
+        _linkImage(html),
+      ];
+      String? image;
+      final width = int.tryParse(_metaContent(html, property: 'og:image:width') ?? '');
+      final height = int.tryParse(_metaContent(html, property: 'og:image:height') ?? '');
+      for (final candidate in candidates) {
+        final normalized = _normalizeImageUrl(candidate, baseUri);
+        if (normalized == null) continue;
+        if (width != null && width < 720) continue;
+        if (height != null && height < 405) continue;
+        image = normalized;
+        break;
+      }
+      return _ArticleMetadata(summary: _plainText(description ?? ''), imageUrl: image);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Fetches clean paragraphs from the publisher. It does not bypass paywalls
+  /// or synthesize missing article text.
   static Future<String?> fetchArticleBody(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) return null;
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
     try {
       final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 9));
       if (response.statusCode < 200 || response.statusCode >= 300) return null;
       if (response.bodyBytes.length > 2 * 1024 * 1024) return null;
-      final html = response.body;
+      final html = utf8.decode(response.bodyBytes, allowMalformed: true);
       final articleMatch = RegExp(r'<article\b[^>]*>([\s\S]*?)</article>', caseSensitive: false).firstMatch(html);
       final source = articleMatch?.group(1) ?? html;
       final cleanedSource = source
@@ -122,78 +361,64 @@ class NewsService {
         lower.contains('read more:');
   }
 
-  static Future<List<NewsArticle>> _fetch(Uri uri) async {
+  static String? _normalizeImageUrl(String? candidate, Uri pageUri) {
+    if (candidate == null || candidate.trim().isEmpty) return null;
     try {
-      final response = await http.get(uri, headers: _headers).timeout(
-            const Duration(seconds: 18),
-          );
-      if (response.statusCode != 200) return const <NewsArticle>[];
-      return parseRss(response.body);
+      final uri = pageUri.resolve(_decodeEntities(candidate.trim()));
+      if (uri.scheme != 'https' || uri.host.isEmpty || _looksLikeThumbnail(uri)) return null;
+      return uri.toString();
     } catch (_) {
-      return const <NewsArticle>[];
+      return null;
     }
   }
 
-  static Future<void> _hydrateMissingImages(List<NewsArticle> articles) async {
-    // Evita abrir demasiadas ligações em simultâneo e dá prioridade às
-    // primeiras notícias que aparecem no ecrã inicial.
-    for (var start = 0; start < articles.length; start += 4) {
-      final batch = articles.skip(start).take(4).toList(growable: false);
-      final updates = await Future.wait<String?>(
-        batch.map((article) => article.imageUrl == null ? _articlePageImage(article.url) : Future<String?>.value(article.imageUrl)),
-      );
-      for (var index = 0; index < batch.length; index++) {
-        final image = updates[index];
-        if (image == null || batch[index].imageUrl != null) continue;
-        final articleIndex = articles.indexWhere((item) => item.id == batch[index].id);
-        if (articleIndex < 0) continue;
-        final old = articles[articleIndex];
-        articles[articleIndex] = NewsArticle(
-          id: old.id,
-          title: old.title,
-          publisher: old.publisher,
-          summary: old.summary,
-          url: old.url,
-          content: old.content,
-          imageUrl: image,
-          publishedAt: old.publishedAt,
-        );
+  /// Rejects explicit thumbnail/small-size variants. Unknown dimensions are
+  /// retained only when publishers use a regular social image URL.
+  static bool _looksLikeThumbnail(Uri uri) {
+    final path = uri.path.toLowerCase();
+    if (RegExp(r'(^|[/_-])(thumb|thumbnail|small|tiny|avatar)([/_-]|$)').hasMatch(path)) return true;
+
+    final parameters = uri.queryParameters;
+    int? dimension(Set<String> keys) {
+      for (final entry in parameters.entries) {
+        if (!keys.contains(entry.key.toLowerCase())) continue;
+        final value = int.tryParse(entry.value);
+        if (value != null) return value;
       }
+      return null;
     }
+    final widthValue = dimension(const <String>{'w', 'width', 'wid', 'imagewidth'});
+    final heightValue = dimension(const <String>{'h', 'height', 'hei', 'imageheight'});
+    if (widthValue != null && widthValue < 720) return true;
+    if (heightValue != null && heightValue < 405) return true;
+
+    final dimensions = RegExp(r'(^|[/_-])(\d{2,4})x(\d{2,4})([/_.-]|$)').firstMatch(path);
+    if (dimensions != null) {
+      final width = int.tryParse(dimensions.group(2) ?? '0') ?? 0;
+      final height = int.tryParse(dimensions.group(3) ?? '0') ?? 0;
+      if (width < 720 || height < 405) return true;
+    }
+    return false;
   }
 
-  static Future<String?> _articlePageImage(String url) async {
-    try {
-      final response = await http.get(Uri.parse(url), headers: _headers).timeout(
-            const Duration(seconds: 5),
-          );
-      if (response.statusCode < 200 || response.statusCode >= 400) return null;
-      final html = response.body;
-      final candidates = <String?>[
-        _metaContent(html, property: 'og:image'),
-        _metaContent(html, property: 'og:image:secure_url'),
-        _metaContent(html, name: 'twitter:image'),
-        _metaContent(html, name: 'twitter:image:src'),
-        _metaContent(html, property: 'twitter:image'),
-        _linkImage(html),
-      ];
-      for (final candidate in candidates) {
-        final image = _normalizeImageUrl(candidate, response.request?.url ?? Uri.parse(url));
-        if (image != null) return image;
-      }
-    } catch (_) {}
+  static String? _firstMeta(String html, List<(String, String)> descriptors) {
+    for (final descriptor in descriptors) {
+      final value = descriptor.$2 == 'property'
+          ? _metaContent(html, property: descriptor.$1)
+          : _metaContent(html, name: descriptor.$1);
+      if (value != null && value.trim().isNotEmpty) return value;
+    }
     return null;
   }
 
   static String? _metaContent(String html, {String? property, String? name}) {
     final tags = RegExp(r'<meta\b[^>]*>', caseSensitive: false).allMatches(html);
+    final key = property ?? name;
+    if (key == null) return null;
+    final keyAttribute = property == null ? 'name' : 'property';
     for (final match in tags) {
       final tag = match.group(0) ?? '';
-      final key = property ?? name;
-      if (key == null) continue;
-      final keyAttribute = property == null ? 'name' : 'property';
-      final value = _htmlAttribute(tag, keyAttribute);
-      if (value?.toLowerCase() != key.toLowerCase()) continue;
+      if (_htmlAttribute(tag, keyAttribute)?.toLowerCase() != key.toLowerCase()) continue;
       final content = _htmlAttribute(tag, 'content');
       if (content != null && content.trim().isNotEmpty) return _decodeEntities(content.trim());
     }
@@ -205,75 +430,9 @@ class NewsService {
     for (final match in tags) {
       final tag = match.group(0) ?? '';
       final rel = _htmlAttribute(tag, 'rel')?.toLowerCase() ?? '';
-      if (rel != 'image_src') continue;
-      return _htmlAttribute(tag, 'href');
+      if (rel == 'image_src') return _htmlAttribute(tag, 'href');
     }
     return null;
-  }
-
-  static String? _normalizeImageUrl(String? candidate, Uri pageUri) {
-    if (candidate == null || candidate.trim().isEmpty) return null;
-    try {
-      final uri = pageUri.resolve(_decodeEntities(candidate.trim()));
-      if ((uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty) {
-        return uri.scheme == 'http' ? uri.replace(scheme: 'https').toString() : uri.toString();
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static List<NewsArticle> parseRss(String xml) {
-    final items = RegExp(r'<item\b[^>]*>([\s\S]*?)</item>', caseSensitive: false).allMatches(xml);
-    final result = <NewsArticle>[];
-    final seen = <String>{};
-
-    for (final item in items) {
-      final block = item.group(1) ?? '';
-      final rawTitle = _tag(block, 'title');
-      final title = _plainText(rawTitle);
-      final link = _plainText(_tag(block, 'link'));
-      if (title.isEmpty || link.isEmpty) continue;
-      final uri = Uri.tryParse(link);
-      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) continue;
-      if (!seen.add(uri.toString())) continue;
-
-      final publisher = _plainText(_tag(block, 'source'));
-      final summaryRaw = _tag(block, 'description');
-      final summary = _plainText(summaryRaw);
-      final contentRaw = _tag(block, 'content:encoded');
-      final dateText = _plainText(_tag(block, 'pubDate'));
-      final image = _imageFrom(block, summaryRaw);
-      final date = _parseDate(dateText);
-      result.add(
-        NewsArticle(
-          id: uri.toString(),
-          title: title,
-          publisher: publisher.isNotEmpty ? publisher : _publisherFromTitle(title),
-          summary: summary,
-          url: uri.toString(),
-          content: contentRaw,
-          imageUrl: image,
-          publishedAt: date,
-        ),
-      );
-      if (result.length >= 48) break;
-    }
-
-    result.sort((a, b) {
-      final aDate = a.publishedAt;
-      final bDate = b.publishedAt;
-      if (aDate == null && bDate == null) return 0;
-      if (aDate == null) return 1;
-      if (bDate == null) return -1;
-      return bDate.compareTo(aDate);
-    });
-    return result;
-  }
-
-  static String _tag(String source, String name) {
-    final escaped = RegExp.escape(name);
-    final match = RegExp('<$escaped(?:\\s[^>]*)?>([\\s\\S]*?)</$escaped>', caseSensitive: false).firstMatch(source);
-    return match?.group(1)?.trim() ?? '';
   }
 
   static String _plainText(String value) {
@@ -307,58 +466,11 @@ class NewsService {
     return result;
   }
 
-  static String? _imageFrom(String block, String description) {
-    final decodedDescription = _decodeEntities(description);
-    final candidates = <String>[
-      _attribute(block, 'media:thumbnail', 'url'),
-      _attribute(block, 'media:content', 'url'),
-      _attribute(block, 'enclosure', 'url'),
-      _attribute(block, 'itunes:image', 'href'),
-      _attribute(decodedDescription, 'img', 'src'),
-    ];
-    for (final candidate in candidates) {
-      final uri = Uri.tryParse(candidate);
-      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty) {
-        return uri.scheme == 'http' ? uri.replace(scheme: 'https').toString() : uri.toString();
-      }
-    }
-    return null;
-  }
-
-  static String _attribute(String source, String tag, String attribute) {
-    final tagPattern = RegExp.escape(tag);
-    final attrPattern = RegExp.escape(attribute);
-    final prefix = '<$tagPattern\\b[^>]*\\b$attrPattern=';
-    final doubleQuoted = RegExp('$prefix"([^"]+)"', caseSensitive: false).firstMatch(source);
-    if (doubleQuoted != null) return doubleQuoted.group(1) ?? '';
-    final singleQuoted = RegExp("$prefix'([^']+)'", caseSensitive: false).firstMatch(source);
-    return singleQuoted?.group(1) ?? '';
-  }
-
   static String? _htmlAttribute(String tag, String attribute) {
     final escaped = RegExp.escape(attribute);
     final doubleQuoted = RegExp('\\b$escaped\\s*=\\s*"([^"]+)"', caseSensitive: false).firstMatch(tag);
     if (doubleQuoted != null) return doubleQuoted.group(1);
     final singleQuoted = RegExp("\\b$escaped\\s*=\\s*'([^']+)'", caseSensitive: false).firstMatch(tag);
     return singleQuoted?.group(1);
-  }
-
-  static DateTime? _parseDate(String value) {
-    if (value.isEmpty) return null;
-    final iso = DateTime.tryParse(value);
-    if (iso != null) return iso.toLocal();
-    try {
-      return HttpDate.parse(value).toLocal();
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static String _publisherFromTitle(String title) {
-    final separator = title.lastIndexOf(' - ');
-    if (separator > 0 && separator < title.length - 3) {
-      return title.substring(separator + 3).trim();
-    }
-    return 'Fonte';
   }
 }

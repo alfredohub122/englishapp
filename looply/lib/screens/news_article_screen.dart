@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/looply_dialog.dart';
+import '../widgets/quality_network_image.dart';
 
 /// Leitor de notícias do BrowseIt. O desenho é intencionalmente editorial:
 /// título e origem no topo, fotografia larga, texto corrido e ações fixas em baixo.
@@ -268,7 +269,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: bg,
         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarColor: bg,
         systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
         systemNavigationBarDividerColor: Colors.transparent,
         systemNavigationBarContrastEnforced: false,
@@ -323,14 +324,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             if (article.imageUrl != null && article.imageUrl!.trim().isNotEmpty)
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: Image.network(
-                  article.imageUrl!,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
-                  frameBuilder: (context, child, frame, wasSynchronouslyLoaded) => frame != null || wasSynchronouslyLoaded
-                      ? child
-                      : ColoredBox(color: surface, child: const Center(child: BrowseItArticleImageLoader())),
-                  errorBuilder: (_, __, ___) => ColoredBox(color: surface, child: Center(child: AppSvgIcon('image-error', color: muted, size: 34))),
+                child: QualityNetworkImage(
+                  url: article.imageUrl!,
+                  fallback: ColoredBox(
+                    color: surface,
+                    child: Center(child: AppSvgIcon('image-error', color: muted, size: 34)),
+                  ),
                 ),
               )
             else
@@ -415,11 +414,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   }
 }
 
-class BrowseItArticleImageLoader extends StatelessWidget {
-  const BrowseItArticleImageLoader({super.key});
-  @override
-  Widget build(BuildContext context) => const BrowseItLoader(size: 26, strokeWidth: 2.1);
-}
 
 class _BottomAction extends StatelessWidget {
   const _BottomAction({required this.icon, required this.label, required this.onTap, this.active = false});

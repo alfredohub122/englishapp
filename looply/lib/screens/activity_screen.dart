@@ -100,7 +100,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
           ? SystemUiOverlayStyle.light.copyWith(
               statusBarColor: bg,
               statusBarIconBrightness: Brightness.light,
-              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarColor: bg,
               systemNavigationBarIconBrightness: Brightness.light,
               systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarContrastEnforced: false,
@@ -108,7 +108,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
           : SystemUiOverlayStyle.dark.copyWith(
               statusBarColor: bg,
               statusBarIconBrightness: Brightness.dark,
-              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarColor: bg,
               systemNavigationBarIconBrightness: Brightness.dark,
               systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarContrastEnforced: false,

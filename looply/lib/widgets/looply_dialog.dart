@@ -43,6 +43,7 @@ Future<T?> showLooplyDialog<T>({
           .clamp(220.0, media.size.height * .86)
           .toDouble();
       return LooplyModalSystemBar(
+        navigationBarColor: surface,
         child: Material(
           color: surface,
           surfaceTintColor: Colors.transparent,
@@ -269,9 +270,11 @@ class BrowseItModalSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = safeArea ? SafeArea(top: false, child: child) : child;
+    final surface = backgroundColor ?? popupSurfaceColor(context);
     return LooplyModalSystemBar(
+      navigationBarColor: surface,
       child: Material(
-        color: backgroundColor ?? popupSurfaceColor(context),
+        color: surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: lineColor(context).withOpacity(.65), width: .8),
@@ -344,30 +347,69 @@ class LooplyFloatingModalFrame extends StatelessWidget {
 
 /// Keeps Android system-bar icon contrast aligned with Looply's active theme
 /// while a modal surface is displayed.
-class LooplyModalSystemBar extends StatelessWidget {
-  const LooplyModalSystemBar({super.key, required this.child});
+class LooplyModalSystemBar extends StatefulWidget {
+  const LooplyModalSystemBar({super.key, required this.child, this.navigationBarColor});
 
   final Widget child;
+  final Color? navigationBarColor;
 
   @override
-  Widget build(BuildContext context) {
+  State<LooplyModalSystemBar> createState() => _LooplyModalSystemBarState();
+}
+
+class _LooplyModalSystemBarState extends State<LooplyModalSystemBar> {
+  late SystemUiOverlayStyle _systemBarStyle;
+
+  SystemUiOverlayStyle _styleFor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final systemBarStyle = (isDark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark)
-        .copyWith(
+    return (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness:
-          isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarColor: widget.navigationBarColor ?? popupSurfaceColor(context),
+      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
     );
+  }
 
+  void _applySystemBarStyle() {
+    final nextStyle = _styleFor(context);
+    _systemBarStyle = nextStyle;
+    // The modal's painted surface can stop above Android's navigation inset.
+    // Apply the same color to the actual window as well as the Flutter region.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _systemBarStyle == nextStyle) {
+        SystemChrome.setSystemUIOverlayStyle(nextStyle);
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _systemBarStyle = SystemUiOverlayStyle.dark;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _applySystemBarStyle();
+  }
+
+  @override
+  void didUpdateWidget(covariant LooplyModalSystemBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.navigationBarColor != widget.navigationBarColor || oldWidget.child != widget.child) {
+      _applySystemBarStyle();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: systemBarStyle,
-      child: child,
+      value: _systemBarStyle,
+      child: widget.child,
     );
   }
 }

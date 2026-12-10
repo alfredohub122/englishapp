@@ -316,7 +316,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/device_memory").setMethodCallHandler { call, result ->
-            if (call.method != "read") {
+            if (call.method != "read" && call.method != "getMemoryInfo") {
                 result.notImplemented()
             } else {
                 try {
@@ -636,11 +636,11 @@ class MainActivity : FlutterFragmentActivity() {
         val background = when {
             !dark -> Color.WHITE
             pureBlack -> Color.BLACK
-            else -> Color.rgb(23, 24, 26)
+            else -> Color.rgb(15, 15, 15)
         }
         window.setBackgroundDrawable(ColorDrawable(background))
         window.statusBarColor = background
-        window.navigationBarColor = Color.TRANSPARENT
+        window.navigationBarColor = background
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false

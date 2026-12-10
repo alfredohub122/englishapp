@@ -415,8 +415,25 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     _track = widget.track;
     _timer = Timer.periodic(const Duration(milliseconds: 450), (_) => _refresh());
     _refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _applyPlayerSystemBars();
+    });
     _loadDominantColor(_track.artwork);
     unawaited(_loadFavorite());
+  }
+
+  void _applyPlayerSystemBars() {
+    if (!mounted) return;
+    final useDarkIcons = _playerColor.computeLuminance() > .58;
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+      statusBarColor: _playerColor,
+      systemNavigationBarColor: _playerColor,
+      statusBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
+      statusBarBrightness: useDarkIcons ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+    ));
   }
 
   @override
@@ -537,7 +554,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       );
       if (!mounted) return;
       setState(() => _playerColor = dark);
-
+      _applyPlayerSystemBars();
     } catch (_) {
       // A capa pode ter um formato não suportado; mantém a cor de fallback.
     }
@@ -625,7 +642,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     final useDarkIcons = _playerColor.computeLuminance() > .58;
     final systemStyle = SystemUiOverlayStyle(
       statusBarColor: _playerColor,
-      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarColor: _playerColor,
       statusBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
       statusBarBrightness: useDarkIcons ? Brightness.light : Brightness.dark,
       systemNavigationBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,

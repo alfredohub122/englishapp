@@ -49,7 +49,7 @@ class LocalAiModelsService {
 
   static const String _selectedKey = 'browseit_local_ai_selected_model';
   static const int maximumContextTokens = 10240;
-  static const double _samplingTemperature = 2.0;
+  static const double _samplingTemperature = 0.7;
   static final ValueNotifier<String?> activeModelId = ValueNotifier<String?>(null);
   static const MethodChannel _memoryChannel = MethodChannel('looply/device_memory');
 
@@ -298,40 +298,79 @@ class LocalAiModelsService {
     activeModelId.value = storedId;
   }
 
+  static Map<String, Object> _conservativeMemoryEstimate() => <String, Object>{
+        'availableBytes': 768 * _mb,
+        'totalBytes': 2 * 1024 * _mb,
+        'lowMemory': false,
+      };
+
   static Future<Map<String, Object>> _readAndroidMemory() async {
     try {
-      final result = await _memoryChannel.invokeMapMethod<String, Object>('getMemoryInfo');
-      if (result == null) throw PlatformException(code: 'no_result', message: 'Sem dados de memória.');
+      final result = await _memoryChannel.invokeMapMethod<String, Object>('read');
+      if (result == null) return _conservativeMemoryEstimate();
+      final available = result['availableBytes'] as int? ?? 0;
+      final total = result['totalBytes'] as int? ?? 0;
+      if (available <= 0 || total <= 0) return _conservativeMemoryEstimate();
       return <String, Object>{
-        'availableBytes': result['availableBytes'] as int? ?? 0,
-        'totalBytes': result['totalBytes'] as int? ?? 0,
+        'availableBytes': available,
+        'totalBytes': total,
         'lowMemory': result['lowMemory'] as bool? ?? false,
       };
     } on MissingPluginException {
-      throw StateError('O módulo de memória do BrowseIt não está disponível nesta versão. Recompila a aplicação.');
+      return _conservativeMemoryEstimate();
+    } on PlatformException {
+      return _conservativeMemoryEstimate();
     }
   }
 
   static int _minimumFreeRamBytes(String id) => switch (id) {
-        'smollm2_360m' => 520 * _mb,
-        'qwen2_5_05b' => 850 * _mb,
-        'qwen3_06b' => 950 * _mb,
-        'tinyllama_11b' => 1050 * _mb,
-        'smollm2_17b' => 1550 * _mb,
-        'qwen25_15b' => 1650 * _mb,
-        'gemma2_2b' => 2200 * _mb,
-        'mistral_7b' => 5200 * _mb,
-        _ => 900 * _mb,
+        'smollm2_360m' => 320 * _mb,
+        'qwen2_5_05b' => 450 * _mb,
+        'qwen3_06b' => 560 * _mb,
+        'tinyllama_11b' => 680 * _mb,
+        'smollm2_17b' => 950 * _mb,
+        'qwen25_15b' => 950 * _mb,
+        'gemma2_2b' => 1500 * _mb,
+        'mistral_7b' => 3800 * _mb,
+        _ => 600 * _mb,
       };
 
   static int _minimumTotalRamBytes(String id) => switch (id) {
-        'smollm2_360m' || 'qwen2_5_05b' => 2 * 1024 * _mb,
-        'qwen3_06b' || 'tinyllama_11b' => 3 * 1024 * _mb,
-        'smollm2_17b' || 'qwen25_15b' => 4 * 1024 * _mb,
-        'gemma2_2b' => 6 * 1024 * _mb,
-        'mistral_7b' => 8 * 1024 * _mb,
-        _ => 3 * 1024 * _mb,
+        'smollm2_360m' || 'qwen2_5_05b' => 1536 * _mb,
+        'qwen3_06b' || 'tinyllama_11b' => 2 * 1024 * _mb,
+        'smollm2_17b' || 'qwen25_15b' => 3584 * _mb,
+        'gemma2_2b' => 4 * 1024 * _mb,
+        'mistral_7b' => 7 * 1024 * _mb,
+        _ => 2 * 1024 * _mb,
       };
+
+  static Future<String?> _findCompatibleDownloadedModel({
+    required String excludedId,
+    required int availableBytes,
+    required int totalBytes,
+    required bool lowMemory,
+  }) async {
+    if (lowMemory) return null;
+    final installed = await installedModels();
+    const preference = <String>[
+      'qwen2_5_05b',
+      'smollm2_360m',
+      'qwen3_06b',
+      'tinyllama_11b',
+      'qwen25_15b',
+      'smollm2_17b',
+      'gemma2_2b',
+      'mistral_7b',
+    ];
+    for (final candidateId in preference) {
+      if (candidateId == excludedId || installed[candidateId] != true) continue;
+      if (totalBytes >= _minimumTotalRamBytes(candidateId) &&
+          availableBytes >= _minimumFreeRamBytes(candidateId)) {
+        return candidateId;
+      }
+    }
+    return null;
+  }
 
   /// Uses the largest stable context that the current device can reasonably
   /// hold. 10,240 tokens are enabled only on devices with substantial headroom.
@@ -381,7 +420,12 @@ class LocalAiModelsService {
     final reserved = (_outputForContext(contextSize) + 256).clamp(256, contextSize - 256);
     final budget = (contextSize - reserved).clamp(256, contextSize);
     var approxChars = 0;
-    final messages = <ChatMessage>[];
+    final messages = <ChatMessage>[
+      ChatMessage(
+        role: 'system',
+        content: 'És o assistente de inteligência artificial do BrowseIt. Responde diretamente ao pedido do utilizador, com informação útil, clara e rigorosa. Usa português por omissão e muda de idioma quando o utilizador o fizer. Não inventes fontes nem factos. Não exponhas detalhes internos da aplicação, verificações de memória RAM ou mensagens de infraestrutura, salvo quando o utilizador perguntar especificamente por isso.',
+      ),
+    ];
     final history = <ChatMessage>[];
     for (final turn in conversation.reversed) {
       final role = turn['role'] ?? 'user';
@@ -419,30 +463,54 @@ class LocalAiModelsService {
       if (_cancelRequested) throw StateError('Geração cancelada.');
       if (!Platform.isAndroid) throw UnsupportedError('A execução local de modelos está disponível apenas no Android.');
       await restoreSelected();
-      final id = activeModelId.value;
+      var id = activeModelId.value;
       if (id == null) throw StateError('Ainda não selecionaste um modelo local. Abre Modelos de IA, descarrega um modelo e seleciona-o.');
-      final model = definition(id);
-      if (model == null || !await isDownloaded(id)) throw StateError('O modelo selecionado está incompleto ou não está instalado. Descarrega-o novamente.');
+      final selectedModel = definition(id);
+      if (selectedModel == null || !await isDownloaded(id)) {
+        throw StateError('O modelo selecionado está incompleto ou não está instalado. Descarrega-o novamente.');
+      }
+      var model = selectedModel;
       if (_cancelRequested) throw StateError('Geração cancelada.');
 
-      final memory = await _readAndroidMemory();
-      final freeRam = memory['availableBytes'] as int;
-      final totalRam = memory['totalBytes'] as int;
-      final lowMemory = memory['lowMemory'] as bool;
-      final modelAlreadyLoaded = _controller != null && _loadedModelId == id;
-      // Once llama.cpp has allocated its model and KV cache, the reported free
-      // RAM is naturally lower. Use a lower guard for follow-up turns so the
-      // app does not unload/reload the model on every message. Android's
-      // lowMemory signal still forces a safe stop.
-      final minimumFreeRam = modelAlreadyLoaded
-          ? (_minimumFreeRamBytes(id) ~/ 2).clamp(512 * _mb, 1024 * _mb).toInt()
+      var memory = await _readAndroidMemory();
+      var freeRam = memory['availableBytes'] as int;
+      var totalRam = memory['totalBytes'] as int;
+      var lowMemory = memory['lowMemory'] as bool;
+      var modelAlreadyLoaded = _controller != null && _loadedModelId == id;
+      var minimumFreeRam = modelAlreadyLoaded
+          ? (_minimumFreeRamBytes(id) ~/ 2).clamp(256 * _mb, 1024 * _mb).toInt()
           : _minimumFreeRamBytes(id);
+
       if (lowMemory || totalRam < _minimumTotalRamBytes(id) || freeRam < minimumFreeRam) {
+        // Libertar o modelo atual antes de medir a RAM novamente. Quando existe
+        // um modelo compacto já descarregado, o BrowseIt muda automaticamente
+        // para ele em vez de transformar uma falha técnica numa resposta da IA.
         await _disposeController(allowDuringGeneration: true);
-        final availableMb = (freeRam / _mb).floor();
-        throw StateError(lowMemory
-            ? 'O Android está com pouca memória disponível. Fecha outras aplicações e tenta novamente.'
-            : 'Memória insuficiente para este modelo ($availableMb MB livres). Fecha aplicações abertas ou seleciona um modelo mais leve.');
+        memory = await _readAndroidMemory();
+        freeRam = memory['availableBytes'] as int;
+        totalRam = memory['totalBytes'] as int;
+        lowMemory = memory['lowMemory'] as bool;
+        final fallbackId = await _findCompatibleDownloadedModel(
+          excludedId: id,
+          availableBytes: freeRam,
+          totalBytes: totalRam,
+          lowMemory: lowMemory,
+        );
+        if (fallbackId == null) {
+          throw StateError(
+            'Este modelo é demasiado pesado para os recursos disponíveis. Em Modelos de IA, descarrega e seleciona Qwen 2.5 Instruct 0.5B ou SmolLM2 360M.',
+          );
+        }
+        id = fallbackId;
+        model = definition(id)!;
+        activeModelId.value = id;
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString(_selectedKey, id);
+        modelAlreadyLoaded = false;
+        minimumFreeRam = _minimumFreeRamBytes(id);
+        if (lowMemory || totalRam < _minimumTotalRamBytes(id) || freeRam < minimumFreeRam) {
+          throw StateError('O modelo compacto ainda não dispõe de memória suficiente. Fecha aplicações e tenta novamente.');
+        }
       }
 
       // Reuse the context already allocated for this conversation while the
@@ -473,8 +541,14 @@ class LocalAiModelsService {
           _controller = controller;
           _loadedModelId = id;
           _loadedContextSize = contextSize;
-        } catch (_) {
+        } catch (error) {
           try { await controller.dispose(); } catch (_) {}
+          final diagnostic = error.toString().toLowerCase();
+          if (diagnostic.contains('out of memory') ||
+              diagnostic.contains('allocation failed') ||
+              diagnostic.contains('cannot allocate memory')) {
+            throw StateError('O modelo não conseguiu iniciar neste momento. Seleciona um modelo mais leve em Modelos de IA.');
+          }
           rethrow;
         }
       }

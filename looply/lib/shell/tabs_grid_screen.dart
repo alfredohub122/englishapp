@@ -183,14 +183,14 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
-              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarColor: bg,
               systemNavigationBarIconBrightness: Brightness.light,
             )
           : SystemUiOverlayStyle.dark.copyWith(
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.dark,
               statusBarBrightness: Brightness.light,
-              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarColor: bg,
               systemNavigationBarIconBrightness: Brightness.dark,
             ),
       child: Material(

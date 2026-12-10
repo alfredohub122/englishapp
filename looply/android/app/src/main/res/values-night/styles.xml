@@ -7,9 +7,20 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/looply_splash_background</item>
         <item name="android:statusBarColor">#FF0F0F0F</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#FF0F0F0F</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+
+    <style name="FileViewerTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:statusBarColor">#FF0F0F0F</item>
+        <item name="android:navigationBarColor">#FF0F0F0F</item>
+        <item name="android:windowBackground">#FF0F0F0F</item>
+        <item name="android:windowNoTitle">true</item>
     </style>
 
     <style name="LooplyPopupMenu.Dark" parent="@style/Widget.AppCompat.PopupMenu">
@@ -39,9 +50,9 @@
 
     <style name="LooplyBrowserDialog.Dark" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorPrimary">#0095F6</item>
-        <item name="colorOnPrimary">#FF071A31</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorSecondary">#0095F6</item>
-        <item name="colorOnSecondary">#FF071A31</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
         <item name="colorTertiary">#0095F6</item>
         <item name="colorSurface">#FF1C1D1E</item>
         <item name="colorOnSurface">#FFF5F5F5</item>
@@ -55,9 +66,9 @@
 
     <style name="OrbitBrowserTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#0095F6</item>
-        <item name="colorOnPrimary">#FF071A31</item>
+        <item name="colorOnPrimary">#FFFFFFFF</item>
         <item name="colorSecondary">#0095F6</item>
-        <item name="colorOnSecondary">#FF071A31</item>
+        <item name="colorOnSecondary">#FFFFFFFF</item>
         <item name="colorTertiary">#0095F6</item>
         <item name="android:colorAccent">#0095F6</item>
         <item name="colorSurface">#FF1C1D1E</item>
@@ -65,7 +76,7 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">#FF0F0F0F</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#FF0F0F0F</item>
         <item name="android:windowBackground">#FF0F0F0F</item>
     </style>
 </resources>

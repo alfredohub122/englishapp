@@ -124,7 +124,7 @@ class GamesWebViewActivity : Activity() {
     private fun applyBlackSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.BLACK
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false

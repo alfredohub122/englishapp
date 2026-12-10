@@ -118,6 +118,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
       barrierColor: Colors.black.withOpacity(.18),
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 240)),
       builder: (sheetContext) => LooplyModalSystemBar(
+        navigationBarColor: pillColor(sheetContext),
         child: LooplyFloatingModalFrame(
           margin: EdgeInsets.zero,
           child: AnimatedPadding(

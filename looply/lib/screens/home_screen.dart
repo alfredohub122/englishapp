@@ -481,25 +481,34 @@ Future<void> _showAllSitesSheet(BuildContext context) async {
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withOpacity(.54),
     showDragHandle: false,
-    builder: (sheetContext) => FractionallySizedBox(
-      heightFactor: .94,
-      child: Container(
-        decoration: BoxDecoration(
-          color: pageBg(sheetContext),
-          border: Border.all(color: lineColor(sheetContext).withOpacity(.65), width: .8),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 9, bottom: 5),
-            child: Container(width: 34, height: 4, decoration: BoxDecoration(
-              color: mutedText(sheetContext).withOpacity(.45),
-              borderRadius: BorderRadius.circular(99),
-            )),
+    builder: (sheetContext) => LooplyModalSystemBar(
+      navigationBarColor: pageBg(sheetContext),
+      child: FractionallySizedBox(
+        heightFactor: .94,
+        child: Container(
+          decoration: BoxDecoration(
+            color: pageBg(sheetContext),
+            border: Border.all(color: lineColor(sheetContext).withOpacity(.65), width: .8),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
           ),
-          const Expanded(child: AllSitesScreen()),
-        ]),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 9, bottom: 5),
+                child: Container(
+                  width: 34,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: mutedText(sheetContext).withOpacity(.45),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const Expanded(child: AllSitesScreen()),
+            ],
+          ),
+        ),
       ),
     ),
   );

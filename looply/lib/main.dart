@@ -107,7 +107,7 @@ class LooplyApp extends StatelessWidget {
                         statusBarColor: Colors.transparent,
                         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
                         statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-                        systemNavigationBarColor: Colors.transparent,
+                        systemNavigationBarColor: systemBackground,
                         systemNavigationBarDividerColor: Colors.transparent,
                         systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
                         systemNavigationBarContrastEnforced: false,
@@ -120,14 +120,11 @@ class LooplyApp extends StatelessWidget {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              // SafeArea envolve o Navigator inteiro, incluindo rotas
-                              // push e modais. Assim, nenhuma página ou sheet pode
-                              // desenhar conteúdo por baixo dos botões do Android.
-                              SafeArea(
-                                top: false,
-                                bottom: true,
-                                child: child ?? const SizedBox.shrink(),
-                              ),
+                              // Não reservar globalmente o inset inferior: no Android
+                              // edge-to-edge, a rota visível precisa pintar até à barra
+                              // de navegação para que cada ecrã/modal imponha a sua cor.
+                              // As páginas mantêm SafeArea local para proteger os controlos.
+                              child ?? const SizedBox.shrink(),
                             ],
                           ),
                         ),
@@ -1392,8 +1389,8 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
 
     final shellPage = AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: bg,

@@ -377,7 +377,18 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     } catch (error) {
       if (!mounted || request != _requestId) return;
       _flushStreamTokens(request);
-      final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
+      final rawMessage = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '').trim();
+      final diagnostic = rawMessage.toLowerCase();
+      final message = diagnostic.contains('getmemoryinfo') ||
+              diagnostic.contains('device_memory') ||
+              diagnostic.contains('availablebytes') ||
+              diagnostic.contains('totalbytes') ||
+              diagnostic.contains('out of memory') ||
+              diagnostic.contains('allocation failed') ||
+              diagnostic.contains('memória ram') ||
+              diagnostic.contains('free ram')
+          ? 'Não foi possível iniciar o modelo local com os recursos disponíveis. Seleciona um modelo mais leve em Modelos de IA e tenta novamente.'
+          : rawMessage;
       setState(() {
         final partial = _messages.last.text.trim();
         if (partial.isNotEmpty) {

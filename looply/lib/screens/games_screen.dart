@@ -74,14 +74,14 @@ class _GamesScreenState extends State<GamesScreen> {
         ? SystemUiOverlayStyle.light.copyWith(
             statusBarColor: bg,
             statusBarIconBrightness: Brightness.light,
-            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarColor: bg,
             systemNavigationBarIconBrightness: Brightness.light,
             systemNavigationBarDividerColor: Colors.transparent,
           )
         : SystemUiOverlayStyle.dark.copyWith(
             statusBarColor: bg,
             statusBarIconBrightness: Brightness.dark,
-            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarColor: bg,
             systemNavigationBarIconBrightness: Brightness.dark,
             systemNavigationBarDividerColor: Colors.transparent,
           );
