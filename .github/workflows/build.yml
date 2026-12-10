@@ -237,21 +237,17 @@ jobs:
       - name: Validate BrowseIt release keystore from repository
         id: signing
         shell: bash
-        env:
-          BROWSEIT_KEY_PASSWORD: ${{ secrets.BROWSEIT_KEY_PASSWORD }}
         run: |
           set -euo pipefail
 
           KEYSTORE_PATH="$GITHUB_WORKSPACE/$PROJECT_DIR/android/app/browseit-release.keystore"
-          STORE_PASSWORD="${BROWSEIT_KEY_PASSWORD:-}"
-          KEY_PASSWORD="${BROWSEIT_KEY_PASSWORD:-}"
+          # Keep the same signing credentials used by the original BrowseIt workflow.
+          # No GitHub Actions secret is required for this existing keystore.
+          STORE_PASSWORD='@browseit00'
+          KEY_PASSWORD='@browseit00'
           KEY_ALIAS='browseit'
           EXPECTED_SHA1='A4:7C:4A:F0:16:1C:28:F3:CF:6A:1C:92:9B:26:57:55:82:0A:F7:1E'
 
-          if [[ -z "$BROWSEIT_KEY_PASSWORD" ]]; then
-            echo "ERROR: Configure the repository Actions secret BROWSEIT_KEY_PASSWORD."
-            exit 1
-          fi
           if [[ ! -f "$KEYSTORE_PATH" ]]; then
             echo "ERROR: BrowseIt keystore was not found: $PROJECT_DIR/android/app/browseit-release.keystore"
             echo "Keep your existing browseit-release.keystore at android/app/; it is intentionally not included in this ZIP."
@@ -389,4 +385,4 @@ jobs:
             url="https://github.com/${{ github.repository }}/releases/download/latest-build/${name}"
             echo "| $name | [Baixar]($url) |" >> "$GITHUB_STEP_SUMMARY"
             echo "$name -> $url"
-          donecreativespace750@gmail.com
+          done
