@@ -42,6 +42,22 @@ SOLAR_FALLBACKS: dict[str, tuple[str, ...]] = {
     "text-search-linear": ("magnifer-linear",),
 }
 
+# Deterministic, offline SVGs for essential symbols that are intentionally not
+# part of the pinned Solar package. These are rendered through the same
+# AppSvgIcon/SolarIcon pipeline and are recolored by Flutter's SVG colorFilter.
+# In particular, tabs-counter must remain a simple square outline (not a copy
+# or overlapping-windows glyph).
+BUILTIN_SVG_FALLBACKS: dict[str, str] = {
+    "square-linear": (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+        'viewBox="0 0 24 24">'
+        '<rect x="3.5" y="3.5" width="17" height="17" rx="2.2" '
+        'fill="none" stroke="#000000" stroke-width="1.7" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    ),
+}
+
 
 def read_solar_names(source_file: Path) -> list[str]:
     source = source_file.read_text(encoding="utf-8")
@@ -290,6 +306,20 @@ def main() -> int:
             destination.write_text(svg, encoding="utf-8")
             print(f"[{index}/{len(names)}] {name} (Solar fallback: {fallback_used})")
             continue
+
+        # Essential UI glyphs must not make release builds depend on an
+        # external Iconify API. Use a small local SVG when Solar has no
+        # equivalent in the pinned npm package.
+        builtin_svg = BUILTIN_SVG_FALLBACKS.get(name)
+        if svg is None and builtin_svg is not None:
+            try:
+                root = ET.fromstring(builtin_svg)
+                if root.tag.endswith("svg"):
+                    destination.write_text(builtin_svg, encoding="utf-8")
+                    print(f"[{index}/{len(names)}] {name} (built-in outline SVG)")
+                    continue
+            except ET.ParseError:
+                pass
 
         # Preserve a previously validated asset if the package/API has a brief outage.
         if is_valid_svg(destination):
