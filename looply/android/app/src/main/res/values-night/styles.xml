@@ -7,7 +7,7 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/looply_splash_background</item>
         <item name="android:statusBarColor">#FF0F0F0F</item>
-        <item name="android:navigationBarColor">#FF0F0F0F</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
@@ -65,7 +65,7 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">#FF0F0F0F</item>
-        <item name="android:navigationBarColor">#FF0F0F0F</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">#FF0F0F0F</item>
     </style>
 </resources>

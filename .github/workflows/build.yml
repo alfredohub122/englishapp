@@ -111,6 +111,28 @@ jobs:
           cd "$PROJECT_DIR"
           flutter pub get
 
+      - name: Validate BrowseIt asset tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          test -f tools/download_solar_icons.py || {
+            echo "ERROR: tools/download_solar_icons.py is missing from the Flutter project."
+            exit 1
+          }
+          test -f tools/download_site_favicons.py || {
+            echo "ERROR: tools/download_site_favicons.py is missing from the Flutter project."
+            exit 1
+          }
+          test -f tools/patch_m3e_haptics_agp9.py || {
+            echo "ERROR: tools/patch_m3e_haptics_agp9.py is required by android/gradlew."
+            exit 1
+          }
+          python3 -m py_compile \
+            tools/download_solar_icons.py \
+            tools/download_site_favicons.py \
+            tools/patch_m3e_haptics_agp9.py
+
       - name: Download Solar icons for offline APK
         shell: bash
         run: |
@@ -208,25 +230,28 @@ jobs:
       - name: Validate BrowseIt release keystore from repository
         id: signing
         shell: bash
+        env:
+          BROWSEIT_KEY_PASSWORD: ${{ secrets.BROWSEIT_KEY_PASSWORD }}
         run: |
           set -euo pipefail
 
-          # PROJECT_DIR is detected above: it is either "." or "looply".
-          # Therefore this resolves to android/app/... or looply/android/app/... .
           KEYSTORE_PATH="$GITHUB_WORKSPACE/$PROJECT_DIR/android/app/browseit-release.keystore"
-          STORE_PASSWORD='@browseit00'
-          KEY_PASSWORD='@browseit00'
+          STORE_PASSWORD="${BROWSEIT_KEY_PASSWORD:-}"
+          KEY_PASSWORD="${BROWSEIT_KEY_PASSWORD:-}"
           KEY_ALIAS='browseit'
           EXPECTED_SHA1='A4:7C:4A:F0:16:1C:28:F3:CF:6A:1C:92:9B:26:57:55:82:0A:F7:1E'
 
+          if [[ -z "$BROWSEIT_KEY_PASSWORD" ]]; then
+            echo "ERROR: Configure the repository Actions secret BROWSEIT_KEY_PASSWORD."
+            exit 1
+          fi
           if [[ ! -f "$KEYSTORE_PATH" ]]; then
             echo "ERROR: BrowseIt keystore was not found: $PROJECT_DIR/android/app/browseit-release.keystore"
-            echo "Upload browseit-release.keystore inside the detected Flutter project at android/app/."
+            echo "Keep your existing browseit-release.keystore at android/app/; it is intentionally not included in this ZIP."
             exit 1
           fi
 
           chmod 600 "$KEYSTORE_PATH"
-
           KEY_INFO="$(LC_ALL=C keytool -list -v \
             -storetype JKS \
             -keystore "$KEYSTORE_PATH" \
@@ -240,15 +265,13 @@ jobs:
 
           ACTUAL_SHA1="$(printf '%s\n' "$KEY_INFO" | awk -F': ' '/SHA1:/{gsub(/[[:space:]]/, "", $2); print toupper($2); exit}')"
           if [[ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]]; then
-            echo "ERROR: The keystore certificate does not match the BrowseIt release key."
+            echo "ERROR: The keystore certificate does not match the existing BrowseIt release key."
             echo "Expected SHA-1: $EXPECTED_SHA1"
             echo "Found SHA-1:    ${ACTUAL_SHA1:-not available}"
             exit 1
           fi
 
           echo "::add-mask::$STORE_PASSWORD"
-          echo "::add-mask::$KEY_PASSWORD"
-
           {
             echo "BROWSEIT_KEYSTORE_PATH=$KEYSTORE_PATH"
             echo "BROWSEIT_STORE_PASSWORD=$STORE_PASSWORD"
@@ -258,7 +281,6 @@ jobs:
 
           echo "BrowseIt release keystore validated."
           echo "SHA-1: $ACTUAL_SHA1"
-          echo "Certificate validity: November 27, 2026 to November 27, 2056."
 
       - name: Build BrowseIt APK
         shell: bash

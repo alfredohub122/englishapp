@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/library_search_field.dart';
 
 class MediaLibraryScreen extends StatefulWidget {
   const MediaLibraryScreen({super.key, required this.kind, required this.title});
@@ -36,6 +37,8 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   int _tab = 0;
   String _query = '';
   bool _newestFirst = true;
+  bool _searchVisible = false;
+  final FocusNode _searchFocus = FocusNode();
 
   bool get _isAudio => widget.kind == 'audio';
   String get _glyph => _isAudio ? 'music' : widget.kind == 'video' ? 'video' : 'photo';
@@ -52,6 +55,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   void dispose() {
     _search.removeListener(_filterChanged);
     _search.dispose();
+    _searchFocus.dispose();
     _libraryScroll.removeListener(_onLibraryScroll);
     _libraryScroll.dispose();
     super.dispose();
@@ -164,6 +168,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
 
     return Scaffold(
       backgroundColor: bg,
+      bottomNavigationBar: _isAudio ? const _MusicLibraryMiniPlayer() : null,
       body: SafeArea(
         child: Column(
           children: [
@@ -171,7 +176,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
               padding: const EdgeInsets.fromLTRB(17, 13, 17, 9),
               child: Row(children: [
                 Expanded(child: Text(_isAudio ? 'Biblioteca' : widget.title, style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
-                GestureDetector(onTap: () => showSearch(context: context, delegate: _MediaSearchDelegate(onSubmit: (value) { _search.text = value; })), child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
+                GestureDetector(onTap: () { setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _search.clear(); }); if (_searchVisible) FocusScope.of(context).requestFocus(_searchFocus); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon(_searchVisible ? 'close' : 'search', color: text, size: 23))),
                 Container(
                   decoration: BoxDecoration(border: Border.all(color: lineColor(context).withOpacity(.65)), borderRadius: BorderRadius.circular(24)),
                   child: Row(children: [
@@ -183,13 +188,18 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
               ]),
             ),
             if (_isAudio) _MusicTabs(selected: _tab, onSelect: (value) => setState(() => _tab = value)),
-            Padding(
+            if (_searchVisible) Padding(
               padding: const EdgeInsets.fromLTRB(17, 8, 17, 10),
-              child: Container(
-                height: 45,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13), border: Border.all(color: lineColor(context).withOpacity(.55))),
-                child: Row(children: [AppSvgIcon('search', color: muted, size: 19), const SizedBox(width: 9), Expanded(child: TextField(controller: _search, style: TextStyle(color: text, fontSize: 14), decoration: InputDecoration(hintText: 'Pesquisar ${widget.title.toLowerCase()}', hintStyle: TextStyle(color: muted), border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero))), if (_query.isNotEmpty) GestureDetector(onTap: _search.clear, child: AppSvgIcon('close', color: muted, size: 18))]),
+              child: LibrarySearchField(
+                controller: _search,
+                focusNode: _searchFocus,
+                hintText: 'Pesquisar ${widget.title.toLowerCase()}',
+                height: 40,
+                onBack: () {
+                  _search.clear();
+                  FocusScope.of(context).unfocus();
+                  setState(() => _searchVisible = false);
+                },
               ),
             ),
             if (_isAudio) Padding(
@@ -224,7 +234,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
       builder: (sheetContext) => Material(
         color: settingsCardColor(sheetContext),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(sheetContext).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
           top: false,
@@ -373,41 +383,19 @@ Future<void> showMusicPlayerModal(
   required MediaFileEntry track,
   required List<MediaFileEntry> queue,
 }) async {
-  MediaLibraryService.playerExpanded.value = true;
-  try {
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: true,
-      isDismissible: true,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(.42),
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 380),
-        reverseDuration: Duration(milliseconds: 280),
-      ),
-      builder: (sheetContext) => FractionallySizedBox(
-        heightFactor: .965,
-        widthFactor: 1,
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          child: Material(
-            color: pageBg(sheetContext),
-            child: Column(children: [
-              const SizedBox(height: 9),
-              Container(width: 38, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.6), borderRadius: BorderRadius.circular(2))),
-              Expanded(child: MusicPlayerScreen(track: track, queue: queue)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  } finally {
-    MediaLibraryService.playerExpanded.value = false;
-  }
+  await Navigator.of(context, rootNavigator: true).push<void>(
+    PageRouteBuilder<void>(
+      opaque: true,
+      barrierDismissible: false,
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (_, __, ___) => MusicPlayerScreen(track: track, queue: queue),
+      transitionsBuilder: (_, animation, secondary, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return SlideTransition(position: Tween<Offset>(begin: const Offset(0, .08), end: Offset.zero).animate(curved), child: FadeTransition(opacity: curved, child: child));
+      },
+    ),
+  );
 }
 
 class MusicPlayerScreen extends StatefulWidget {
@@ -491,7 +479,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
       builder: (sheetContext) => Material(
         color: _playerColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Colors.white.withOpacity(.25)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
           top: false,
@@ -512,10 +500,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                         Navigator.of(sheetContext).pop();
                         unawaited(_selectQueueTrack(entry));
                       },
-                      leading: ClipRRect(borderRadius: BorderRadius.circular(7), child: SizedBox(width: 42, height: 42, child: entry.artwork == null ? const ColoredBox(color: Colors.white12, child: Icon(Icons.music_note_rounded, color: Colors.white)) : Image.memory(entry.artwork!, fit: BoxFit.cover))),
+                      leading: ClipRRect(borderRadius: BorderRadius.circular(7), child: SizedBox(width: 42, height: 42, child: entry.artwork == null ? const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 22))) : Image.memory(entry.artwork!, fit: BoxFit.cover))),
                       title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
                       subtitle: Text(entry.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                      trailing: active ? const Icon(Icons.graphic_eq_rounded, color: Colors.white) : Text(_formatDuration(entry.duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      trailing: active ? const AppSvgIcon('equalizer-bars', color: Colors.white, size: 20) : Text(_formatDuration(entry.duration), style: const TextStyle(color: Colors.white54, fontSize: 11)),
                     );
                   },
                 ),
@@ -580,7 +568,16 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         context: context,
         isScrollControlled: true,
         backgroundColor: _playerColor,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: Colors.white.withOpacity(.25)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+        ),
+        clipBehavior: Clip.antiAlias,
         showDragHandle: false,
+        sheetAnimationStyle: const AnimationStyle(
+          duration: Duration(milliseconds: 320),
+          reverseDuration: Duration(milliseconds: 230),
+        ),
         builder: (sheetContext) => SafeArea(
           child: FractionallySizedBox(
             heightFactor: .86,
@@ -637,12 +634,12 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     final useDarkIcons = _playerColor.computeLuminance() > .58;
     final systemStyle = SystemUiOverlayStyle(
       statusBarColor: _playerColor,
-      systemNavigationBarColor: _playerColor,
+      systemNavigationBarColor: Colors.transparent,
       statusBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
       statusBarBrightness: useDarkIcons ? Brightness.light : Brightness.dark,
       systemNavigationBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
       systemNavigationBarContrastEnforced: false,
-      systemNavigationBarDividerColor: _playerColor,
+      systemNavigationBarDividerColor: Colors.transparent,
     );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemStyle,
@@ -672,6 +669,83 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       ]))),
     ));
   }
+}
+
+class _MusicLibraryMiniPlayer extends StatefulWidget {
+  const _MusicLibraryMiniPlayer();
+  @override
+  State<_MusicLibraryMiniPlayer> createState() => _MusicLibraryMiniPlayerState();
+}
+
+class _MusicLibraryMiniPlayerState extends State<_MusicLibraryMiniPlayer> {
+  String? _trackId;
+  Color _dominant = const Color(0xFF263A38);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _refreshColor(MediaLibraryService.currentTrack.value);
+  }
+
+  Future<void> _refreshColor(MediaFileEntry? track) async {
+    if (track == null || track.id == _trackId) return;
+    _trackId = track.id;
+    final bytes = track.artwork;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) setState(() => _dominant = const Color(0xFF263A38));
+      return;
+    }
+    try {
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 12, targetHeight: 12);
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      codec.dispose();
+      if (data == null) return;
+      var r = 0, g = 0, b = 0, count = 0;
+      for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
+        if (data.getUint8(i + 3) < 90) continue;
+        r += data.getUint8(i); g += data.getUint8(i + 1); b += data.getUint8(i + 2); count++;
+      }
+      if (!mounted || count == 0) return;
+      final color = Color.fromARGB(255, (r / count * .48).round(), (g / count * .48).round(), (b / count * .48).round());
+      setState(() => _dominant = color);
+    } catch (_) {
+      if (mounted) setState(() => _dominant = const Color(0xFF263A38));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<MediaFileEntry?>(
+    valueListenable: MediaLibraryService.currentTrack,
+    builder: (context, track, _) {
+      if (track == null) return const SizedBox.shrink();
+      if (_trackId != track.id) unawaited(_refreshColor(track));
+      return ValueListenableBuilder<bool>(
+        valueListenable: MediaLibraryService.isPlaying,
+        builder: (context, playing, __) => SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Material(
+            color: _dominant,
+            borderRadius: BorderRadius.circular(32),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => unawaited(showMusicPlayerModal(context, track: track, queue: MediaLibraryService.currentQueue)),
+              child: SizedBox(height: 64, child: Row(children: [
+                const SizedBox(width: 6),
+                ClipRRect(borderRadius: BorderRadius.circular(28), child: SizedBox(width: 52, height: 52, child: track.artwork == null ? const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 22))) : Image.memory(track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 22)))))),
+                const SizedBox(width: 10),
+                Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)), const SizedBox(height: 2), Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 10.5))])),
+                IconButton(onPressed: () => unawaited(playing ? MediaLibraryService.pause() : MediaLibraryService.resume()), icon: AppSvgIcon(playing ? 'pause' : 'play', color: Colors.white, size: 22)),
+                IconButton(onPressed: () => unawaited(MediaLibraryService.next()), icon: const AppSvgIcon('next', color: Colors.white, size: 22)),
+                const SizedBox(width: 3),
+              ])),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _EmptyState extends StatelessWidget {

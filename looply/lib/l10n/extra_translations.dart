@@ -1,4 +1,4 @@
-// Supplementary strings for AI Search and the security screens.
+// Supplementary strings for BrowseIt AI and the security screens.
 // Kept separate so every supported language receives the same UI keys.
 const Map<String, Map<String, String>> appExtraTranslations = {
   'pt': {

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../shell/slide_up_push_route.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:math' as math;
 
 import '../screens/history_screen.dart';
@@ -17,6 +16,7 @@ import '../session_store.dart';
 import '../localization.dart';
 import '../shell/shell_tab_request.dart';
 import 'material_symbols.dart';
+import 'app_svg_icon.dart';
 import 'looply_dialog.dart';
 
 /// Ponte entre os botões da interface e o drawer push/drag do shell.
@@ -32,7 +32,7 @@ void showLooplyDrawer(BuildContext context) {
 }
 
 /// Abre o mesmo drawer por cima de rotas que foram empilhadas no Navigator
-/// raiz (por exemplo, AI Search). O drawer do Shell fica atrás dessas rotas,
+/// raiz (por exemplo, BrowseIt AI). O drawer do Shell fica atrás dessas rotas,
 /// por isso esta variante usa uma rota de overlay real.
 Future<void> showLooplyDrawerFromRoute(BuildContext context) {
   final rootNavigator = Navigator.of(context, rootNavigator: true);
@@ -359,12 +359,7 @@ class _DrawerHeader extends StatelessWidget {
                     width: 42,
                     height: 42,
                     child: Center(
-                      child: SvgPicture.asset(
-                        'assets/icons/svg/regular/settings.svg',
-                        width: 23,
-                        height: 23,
-                        colorFilter: ColorFilter.mode(text, BlendMode.srcIn),
-                      ),
+                      child: AppSvgIcon('settings', size: 23, color: text),
                     ),
                   ),
                 ),

@@ -104,16 +104,7 @@ class _SolarIconState extends State<SolarIcon> {
     return file;
   }
 
-  Widget _fallback() => SvgPicture.asset(
-        'assets/icons/svg/app/${widget.fallbackAsset}.svg',
-        width: widget.size,
-        height: widget.size,
-        fit: widget.fit,
-        semanticsLabel: widget.semanticLabel,
-        colorFilter: widget.color == null ? null : ColorFilter.mode(widget.color!, BlendMode.srcIn),
-        placeholderBuilder: (_) => SizedBox(width: widget.size, height: widget.size),
-        errorBuilder: (_, __, ___) => Icon(Icons.circle_outlined, size: widget.size, color: widget.color),
-      );
+  Widget _fallback() => SizedBox(width: widget.size, height: widget.size);
 
   @override
   Widget build(BuildContext context) {

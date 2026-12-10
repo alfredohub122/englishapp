@@ -21,8 +21,9 @@ import 'shell/tabs_grid_screen.dart';
 import 'theme.dart';
 import 'localization.dart';
 import 'widgets/material_symbols.dart';
-import 'widgets/global_sites_fab.dart';
-import 'widgets/global_mini_player.dart';
+
+/// Navigator raiz da aplicação, partilhado por rotas globais do BrowseIt.
+final GlobalKey<NavigatorState> browseItNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -106,8 +107,8 @@ class LooplyApp extends StatelessWidget {
                         statusBarColor: Colors.transparent,
                         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
                         statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-                        systemNavigationBarColor: systemBackground,
-                        systemNavigationBarDividerColor: systemBackground,
+                        systemNavigationBarColor: Colors.transparent,
+                        systemNavigationBarDividerColor: Colors.transparent,
                         systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
                         systemNavigationBarContrastEnforced: false,
                                               );
@@ -127,8 +128,6 @@ class LooplyApp extends StatelessWidget {
                                 bottom: true,
                                 child: child ?? const SizedBox.shrink(),
                               ),
-                              const Positioned.fill(child: GlobalSitesFloatingButton()),
-                              const Positioned.fill(child: GlobalMiniPlayer()),
                             ],
                           ),
                         ),
@@ -1368,12 +1367,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
         newTabButtonKey: _newTabButtonKey,
         onOpenTabs: () => unawaited(_openTabsGrid()),
         onNewTab: () => unawaited(_openNewTabFromHome()),
-        onOpenAiSearch: () {
-          aiSearchModeEnabled.value = true;
-          Navigator.of(context).push<void>(
-            BrowseItSlideUpRoute<void>(builder: (_) => const SearchScreen()),
-          );
-        },
         onOpenUtilities: () => unawaited(_navigateToShellScreen(1)),
         onHome: () => unawaited(_navigateToShellScreen(0)),
       ),
@@ -1399,8 +1392,8 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
 
     final shellPage = AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: bg, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: bg, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: bg,

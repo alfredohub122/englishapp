@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:m3e_buttons/m3e_buttons.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/library_search_field.dart';
 import '../browser_library.dart';
 import '../shell/browser_navigation.dart';
 import '../theme.dart';
@@ -149,8 +150,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: isDark
-            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: bg, systemNavigationBarContrastEnforced: false)
-            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: bg, systemNavigationBarContrastEnforced: false),
+            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
         child: Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -407,73 +408,17 @@ class _BookmarksSliverAppBar extends StatelessWidget {
 // voltar embutido DENTRO da própria pílula (à esquerda), exatamente como
 // na referência. Altura baixa (40) para não ficar grosso/alto.
 class _BookmarksSearchField extends StatelessWidget {
-  const _BookmarksSearchField({
-    super.key,
-    required this.controller,
-    required this.focusNode,
-    required this.onBack,
-  });
-
+  const _BookmarksSearchField({super.key, required this.controller, required this.focusNode, required this.onBack});
   final TextEditingController controller;
   final FocusNode focusNode;
   final VoidCallback onBack;
-
   @override
-  Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-
-    return Container(
-      height: 40,
-      padding: const EdgeInsets.only(left: 2, right: 12),
-      decoration: BoxDecoration(
-        color: pillColor(context),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          _BookmarksIconButton(
-            tooltip: appText('close_search'),
-            icon: AppIcons.arrowLeft,
-            size: 24,
-            onTap: onBack,
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              textAlignVertical: TextAlignVertical.center,
-              style: TextStyle(color: text, fontSize: 14),
-              cursorColor: accentColor(context),
-              decoration: InputDecoration(
-                hintText: appText('search_hint'),
-                hintStyle: TextStyle(color: muted, fontSize: 14),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-          ),
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: controller,
-            builder: (context, value, _) {
-              if (value.text.isEmpty) return const SizedBox.shrink();
-              return GestureDetector(
-                onTap: controller.clear,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: AppMaterialIcon(AppIcons.x, color: muted, size: 15),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LibrarySearchField(
+    controller: controller,
+    focusNode: focusNode,
+    onBack: onBack,
+    hintText: appText('search_hint'),
+  );
 }
 
 // Botão de ícone puro do appbar (fora da pílula de busca): sem container,

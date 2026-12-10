@@ -1,67 +1,160 @@
-import 'package:file_picker/file_picker.dart';
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/looply_loader.dart';
 
+/// UI contract for the Android implementation added in the native phase.
+/// It reads only statuses that WhatsApp has already cached locally; saving a
+/// status copies that cached item into BrowseIt's private media directory.
 class StatusSaverScreen extends StatefulWidget {
   const StatusSaverScreen({super.key});
+
   @override
   State<StatusSaverScreen> createState() => _StatusSaverScreenState();
 }
 
 class _StatusSaverScreenState extends State<StatusSaverScreen> {
-  bool _busy = false;
-  final List<PlatformFile> _saved = [];
+  static const MethodChannel _channel = MethodChannel('browseit/status_saver');
+  List<Map<String, dynamic>> _available = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _saved = <Map<String, dynamic>>[];
+  bool _loading = true;
+  String? _error;
+  final Set<String> _saving = <String>{};
 
-  Future<void> _chooseAndSave() async {
-    if (_busy) return;
-    setState(() => _busy = true);
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
     try {
-      final files = await FilePicker.pickFiles(type: FileType.media);
-      if (files.isEmpty) return;
-      var count = 0;
-      for (final file in files) {
-        final path = file.path;
-        if (path == null || path.isEmpty) continue;
-        final extension = (file.extension ?? '').toLowerCase();
-        final video = const {'mp4', 'mkv', 'mov', 'webm', '3gp', 'avi'}.contains(extension);
-        final mime = video ? 'video/${extension == 'mkv' ? 'x-matroska' : extension}' : 'image/${extension == 'jpg' ? 'jpeg' : extension.isEmpty ? 'jpeg' : extension}';
-        await MediaLibraryService.savePath(path, name: file.name, mimeType: mime);
-        _saved.removeWhere((item) => item.path == path);
-        _saved.insert(0, file);
-        count++;
-      }
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(count == 1 ? '1 ficheiro guardado.' : '$count ficheiros guardados.')));
-      }
+      final values = await Future.wait<List<dynamic>>(<Future<List<dynamic>>>[
+        _channel.invokeListMethod<dynamic>('getAvailableStatuses').then((v) => v ?? <dynamic>[]),
+        _channel.invokeListMethod<dynamic>('getSavedStatuses').then((v) => v ?? <dynamic>[]),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _available = values[0].whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+        _saved = values[1].whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+        _loading = false;
+      });
+    } on MissingPluginException {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Seleciona a pasta de estados do WhatsApp quando o Android pedir autorização. O BrowseIt só copia os estados que já estão guardados no dispositivo.';
+      });
     } on PlatformException catch (error) {
-      _show(error.message ?? 'Não foi possível guardar os ficheiros.');
+      if (!mounted) return;
+      setState(() { _loading = false; _error = error.message ?? 'Não foi possível consultar os estados guardados pelo WhatsApp.'; });
     } catch (error) {
-      _show('Erro ao guardar: $error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (!mounted) return;
+      setState(() { _loading = false; _error = 'Não foi possível carregar os estados: $error'; });
     }
   }
 
-  void _show(String value) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value))); }
+  String _id(Map<String, dynamic> item) => (item['id'] ?? item['uri'] ?? item['path'] ?? item['name'] ?? '').toString();
+
+  Future<void> _save(Map<String, dynamic> item) async {
+    final id = _id(item);
+    if (id.isEmpty || _saving.contains(id)) return;
+    setState(() => _saving.add(id));
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>('saveStatus', <String, dynamic>{
+        'id': item['id'],
+        'uri': item['uri'],
+        'name': item['name'],
+        'mimeType': item['mimeType'],
+      });
+      if (result == null) throw StateError('O Android não confirmou a cópia do estado.');
+      if (!mounted) return;
+      setState(() {
+        _saved = <Map<String, dynamic>>[result, ..._saved.where((saved) => _id(saved) != id)];
+        _available = _available.where((available) => _id(available) != id).toList(growable: false);
+      });
+      _message('Estado guardado localmente. Podes voltar a vê-lo sem gastar dados móveis.');
+    } on PlatformException catch (error) {
+      _message(error.message ?? 'Não foi possível guardar este estado.');
+    } catch (error) {
+      _message('Não foi possível guardar este estado: $error');
+    } finally {
+      if (mounted) setState(() => _saving.remove(id));
+    }
+  }
+
+  void _message(String value) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Widget _sectionTitle(String title, int count) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
+        child: Row(children: [
+          Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700))),
+          Text('$count', style: TextStyle(color: mutedText(context), fontSize: 12, fontWeight: FontWeight.w600)),
+        ]),
+      );
+
+  Widget _statusTile(Map<String, dynamic> item, {required bool saved}) {
+    final name = (item['name'] ?? (item['mimeType']?.toString().startsWith('video/') == true ? 'Vídeo' : 'Imagem')).toString();
+    final video = item['mimeType']?.toString().startsWith('video/') == true;
+    final id = _id(item);
+    final busy = _saving.contains(id);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Container(width: 42, height: 42, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(11)), child: Center(child: AppSvgIcon(video ? 'video' : 'photo', color: mainText(context), size: 23))),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
+          Text(saved ? 'Guardado neste dispositivo' : 'Já carregado pelo WhatsApp', style: TextStyle(color: mutedText(context), fontSize: 11)),
+        ])),
+        if (saved)
+          const AppSvgIcon('check', color: Color(0xFF24986D), size: 20)
+        else if (busy)
+          const BrowseItLoader(size: 20, strokeWidth: 2)
+        else
+          GestureDetector(onTap: () => _save(item), child: Padding(padding: const EdgeInsets.all(7), child: AppSvgIcon('downloads', color: accentColor(context), size: 21))),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: pageBg(context),
-    body: SafeArea(child: Column(children: [
-      Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 18), child: Row(children: [GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: mainText(context), size: 25)), const SizedBox(width: 13), Expanded(child: Text('Status Saver', style: TextStyle(color: mainText(context), fontSize: 27, fontWeight: FontWeight.w700))), const AppSvgIcon('photo', color: Color(0xFF37A37A), size: 25)])),
-      Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 25), children: [
-        GestureDetector(onTap: _chooseAndSave, child: Container(padding: const EdgeInsets.all(21), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(19)), child: Column(children: [Container(width: 60, height: 60, decoration: BoxDecoration(color: const Color(0xFFE3F4EC), borderRadius: BorderRadius.circular(16)), child: const Center(child: AppSvgIcon('downloads', color: Color(0xFF21966F), size: 31))), const SizedBox(height: 12), Text('Guardar imagens e vídeos', style: TextStyle(color: mainText(context), fontSize: 17, fontWeight: FontWeight.w700)), const SizedBox(height: 6), Text('Seleciona os estados ou outros ficheiros multimédia do telemóvel. Serão copiados para a pasta BrowseIt/Status Saver.', textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12, height: 1.35)), const SizedBox(height: 15), Container(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(24)), child: Text(_busy ? 'A guardar…' : 'Selecionar ficheiros', style: TextStyle(color: pageBg(context), fontSize: 13, fontWeight: FontWeight.w600)))]))),
-        const SizedBox(height: 22),
-        Text('Guardados nesta sessão', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        if (_saved.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 22), child: Text('Os ficheiros guardados aparecerão aqui.', style: TextStyle(color: mutedText(context), fontSize: 12.5)))
-        else for (final file in _saved) Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(children: [AppSvgIcon(const {'mp4', 'mkv', 'mov', 'webm'}.contains((file.extension ?? '').toLowerCase()) ? 'video' : 'photo', color: const Color(0xFF2F9B77), size: 24), const SizedBox(width: 12), Expanded(child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13))), const AppSvgIcon('check', color: Color(0xFF2F9B77), size: 19)])),
-      ])),
-    ])),
-  );
+        backgroundColor: pageBg(context),
+        body: SafeArea(child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(18, 15, 17, 15), child: Row(children: [
+            GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: mainText(context), size: 24)),
+            const SizedBox(width: 13),
+            Expanded(child: Text('Status Saver', style: TextStyle(color: mainText(context), fontSize: 25, fontWeight: FontWeight.w700))),
+            GestureDetector(onTap: _refresh, child: Padding(padding: const EdgeInsets.all(7), child: AppSvgIcon('refresh', color: mainText(context), size: 22))),
+          ])),
+          Expanded(child: RefreshIndicator.adaptive(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 28), children: [
+            Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13), border: Border.all(color: lineColor(context).withOpacity(.45))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const AppSvgIcon('status-saver', color: Color(0xFF24986D), size: 25),
+              const SizedBox(width: 11),
+              Expanded(child: Text('Os estados que já foram carregados pelo WhatsApp são copiados para o BrowseIt. Depois de guardados, ficam disponíveis localmente e não precisam de voltar a ser descarregados.', style: TextStyle(color: mutedText(context), fontSize: 12.5, height: 1.45))),
+            ])),
+            if (_loading) const Padding(padding: EdgeInsets.symmetric(vertical: 36), child: Center(child: BrowseItLoader(size: 28)))
+            else if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Column(children: [AppSvgIcon('info', color: mutedText(context), size: 27), const SizedBox(height: 9), Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12)), const SizedBox(height: 12), TextButton(onPressed: _refresh, child: const Text('Tentar novamente'))]))
+            else ...[
+              _sectionTitle('Estados disponíveis', _available.length),
+              if (_available.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text('Não há estados em cache. Abre os estados no WhatsApp, aguarda o carregamento e atualiza esta tela.', style: TextStyle(color: mutedText(context), fontSize: 12.5, height: 1.4)))
+              else for (final item in _available) _statusTile(item, saved: false),
+              _sectionTitle('Guardados neste dispositivo', _saved.length),
+              if (_saved.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Text('Ainda não guardaste nenhum estado.', style: TextStyle(color: mutedText(context), fontSize: 12.5)))
+              else for (final item in _saved) _statusTile(item, saved: true),
+            ],
+          ]))),
+        ])),
+      );
 }

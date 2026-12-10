@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/library_search_field.dart';
 import 'downloads_screen.dart';
 import 'media_library_screen.dart';
 import 'documents_screen.dart';
+import 'status_saver_screen.dart';
 import 'native_utilities_screen.dart';
 
 class ToolsScreen extends StatefulWidget {
@@ -19,10 +21,17 @@ class ToolsScreen extends StatefulWidget {
 
 class _ToolsScreenState extends State<ToolsScreen> {
   bool _searchOpen = false;
+  final TextEditingController _searchController = TextEditingController();
   String _query = '';
   bool _loadingMusic = true;
   List<MediaFileEntry> _music = const <MediaFileEntry>[];
   MediaFileEntry? _recentTrack;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -83,10 +92,24 @@ class _ToolsScreenState extends State<ToolsScreen> {
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(child: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(19, 17, 15, 14), child: Row(children: [
-          Expanded(child: _searchOpen ? TextField(autofocus: true, onChanged: (value) => setState(() => _query = value), style: TextStyle(color: text, fontSize: 15), decoration: InputDecoration(hintText: 'Pesquisar ferramentas', hintStyle: TextStyle(color: muted), border: InputBorder.none, isDense: true)) : Text('Ferramentas', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
-          GestureDetector(onTap: () => setState(() { _searchOpen = !_searchOpen; _query = ''; }), child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon(_searchOpen ? 'close' : 'search', color: text, size: 23))),
+        Padding(padding: const EdgeInsets.fromLTRB(19, 14, 15, 12), child: Row(children: [
+          Expanded(child: Text('Ferramentas', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+          if (!_searchOpen) GestureDetector(onTap: () { _searchController.clear(); setState(() { _searchOpen = true; _query = ''; }); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
         ])),
+        if (_searchOpen) Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+          child: LibrarySearchField(
+            controller: _searchController,
+            hintText: 'Pesquisar ferramentas',
+            height: 40,
+            onChanged: (value) => setState(() => _query = value),
+            onBack: () {
+              _searchController.clear();
+              FocusScope.of(context).unfocus();
+              setState(() { _searchOpen = false; _query = ''; });
+            },
+          ),
+        ),
         Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 26), children: [
           if (show('Música')) _musicCard(context),
           if (show('Ficheiros Downloads Música Vídeos Documentos Galeria Leitor de documentos Leitor de vídeos')) ...[
@@ -99,8 +122,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 _ToolShortcut(title: 'Vídeos', icon: 'video', color: const Color(0xFF9054D8), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
                 _ToolShortcut(title: 'Documentos', icon: 'document-text', color: const Color(0xFFE5B300), onTap: () => _open(const DocumentsScreen())),
                 _ToolShortcut(title: 'Galeria', icon: 'photo', color: const Color(0xFF3B9C82), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
+                _ToolShortcut(title: 'Status Saver', icon: 'status-saver', color: const Color(0xFF24986D), onTap: () => _open(const StatusSaverScreen())),
                 _ToolShortcut(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4B6CCB), onTap: () => _open(const CalculatorScreen())),
-                _ToolShortcut(title: 'Conversor', icon: 'sliders-horizontal', color: const Color(0xFF16A085), onTap: () => _open(const UnitConverterScreen())),
+                _ToolShortcut(title: 'Conversor', icon: 'convert', color: const Color(0xFF16A085), onTap: () => _open(const UnitConverterScreen())),
                 _ToolShortcut(title: 'Cronómetro', icon: 'timer', color: const Color(0xFFEA8A31), onTap: () => _open(const StopwatchScreen())),
               ]),
             )),

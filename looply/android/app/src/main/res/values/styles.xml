@@ -4,13 +4,13 @@
         <item name="android:windowBackground">@drawable/launch_background_light</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#FFFFFFFF</item>
-        <item name="android:navigationBarColor">#FFFFFFFF</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <!-- Launch themes selected from the app's saved theme preference by MainActivity. -->
     <style name="LaunchTheme.Light" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background_light</item>
         <item name="android:statusBarColor">#FFFFFFFF</item>
-        <item name="android:navigationBarColor">#FFFFFFFF</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowNoTitle">true</item>
@@ -18,7 +18,7 @@
     <style name="LaunchTheme.Dark" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background_dark</item>
         <item name="android:statusBarColor">#FF0F0F0F</item>
-        <item name="android:navigationBarColor">#FF0F0F0F</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowNoTitle">true</item>
@@ -27,7 +27,7 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/looply_splash_background</item>
         <item name="android:statusBarColor">@color/looply_splash_background</item>
-        <item name="android:navigationBarColor">@color/looply_splash_background</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
@@ -89,7 +89,7 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">#FFFFFFFF</item>
-        <item name="android:navigationBarColor">#FFFFFFFF</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">#FFFFFFFF</item>
     </style>
 </resources>

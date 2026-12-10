@@ -23,7 +23,7 @@ const Map<String, String> esExtraTranslations = <String, String>{
     'voice_search': 'Búsqueda por voz', 'image_search': 'Búsqueda por imagen', 'new_private_tab': 'Nueva pestaña privada',
     'search_history': 'Historial de búsqueda', 'recent_searches': 'Búsquedas recientes', 'no_saved_searches': 'Aún no hay búsquedas guardadas.',
     'search_in_page': 'Buscar en la página', 'previous_result': 'Resultado anterior', 'next_result': 'Siguiente resultado',
-    'close_search': 'Cerrar búsqueda', 'tabs': 'Pestañas', 'new_chat': 'Nueva conversación', 'research_ai': 'Búsqueda con IA', 'site_info': 'Información del sitio',
+    'close_search': 'Cerrar búsqueda', 'tabs': 'Pestañas', 'new_chat': 'Nueva conversación', 'site_info': 'Información del sitio',
     'app_info': 'Información de la app', 'loading_error': 'No se pudo cargar esta página.', 'retry': 'Intentar de nuevo',
     'download_received': 'Solicitud de descarga recibida.',
   };
@@ -157,5 +157,4 @@ const Map<String, String> esTranslations = <String, String>{
   "open_source_licenses_subtitle": "Bibliotecas y avisos de terceros",
   "about_privacy_text": "BrowseIt guarda en el almacenamiento privado de la aplicación los datos necesarios para sus funciones, como pestañas, marcadores, historial, ajustes y archivos descargados. Al iniciar sesión, utilizar la sincronización, las copias de seguridad en la nube o servicios externos de búsqueda, los datos necesarios pueden enviarse a los proveedores correspondientes. Las pestañas de incógnito no se añaden al historial normal, pero esto no oculta la actividad a los sitios web ni a los proveedores de red. Puedes borrar los datos de navegación desde los ajustes. Este resumen no sustituye una política pública completa que identifique los datos recopilados, los servicios, las finalidades, los plazos de conservación y los derechos del usuario.",
   "about_terms_text": "Utiliza BrowseIt de forma legal y respeta los términos, las normas de privacidad y los derechos de propiedad intelectual de los sitios que visitas. Eres responsable de los archivos que descargas y del contenido que publicas o compartes. No utilices el navegador para infringir derechos de terceros ni interrumpir servicios. Los sitios y sus contenidos pertenecen a sus respectivos operadores; BrowseIt no es propietario ni controla sitios de terceros. Las funciones pueden cambiar con las actualizaciones.",
-  'ai_search_description': 'Busca directamente en la pantalla de inteligencia artificial de BrowseIt.',
 };

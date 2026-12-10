@@ -9,6 +9,7 @@ class NewsArticle {
     required this.publisher,
     required this.summary,
     required this.url,
+    this.content = '',
     this.imageUrl,
     this.publishedAt,
   });
@@ -18,6 +19,8 @@ class NewsArticle {
   final String publisher;
   final String summary;
   final String url;
+  /// Raw HTML body from RSS content:encoded when the publisher provides it.
+  final String content;
   final String? imageUrl;
   final DateTime? publishedAt;
 }
@@ -64,9 +67,58 @@ class NewsService {
       return bDate.compareTo(aDate);
     });
 
-    final articles = combined.take(30).toList(growable: true);
-    await _hydrateMissingImages(articles);
+    final articles = combined.take(120).toList(growable: true);
+    // Resolve imagens apenas para os primeiros 36 artigos; as seguintes
+    // continuam a abrir por URL quando o utilizador chega a esses lotes.
+    final firstBatch = articles.take(36).toList(growable: true);
+    await _hydrateMissingImages(firstBatch);
+    for (var index = 0; index < firstBatch.length; index++) {
+      articles[index] = firstBatch[index];
+    }
     return articles;
+  }
+
+
+  /// Obtém parágrafos editoriais diretamente da publicação original.
+  /// Não contorna paywalls nem fabrica conteúdo: se o editor bloquear a página,
+  /// devolve null e o leitor mantém o resumo RSS.
+  static Future<String?> fetchArticleBody(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) return null;
+    try {
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 9));
+      if (response.statusCode < 200 || response.statusCode >= 300) return null;
+      if (response.bodyBytes.length > 2 * 1024 * 1024) return null;
+      final html = response.body;
+      final articleMatch = RegExp(r'<article\b[^>]*>([\s\S]*?)</article>', caseSensitive: false).firstMatch(html);
+      final source = articleMatch?.group(1) ?? html;
+      final cleanedSource = source
+          .replaceAll(RegExp(r'<(script|style|nav|footer|header|aside|form|noscript)\b[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<!--([\s\S]*?)-->'), ' ');
+      final paragraphs = RegExp(r'<p\b[^>]*>([\s\S]*?)</p>', caseSensitive: false)
+          .allMatches(cleanedSource)
+          .map((match) => _plainText(match.group(1) ?? ''))
+          .where((value) => value.length >= 45 && !_looksLikeBoilerplate(value))
+          .take(36)
+          .toList(growable: false);
+      if (paragraphs.isEmpty) return null;
+      final length = paragraphs.fold<int>(0, (sum, value) => sum + value.length);
+      if (length < 240) return null;
+      return paragraphs.map((value) => '<p>${const HtmlEscape().convert(value)}</p>').join();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _looksLikeBoilerplate(String value) {
+    final lower = value.toLowerCase();
+    return lower.length < 45 ||
+        lower.contains('subscribe to our newsletter') ||
+        lower.contains('sign up for our newsletter') ||
+        lower.contains('all rights reserved') ||
+        lower.contains('cookie policy') ||
+        lower.contains('privacy policy') ||
+        lower.contains('read more:');
   }
 
   static Future<List<NewsArticle>> _fetch(Uri uri) async {
@@ -101,6 +153,7 @@ class NewsService {
           publisher: old.publisher,
           summary: old.summary,
           url: old.url,
+          content: old.content,
           imageUrl: image,
           publishedAt: old.publishedAt,
         );
@@ -186,6 +239,7 @@ class NewsService {
       final publisher = _plainText(_tag(block, 'source'));
       final summaryRaw = _tag(block, 'description');
       final summary = _plainText(summaryRaw);
+      final contentRaw = _tag(block, 'content:encoded');
       final dateText = _plainText(_tag(block, 'pubDate'));
       final image = _imageFrom(block, summaryRaw);
       final date = _parseDate(dateText);
@@ -196,11 +250,12 @@ class NewsService {
           publisher: publisher.isNotEmpty ? publisher : _publisherFromTitle(title),
           summary: summary,
           url: uri.toString(),
+          content: contentRaw,
           imageUrl: image,
           publishedAt: date,
         ),
       );
-      if (result.length >= 24) break;
+      if (result.length >= 48) break;
     }
 
     result.sort((a, b) {

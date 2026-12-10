@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../localization.dart';
 import '../browser_library.dart';
@@ -11,6 +10,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets/looply_popup.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 
 class TabsGridScreen extends StatefulWidget {
   const TabsGridScreen({
@@ -183,14 +183,14 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
-              systemNavigationBarColor: bg,
+              systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.light,
             )
           : SystemUiOverlayStyle.dark.copyWith(
               statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.dark,
               statusBarBrightness: Brightness.light,
-              systemNavigationBarColor: bg,
+              systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.dark,
             ),
       child: Material(
@@ -555,12 +555,7 @@ class _TabsCountBadge extends StatelessWidget {
     child: Stack(
       alignment: Alignment.center,
       children: [
-        SvgPicture.asset(
-          'assets/icons/svg/regular/tabs-counter.svg',
-          width: 24,
-          height: 24,
-          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-        ),
+        AppSvgIcon('tabs-counter', size: 24, color: color),
         Padding(
           padding: const EdgeInsets.only(bottom: 1),
           child: FittedBox(

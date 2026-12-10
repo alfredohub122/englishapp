@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
   material_symbols_icons: ^4.2815.0
   cupertino_icons: ^1.0.8
   animations: any
@@ -40,29 +41,17 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
   assets:
-    - assets/animations/browseit_logo.json
-    - assets/animations/browseit_ai_idle.json
-    - assets/animations/cobalt_sprite_ai.json
-    - assets/animations/activity_chart_empty.json
     - assets/animations/game-illustration-dark-lottie.json
     - assets/animations/game-illustration-light-lottie.json
     - assets/animations/analytics-illustration-dark-lottie.json
     - assets/animations/analytics-illustration-light-lottie.json
-    - assets/ai_search/ai_mark.png
-    - assets/ai_search/ai.png
-    - assets/search_engines/
-    - assets/icons/svg/app/
     - assets/icons/solar/
     - assets/icons/favicons/
     - assets/icons/svg/search-engines/
     - assets/icons/svg/ai-models/
-    - assets/icons/svg/extensions/
     - assets/games/
     - assets/games/covers/
-    - assets/icons/svg/regular/menu-options.svg
-    - assets/icons/svg/regular/tabs-counter.svg
     - assets/images/looply_icon.png
     - images/avatar.png
-    - assets/icons/svg/regular/new-message.svg
-    - assets/icons/svg/regular/settings.svg

@@ -11,7 +11,7 @@ import '../shell/browser_navigation.dart';
 import '../shell/shell_tab_request.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
-import 'ai_search_screen.dart';
+import 'browseit_ai_screen.dart';
 import 'news_feed_section.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
@@ -26,7 +26,6 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.onOpenTabs,
     this.onNewTab,
-    this.onOpenAiSearch,
     this.onOpenUtilities,
     this.onHome,
     this.newTabButtonKey,
@@ -36,7 +35,6 @@ class HomeScreen extends StatefulWidget {
   // A navegação principal está limitada a Início, Tools e Profile.
   final VoidCallback? onOpenTabs;
   final VoidCallback? onNewTab;
-  final VoidCallback? onOpenAiSearch;
   final VoidCallback? onOpenUtilities;
   final VoidCallback? onHome;
   final GlobalKey? newTabButtonKey;
@@ -66,7 +64,6 @@ class _HomeScreenState extends State<HomeScreen> {
             previewKeys: widget.recentTabPreviewKeys,
             tabCounterKey: widget.newTabButtonKey,
             onOpenTabs: widget.onOpenTabs,
-            onOpenAiSearch: widget.onOpenAiSearch,
           ),
           const ToolsScreen(),
           const ProfileScreen(),
@@ -85,12 +82,10 @@ class _HomeLanding extends StatefulWidget {
     required this.previewKeys,
     this.tabCounterKey,
     this.onOpenTabs,
-    this.onOpenAiSearch,
   });
   final Map<String, GlobalKey> previewKeys;
   final GlobalKey? tabCounterKey;
   final VoidCallback? onOpenTabs;
-  final VoidCallback? onOpenAiSearch;
 
   @override
   State<_HomeLanding> createState() => _HomeLandingState();
@@ -98,9 +93,29 @@ class _HomeLanding extends StatefulWidget {
 
 class _HomeLandingState extends State<_HomeLanding> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _homeScroll = ScrollController();
+  final GlobalKey<NewsFeedSectionState> _newsFeedKey = GlobalKey<NewsFeedSectionState>();
+  bool _hasScrolled = false;
+  String _newsCategory = 'Para si';
+  static const List<String> _newsCategories = <String>['Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade'];
+
+  @override
+  void initState() {
+    super.initState();
+    _homeScroll.addListener(_onHomeScroll);
+  }
+
+  void _onHomeScroll() {
+    if (!_homeScroll.hasClients) return;
+    final next = _homeScroll.offset > 2;
+    if (next != _hasScrolled && mounted) setState(() => _hasScrolled = next);
+    if (_homeScroll.position.extentAfter < 620) _newsFeedKey.currentState?.loadMoreIfNeeded();
+  }
 
   @override
   void dispose() {
+    _homeScroll.removeListener(_onHomeScroll);
+    _homeScroll.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -128,14 +143,11 @@ class _HomeLandingState extends State<_HomeLanding> {
             padding: const EdgeInsets.all(2),
             child: ValueListenableBuilder<SearchEngine>(
               valueListenable: activeSearchEngine,
-              builder: (context, engine, _) => ValueListenableBuilder<bool>(
-                valueListenable: aiSearchModeEnabled,
-                builder: (context, ai, __) => BrandSvgIcon(
-                  folder: 'search-engines',
-                  name: ai ? 'ai-search' : engine.name.toLowerCase().replaceAll(' ', '-'),
-                  size: 21,
-                  fallback: 'search-engine',
-                ),
+              builder: (context, engine, _) => BrandSvgIcon(
+                folder: 'search-engines',
+                name: engine.name.toLowerCase().replaceAll(' ', '-'),
+                size: 21,
+                fallback: 'search-engine',
               ),
             ),
           ),
@@ -152,7 +164,10 @@ class _HomeLandingState extends State<_HomeLanding> {
       bottom: false,
       child: Column(
         children: [
-          Padding(
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            decoration: BoxDecoration(border: _hasScrolled ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7)) : null),
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
             child: Row(
               children: [
@@ -164,7 +179,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                       decoration: BoxDecoration(
                         color: settingsCardColor(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: line.withOpacity(.7), width: .8),
+                        border: Border.all(color: Colors.transparent, width: 0),
                       ),
                       padding: const EdgeInsets.symmetric(horizontal: 11),
                       child: Row(
@@ -219,20 +234,50 @@ class _HomeLandingState extends State<_HomeLanding> {
               ],
             ),
           ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: _hasScrolled ? 37 : 44,
+            decoration: BoxDecoration(
+              color: bg,
+              border: _hasScrolled ? Border(bottom: BorderSide(color: line.withOpacity(.5), width: .6)) : null,
+            ),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+              children: [
+                for (final category in _newsCategories)
+                  GestureDetector(
+                    onTap: () => setState(() => _newsCategory = category),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      margin: const EdgeInsets.only(right: 7),
+                      padding: EdgeInsets.symmetric(horizontal: _hasScrolled ? 11 : 13, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _newsCategory == category ? pillColor(context) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: _newsCategory == category ? line.withOpacity(.75) : Colors.transparent),
+                      ),
+                      child: Center(child: Text(category, style: TextStyle(color: _newsCategory == category ? text : muted, fontSize: _hasScrolled ? 11.5 : 12.5, fontWeight: _newsCategory == category ? FontWeight.w700 : FontWeight.w500))),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           Expanded(
             child: ListView(
+              controller: _homeScroll,
               physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
               padding: const EdgeInsets.fromLTRB(18, 2, 18, 30),
               children: [
                 _HomeSitesSection(
-                  onOpenSite: (site) => openOrbitTab(context, site.url, title: site.name),
+                  onOpenSite: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
                   onOpenAll: () => _showAllSitesSheet(context),
                   onOpenMusic: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
                 ),
                 const SizedBox(height: 16),
                 RecentTabPreviewsCard(previewKeys: widget.previewKeys),
                 const SizedBox(height: 18),
-                const NewsFeedSection(),
+                NewsFeedSection(key: _newsFeedKey, isScrolled: _hasScrolled, category: _newsCategory, showCategoryBar: false),
               ],
             ),
           ),
@@ -256,7 +301,8 @@ Future<void> _showAllSitesSheet(BuildContext context) async {
       child: Container(
         decoration: BoxDecoration(
           color: pageBg(sheetContext),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border.all(color: lineColor(sheetContext).withOpacity(.65), width: .8),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(children: [
@@ -320,12 +366,22 @@ class _HomeSitesSection extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: customSitesController,
         builder: (context, _) {
-          final sites = <QuickSite>[...customSitesController.sites, ...allSites];
-          final seen = <String>{};
-          final unique = sites.where((site) {
-            final host = Uri.tryParse(site.url)?.host.toLowerCase() ?? site.url;
-            return seen.add(host);
-          }).take(8).toList(growable: false);
+          const featuredHosts = <String>[
+            'facebook.com', 'x.com', 'vimeo.com', 'google.com', 'wikipedia.org', 'bbc.com', 'browseit://ai',
+          ];
+          final available = <QuickSite>[...allSites, ...customSitesController.sites];
+          final unique = <QuickSite>[];
+          for (final host in featuredHosts) {
+            QuickSite? match;
+            for (final site in available) {
+              final siteHost = Uri.tryParse(site.url)?.host.toLowerCase() ?? '';
+              if ((host == 'browseit://ai' && site.url == host) || (host != 'browseit://ai' && (siteHost == host || siteHost.endsWith('.$host')))) {
+                match = site;
+                break;
+              }
+            }
+            if (match != null) unique.add(match);
+          }
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 1, 4, 8),
@@ -367,7 +423,9 @@ class _HomeSiteTile extends StatelessWidget {
     final host = uri?.host ?? '';
     final fav = site.faviconUrl ?? (host.isEmpty ? '' : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128');
     Widget logo;
-    if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
+    if (site.url == 'browseit://ai') {
+      logo = AppSvgIcon('ai-models', size: 34, color: accentColor(context));
+    } else if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
       try { logo = Image.memory(base64Decode(site.iconBase64!), width: 34, height: 34, fit: BoxFit.contain); }
       catch (_) { logo = AppSvgIcon('search-engine', size: 30, color: mutedText(context)); }
     } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
@@ -379,7 +437,7 @@ class _HomeSiteTile extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Column(mainAxisAlignment: MainAxisAlignment.start, children: [
-        Container(width: 43, height: 43, decoration: const BoxDecoration(shape: BoxShape.circle), alignment: Alignment.center, child: logo),
+        Container(width: 43, height: 43, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), alignment: Alignment.center, child: ClipOval(child: SizedBox(width: 34, height: 34, child: logo))),
         const SizedBox(height: 3),
         Text(site.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 10.5)),
       ]),

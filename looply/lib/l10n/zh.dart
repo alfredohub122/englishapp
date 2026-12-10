@@ -19,7 +19,7 @@ const Map<String, String> zhExtraTranslations = <String, String>{
     'browser_default_no': '设为默认浏览器', 'search_hint': '搜索或输入网址', 'voice_search': '语音搜索',
     'image_search': '图片搜索', 'new_private_tab': '新建无痕标签页', 'search_history': '搜索历史', 'recent_searches': '最近搜索',
     'no_saved_searches': '尚无已保存的搜索。', 'search_in_page': '在页面中查找', 'previous_result': '上一个结果',
-    'next_result': '下一个结果', 'close_search': '关闭搜索', 'tabs': '标签页', 'new_chat': '新对话', 'research_ai': 'AI 搜索',
+    'next_result': '下一个结果', 'close_search': '关闭搜索', 'tabs': '标签页', 'new_chat': '新对话',
     'site_info': '网站信息', 'app_info': '应用信息', 'loading_error': '无法加载此页面。', 'retry': '重试',
     'download_received': '已收到下载请求。',
   };
@@ -151,5 +151,4 @@ const Map<String, String> zhTranslations = <String, String>{
   "open_source_licenses_subtitle": "第三方库和相关声明",
   "about_privacy_text": "BrowseIt 会在应用的私有存储空间中保存实现功能所需的数据，例如标签页、书签、历史记录、设置和已下载文件。登录账户、使用同步或云备份、或使用外部搜索服务时，必要数据可能会发送给相应服务提供商。无痕标签页不会加入普通浏览历史，但这并不意味着网站或网络服务提供商无法看到网络活动。你可以在设置中清除浏览数据。本摘要不能替代完整的公开隐私政策；正式政策应说明收集的数据、使用的服务、处理目的、保存期限和用户权利。",
   "about_terms_text": "请合法使用 BrowseIt，并尊重所访问网站的条款、隐私规则和知识产权。你需对下载的文件以及发布或分享的内容负责。请勿使用浏览器侵犯他人权利或干扰服务。网站及其内容由各自运营方提供；BrowseIt 不拥有或控制第三方网站。应用功能可能随更新而变化。",
-  'ai_search_description': '直接在 BrowseIt 人工智能界面中搜索。',
 };

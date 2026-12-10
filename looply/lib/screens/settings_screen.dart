@@ -24,7 +24,6 @@ import 'profile_screen.dart';
 import 'security_screen.dart';
 import 'extensions_screen.dart';
 import 'ai_models_screen.dart';
-import 'status_saver_screen.dart';
 import '../widgets/material_symbols.dart';
 
 // Cards de Settings usam o tom do inputbar no tema escuro e um
@@ -43,9 +42,9 @@ class SettingsScreen extends StatelessWidget {
           .copyWith(
         statusBarColor: bg,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: bg,
+        systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        systemNavigationBarDividerColor: bg,
+        systemNavigationBarDividerColor: Colors.transparent,
         systemNavigationBarContrastEnforced: false,
               ),
       child: Scaffold(
@@ -108,7 +107,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 _SettingsTile(
-                  icon: AppIcons.globe,
+                  icon: AppIcons.language,
                   label: appText('language'),
                   trailing: ValueListenableBuilder<AppLanguage>(
                     valueListenable: appLanguageController,
@@ -143,7 +142,7 @@ class SettingsScreen extends StatelessWidget {
               title: 'Inteligência artificial',
               children: [
                 _SettingsTile(
-                  icon: Icons.memory_rounded,
+                  icon: AppIcons.aiModels,
                   label: 'Modelos de IA',
                   subtitle: 'Descarregar e usar modelos locais com llama.cpp',
                   onTap: () => Navigator.of(context).push(
@@ -162,14 +161,6 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: 'Explorar, instalar e gerir scripts',
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => const ExtensionsScreen()),
-                  ),
-                ),
-                _SettingsTile(
-                  icon: AppIcons.downloadSimple,
-                  label: 'Status Saver',
-                  subtitle: 'Gerir ficheiros e estados selecionados',
-                  onTap: () => Navigator.of(context).push(
-                    BrowseItSlideUpRoute<void>(builder: (_) => const StatusSaverScreen()),
                   ),
                 ),
               ],
@@ -237,27 +228,7 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 20),
-            _SettingsSection(
-              title: 'Acessibilidade',
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: assistiveTouchEnabled,
-                  builder: (context, enabled, _) => _SettingsTile(
-                    icon: AppIcons.menu,
-                    label: 'Assistive Touch',
-                    subtitle: enabled ? 'Ativo em todas as telas' : 'Desativado',
-                    trailing: M3ExpressiveSwitch(
-                      value: enabled,
-                      onChanged: (value) => assistiveTouchEnabled.value = value,
-                    ),
-                    showChevron: false,
-                    onTap: () => assistiveTouchEnabled.value = !assistiveTouchEnabled.value,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _SettingsSection(
+                        _SettingsSection(
               title: 'Segurança',
               children: [
                 _SettingsTile(
@@ -695,7 +666,7 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
     return FutureBuilder<bool>(
       future: _status,
       builder: (context, snapshot) => _SettingsTile(
-        icon: AppIcons.globe,
+        icon: AppIcons.browser,
         label: appText('default_browser'),
         subtitle: snapshot.data == true ? appText('browser_default_yes') : appText('browser_default_no'),
         trailing: snapshot.data == true

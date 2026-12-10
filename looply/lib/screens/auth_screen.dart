@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
 
 import '../auth_service.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/looply_loader.dart';
 
 enum _AuthBusy { none, email, google }
 
@@ -317,14 +317,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                         child: emailBusy
-                            ? const SizedBox(
-                                width: 21,
-                                height: 21,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
+                            ? const BrowseItLoader(size: 21, strokeWidth: 2)
                             : const Text(
                                 'Entrar',
                                 style: TextStyle(
@@ -365,18 +358,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                         child: googleBusy
-                            // Durante a autenticação, o botão mostra apenas o
-                            // indicador oficial M3 Expressive, centrado.
-                            ? Center(
-                                child: ExpressiveLoadingIndicator(
-                                  color: accent,
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 28,
-                                    height: 28,
-                                  ),
-                                  semanticsLabel: appText('loading_sites'),
-                                ),
-                              )
+                            ? const Center(child: BrowseItLoader(size: 27, strokeWidth: 2.2))
                             // Estado normal: logo + texto.
                             : Row(
                                 mainAxisSize: MainAxisSize.min,

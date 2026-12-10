@@ -5,6 +5,64 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'app_svg_icon.dart';
+
+
+/// Adapta os IconData herdados do renderer para os SVGs Solar do BrowseIt.
+/// Assim, tabelas, alertas, gráficos e cartões meteorológicos não introduzem
+/// uma segunda família de ícones na interface.
+class _RichSolarIcon extends StatelessWidget {
+  const _RichSolarIcon(this.icon, {this.size = 20, this.color});
+  final IconData icon;
+  final double size;
+  final Color? color;
+
+  static final Map<int, String> _aliases = <int, String>{
+    Icons.ac_unit_rounded.codePoint: 'snowflake',
+    Icons.analytics_rounded.codePoint: 'analytics',
+    Icons.article_outlined.codePoint: 'article',
+    Icons.bar_chart_rounded.codePoint: 'chart',
+    Icons.calendar_month_rounded.codePoint: 'calendar',
+    Icons.check_box_outline_blank_rounded.codePoint: 'check-box',
+    Icons.check_box_rounded.codePoint: 'check-box',
+    Icons.check_circle_outline_rounded.codePoint: 'check',
+    Icons.check_circle_rounded.codePoint: 'check',
+    Icons.check_rounded.codePoint: 'check',
+    Icons.checklist_rounded.codePoint: 'list-select',
+    Icons.circle_outlined.codePoint: 'circle',
+    Icons.cloud_rounded.codePoint: 'cloud',
+    Icons.compare_arrows_rounded.codePoint: 'compare',
+    Icons.copy_rounded.codePoint: 'copy',
+    Icons.dashboard_rounded.codePoint: 'dashboard',
+    Icons.error_outline_rounded.codePoint: 'warning',
+    Icons.format_list_numbered_rounded.codePoint: 'format-list',
+    Icons.help_outline_rounded.codePoint: 'help',
+    Icons.info_outline_rounded.codePoint: 'info',
+    Icons.link_rounded.codePoint: 'link',
+    Icons.list_alt_rounded.codePoint: 'list',
+    Icons.location_on_outlined.codePoint: 'map-pin',
+    Icons.location_on_rounded.codePoint: 'map-pin',
+    Icons.photo_library_outlined.codePoint: 'photo',
+    Icons.remove_circle_outline_rounded.codePoint: 'remove-circle',
+    Icons.shopping_bag_outlined.codePoint: 'shopping-bag',
+    Icons.show_chart_rounded.codePoint: 'chart',
+    Icons.star_outline_rounded.codePoint: 'star',
+    Icons.star_rounded.codePoint: 'star',
+    Icons.thunderstorm.codePoint: 'thunderstorm',
+    Icons.timeline_rounded.codePoint: 'timeline',
+    Icons.track_changes_rounded.codePoint: 'activity',
+    Icons.warning_amber_rounded.codePoint: 'warning',
+    Icons.water_drop_rounded.codePoint: 'water-drop',
+    Icons.wb_sunny_rounded.codePoint: 'sun',
+  };
+
+  @override
+  Widget build(BuildContext context) => AppSvgIcon(
+        _aliases[icon.codePoint] ?? 'info',
+        size: size,
+        color: color,
+      );
+}
 
 /// Paleta leve para o renderer RichAiText. Adapta o componente do projeto de
 /// referência às cores do BrowseIt sem depender do tema do outro aplicativo.
@@ -1182,7 +1240,7 @@ class _RichAiCardHeading extends StatelessWidget {
               color: colors.primary.withOpacity(.12),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: colors.primary, size: 19),
+            child: _RichSolarIcon(icon, color: colors.primary, size: 19),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1362,7 +1420,7 @@ class _RichAiMapCard extends StatelessWidget {
             child: Stack(alignment: Alignment.center, children: [
               Positioned.fill(child: CustomPaint(painter: _RichAiMapPatternPainter(line: colors.outline.withOpacity(.3), fill: colors.pageBackground))),
               Container(width: 38, height: 38, decoration: BoxDecoration(color: colors.primary.withOpacity(.13), shape: BoxShape.circle)),
-              Icon(Icons.location_on_rounded, size: 32, color: colors.primary),
+              AppSvgIcon('map-pin', size: 32, color: colors.primary),
             ]),
           ),
         ),
@@ -1546,7 +1604,7 @@ class _RichAiComparisonPoint extends StatelessWidget {
   final BrowseRichTextPalette colors;
   @override
   Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(top: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Icon(positive ? Icons.check_circle_outline_rounded : Icons.remove_circle_outline_rounded, size: 14, color: positive ? const Color(0xFF21885B) : colors.onSurfaceVariant),
+    _RichSolarIcon(positive ? Icons.check_circle_outline_rounded : Icons.remove_circle_outline_rounded, size: 14, color: positive ? const Color(0xFF21885B) : colors.onSurfaceVariant),
     const SizedBox(width: 6),
     Expanded(child: Text(text, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5, height: 1.35))),
   ]));
@@ -1595,7 +1653,7 @@ class _RichAiChecklistCard extends StatelessWidget {
       const SizedBox(height: 8),
       for (final item in items)
         Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(_richBool(item['done'] ?? item['completed'] ?? item['checked']) ? Icons.check_circle_rounded : Icons.circle_outlined, color: _richBool(item['done'] ?? item['completed'] ?? item['checked']) ? colors.primary : colors.onSurfaceVariant, size: 19),
+          _RichSolarIcon(_richBool(item['done'] ?? item['completed'] ?? item['checked']) ? Icons.check_circle_rounded : Icons.circle_outlined, color: _richBool(item['done'] ?? item['completed'] ?? item['checked']) ? colors.primary : colors.onSurfaceVariant, size: 19),
           const SizedBox(width: 9),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_richValue(item['title'] ?? item['label'] ?? item['task'], fallback: 'Item'), style: TextStyle(color: colors.onSurface, fontSize: 12.5, fontWeight: FontWeight.w600)),
@@ -1642,7 +1700,7 @@ class _RichAiAlertCard extends StatelessWidget {
     final semantic = kind.contains('error') || kind.contains('danger') || kind.contains('critical') ? const Color(0xFFC84B4B) : kind.contains('warn') ? const Color(0xFFD18A24) : kind.contains('success') ? const Color(0xFF21885B) : colors.primary;
     final icon = kind.contains('error') || kind.contains('danger') || kind.contains('critical') ? Icons.error_outline_rounded : kind.contains('warn') ? Icons.warning_amber_rounded : kind.contains('success') ? Icons.check_circle_outline_rounded : Icons.info_outline_rounded;
     return Container(width: double.infinity, margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: semantic.withOpacity(.09), border: Border.all(color: semantic.withOpacity(.28)), borderRadius: BorderRadius.circular(16)), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(icon, color: semantic, size: 21), const SizedBox(width: 10),
+      _RichSolarIcon(icon, color: semantic, size: 21), const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_richValue(json['title'], fallback: 'Informação importante'), style: TextStyle(color: colors.onSurface, fontSize: 13.5, fontWeight: FontWeight.w800)),
         if (_richValue(json['message'] ?? json['description'] ?? json['text']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_richValue(json['message'] ?? json['description'] ?? json['text']), style: TextStyle(color: colors.onSurface, fontSize: 12.5, height: 1.45))),
@@ -1717,7 +1775,7 @@ class _RichAiWeatherCard extends StatelessWidget {
     return _RichAiCard(colors: colors, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _RichAiCardHeading(icon: Icons.location_on_outlined, title: _richValue(json['city'] ?? json['location'], fallback: 'Meteorologia'), subtitle: _richValue(json['updatedAt'] ?? json['updated']), colors: colors),
       const SizedBox(height: 12),
-      Row(children: [Icon(weatherIcon, color: colors.primary, size: 42), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(temp, style: TextStyle(color: colors.onSurface, fontSize: 27, fontWeight: FontWeight.w800)), Text(condition, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12))]))]),
+      Row(children: [_RichSolarIcon(weatherIcon, color: colors.primary, size: 42), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(temp, style: TextStyle(color: colors.onSurface, fontSize: 27, fontWeight: FontWeight.w800)), Text(condition, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12))]))]),
       const SizedBox(height: 12),
       Wrap(spacing: 18, runSpacing: 7, children: [
         if (json['high'] != null || json['highTemp'] != null) _RichAiTinyValue(label: 'Máxima', value: _richValue(json['high'] ?? json['highTemp']), colors: colors),
@@ -1747,7 +1805,7 @@ class _RichAiWeatherCard extends StatelessWidget {
                     style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10),
                   ),
                   const SizedBox(height: 5),
-                  Icon(Icons.wb_cloudy_outlined, color: colors.primary, size: 19),
+                  AppSvgIcon('weather', color: colors.primary, size: 19),
                   const SizedBox(height: 4),
                   Text(
                     _richValue(day['temperature'] ?? day['temp'], fallback: '—'),
@@ -1777,7 +1835,7 @@ class _RichAiNewsCard extends StatelessWidget {
         if (i > 0) Divider(height: 18, color: colors.outline.withOpacity(.25)),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (_richSafeUrl(items[i]['image'] ?? items[i]['imageUrl']).isNotEmpty) ...[
-            ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(_richSafeUrl(items[i]['image'] ?? items[i]['imageUrl']), width: 76, height: 70, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 76, height: 70, color: colors.pageBackground, alignment: Alignment.center, child: Icon(Icons.image_not_supported_outlined, color: colors.onSurfaceVariant, size: 18)))),
+            ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.network(_richSafeUrl(items[i]['image'] ?? items[i]['imageUrl']), width: 76, height: 70, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 76, height: 70, color: colors.pageBackground, alignment: Alignment.center, child: AppSvgIcon('image-error', color: colors.onSurfaceVariant, size: 18)))),
             const SizedBox(width: 10),
           ],
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1808,7 +1866,7 @@ class _RichAiProductCard extends StatelessWidget {
         if (i > 0) Divider(height: 18, color: colors.outline.withOpacity(.25)),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (_richSafeUrl(list[i]['image'] ?? list[i]['imageUrl']).isNotEmpty) ...[
-            ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(_richSafeUrl(list[i]['image'] ?? list[i]['imageUrl']), width: 82, height: 82, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 82, height: 82, color: colors.pageBackground, alignment: Alignment.center, child: Icon(Icons.image_outlined, color: colors.onSurfaceVariant)))),
+            ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(_richSafeUrl(list[i]['image'] ?? list[i]['imageUrl']), width: 82, height: 82, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 82, height: 82, color: colors.pageBackground, alignment: Alignment.center, child: AppSvgIcon('photo', color: colors.onSurfaceVariant, size: 18)))),
             const SizedBox(width: 11),
           ],
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1841,7 +1899,7 @@ class _RichAiRatingCard extends StatelessWidget {
         if (score != null) Text(score.toStringAsFixed(1), style: TextStyle(color: colors.onSurface, fontSize: 30, fontWeight: FontWeight.w800)),
         const SizedBox(width: 9),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (ratio != null) Row(children: List.generate(5, (index) => Icon(index + 1 <= (ratio * 5).round() ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: colors.primary))),
+          if (ratio != null) Row(children: List.generate(5, (index) => _RichSolarIcon(index + 1 <= (ratio * 5).round() ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: colors.primary))),
           if (_richValue(json['reviewCount'] ?? json['reviews']).isNotEmpty) Text('${_richValue(json['reviewCount'] ?? json['reviews'])} avaliações', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10.5)),
         ])),
       ]),
@@ -1925,7 +1983,7 @@ class _RichAiImageGalleryCard extends StatelessWidget {
                             width: double.infinity,
                             color: colors.pageBackground,
                             alignment: Alignment.center,
-                            child: Icon(Icons.image_not_supported_outlined, color: colors.onSurfaceVariant),
+                            child: AppSvgIcon('image-error', color: colors.onSurfaceVariant, size: 18),
                           )
                         : Image.network(
                             url,
@@ -1935,7 +1993,7 @@ class _RichAiImageGalleryCard extends StatelessWidget {
                               width: double.infinity,
                               color: colors.pageBackground,
                               alignment: Alignment.center,
-                              child: Icon(Icons.broken_image_outlined, color: colors.onSurfaceVariant),
+                              child: AppSvgIcon('broken-image', color: colors.onSurfaceVariant, size: 18),
                             ),
                           ),
                   ),
@@ -2340,7 +2398,7 @@ class _RichTextBlockParser {
                   child: checked != null
                       ? Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Icon(
+                          child: _RichSolarIcon(
                             checked.toLowerCase() == 'x'
                                 ? Icons.check_box_rounded
                                 : Icons.check_box_outline_blank_rounded,
@@ -3223,9 +3281,8 @@ class _BareIconButtonState extends State<_BareIconButton> {
           padding: const EdgeInsets.all(6),
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 150),
-            child: Icon(
+            child: _RichSolarIcon(
               widget.svgAsset == 'check.svg' ? Icons.check_rounded : Icons.copy_rounded,
-              key: ValueKey(widget.svgAsset),
               size: 16,
               color: _hover ? widget.hoverColor : widget.color,
             ),

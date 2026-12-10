@@ -23,7 +23,7 @@ const Map<String, String> itExtraTranslations = <String, String>{
     'voice_search': 'Ricerca vocale', 'image_search': 'Ricerca per immagini', 'new_private_tab': 'Nuova scheda privata',
     'search_history': 'Cronologia ricerche', 'recent_searches': 'Ricerche recenti', 'no_saved_searches': 'Nessuna ricerca salvata.',
     'search_in_page': 'Cerca nella pagina', 'previous_result': 'Risultato precedente', 'next_result': 'Risultato successivo',
-    'close_search': 'Chiudi ricerca', 'tabs': 'Schede', 'new_chat': 'Nuova chat', 'research_ai': 'Ricerca IA', 'site_info': 'Informazioni sul sito',
+    'close_search': 'Chiudi ricerca', 'tabs': 'Schede', 'new_chat': 'Nuova chat', 'site_info': 'Informazioni sul sito',
     'app_info': 'Informazioni app', 'loading_error': 'Impossibile caricare questa pagina.', 'retry': 'Riprova',
     'download_received': 'Richiesta di download ricevuta.',
   };
@@ -157,5 +157,4 @@ const Map<String, String> itTranslations = <String, String>{
   "open_source_licenses_subtitle": "Librerie e note di terze parti",
   "about_privacy_text": "BrowseIt conserva nell’area privata dell’app i dati necessari alle sue funzioni, come schede, segnalibri, cronologia, impostazioni e file scaricati. Quando accedi, utilizzi la sincronizzazione, i backup su cloud o servizi di ricerca esterni, i dati necessari possono essere inviati ai rispettivi fornitori. Le schede in incognito non vengono aggiunte alla cronologia normale, ma questo non rende l’attività invisibile ai siti web o ai fornitori di rete. Puoi cancellare i dati di navigazione dalle impostazioni. Questo riepilogo non sostituisce un’informativa pubblica completa che specifichi dati raccolti, servizi, finalità, tempi di conservazione e diritti dell’utente.",
   "about_terms_text": "Utilizza BrowseIt nel rispetto della legge e dei termini, delle regole sulla privacy e dei diritti di proprietà intellettuale dei siti visitati. Sei responsabile dei file scaricati e dei contenuti che pubblichi o condividi. Non utilizzare il browser per violare i diritti altrui o interrompere servizi. I siti e i relativi contenuti appartengono ai rispettivi operatori; BrowseIt non li possiede né li controlla. Le funzionalità possono cambiare con gli aggiornamenti.",
-  'ai_search_description': 'Cerca direttamente nella schermata di intelligenza artificiale di BrowseIt.',
 };

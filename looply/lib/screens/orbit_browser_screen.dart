@@ -13,7 +13,6 @@ import '../shell/fade_page_route.dart';
 import 'bookmarks_screen.dart';
 import 'downloads_screen.dart';
 import 'extensions_screen.dart';
-import 'ai_search_screen.dart';
 import 'history_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -120,15 +119,6 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
 
     var safeStartUrl =
         startUrl.isEmpty ? 'https://www.google.com' : startUrl;
-
-    // A pesquisa com IA é uma página Flutter interna, não uma navegação
-    // para um motor web nem um documento HTML servido pela WebView.
-    if (safeStartUrl.startsWith('looply://ai-search')) {
-      _lastUrl = safeStartUrl;
-      _complete(widget.firstLoadCompleter);
-      _opening = false;
-      return;
-    }
 
     _lastUrl = safeStartUrl;
 
@@ -414,12 +404,6 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
   Widget build(BuildContext context) {
     final activeUrl = tabsController.getTab(widget.tabId)?.url ?? widget.initialUrl;
     final internalUri = Uri.tryParse(activeUrl);
-    if (internalUri?.scheme == 'looply' && internalUri?.host == 'ai-search') {
-      return AiSearchScreen(
-        initialQuery: internalUri?.queryParameters['q'] ?? '',
-      );
-    }
-
     // Superfície neutra atrás da Activity Android. Não é um browser Flutter.
     final isDark =
         Theme.of(context).brightness == Brightness.dark ||

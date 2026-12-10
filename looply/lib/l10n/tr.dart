@@ -19,8 +19,7 @@ const Map<String, String> trExtraTranslations = <String, String>{
     'browser_default_no': 'BrowseIt uygulamasını varsayılan yap', 'search_hint': 'Ara veya URL yaz',
     'voice_search': 'Sesli arama', 'image_search': 'Görselle arama', 'new_private_tab': 'Yeni gizli sekme', 'search_history': 'Arama geçmişi',
     'recent_searches': 'Son aramalar', 'no_saved_searches': 'Henüz kayıtlı arama yok.', 'search_in_page': 'Sayfada ara',
-    'previous_result': 'Önceki sonuç', 'next_result': 'Sonraki sonuç', 'close_search': 'Aramayı kapat', 'tabs': 'Sekmeler', 'new_chat': 'Yeni sohbet',
-    'research_ai': 'Yapay zekâ araması', 'site_info': 'Site bilgileri', 'app_info': 'Uygulama bilgileri', 'loading_error': 'Bu sayfa yüklenemedi.',
+    'previous_result': 'Önceki sonuç', 'next_result': 'Sonraki sonuç', 'close_search': 'Aramayı kapat', 'tabs': 'Sekmeler', 'new_chat': 'Yeni sohbet', 'site_info': 'Site bilgileri', 'app_info': 'Uygulama bilgileri', 'loading_error': 'Bu sayfa yüklenemedi.',
     'retry': 'Yeniden dene', 'download_received': 'İndirme isteği alındı.',
   };
 
@@ -152,5 +151,4 @@ const Map<String, String> trTranslations = <String, String>{
   "open_source_licenses_subtitle": "Kitaplıklar ve üçüncü taraf bildirimleri",
   "about_privacy_text": "BrowseIt; sekmeler, yer imleri, geçmiş, ayarlar ve indirilen dosyalar gibi özellikleri için gerekli verileri uygulamanın özel depolama alanında tutar. Oturum açtığınızda, eşitleme veya bulut yedeklemesi kullandığınızda ya da harici arama hizmetlerine eriştiğinizde gerekli veriler ilgili sağlayıcılara gönderilebilir. Gizli sekmeler normal geçmişe eklenmez; ancak bu durum ağ etkinliğini web sitelerinden veya ağ sağlayıcılarından gizlemez. Tarama verilerini ayarlardan temizleyebilirsiniz. Bu özet; toplanan verileri, hizmetleri, amaçları, saklama sürelerini ve kullanıcı haklarını açıklayan eksiksiz, herkese açık bir gizlilik politikasının yerine geçmez.",
   "about_terms_text": "BrowseIt uygulamasını yasalara uygun kullanın ve ziyaret ettiğiniz sitelerin şartlarına, gizlilik kurallarına ve fikrî mülkiyet haklarına saygı gösterin. İndirdiğiniz dosyalardan ve yayımladığınız veya paylaştığınız içeriklerden siz sorumlusunuz. Tarayıcıyı başkalarının haklarını ihlal etmek veya hizmetleri aksatmak için kullanmayın. Web siteleri ve içerikleri ilgili işletmecileri tarafından sağlanır; BrowseIt üçüncü taraf sitelerin sahibi değildir ve bunları kontrol etmez. Özellikler güncellemelerle değişebilir.",
-  'ai_search_description': 'Doğrudan BrowseIt yapay zekâ ekranında arama yapın.',
 };

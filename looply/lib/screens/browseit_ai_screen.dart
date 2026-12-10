@@ -1,15 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
-
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
-
-import 'package:image_picker/image_picker.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:lottie/lottie.dart';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_symbols_icons/symbols.dart';
 
-import 'search_screen.dart';
 
 import '../localization.dart';
 import '../models.dart';
@@ -18,57 +11,42 @@ import '../services/local_ai_models_service.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/looply_loader.dart';
 
 enum _AiChatRole { user, assistant }
-enum _AiAttachmentAction { image, camera }
-
-class _PickedAiImage {
-  const _PickedAiImage({
-    required this.name,
-    required this.mimeType,
-    required this.bytes,
-  });
-
-  final String name;
-  final String mimeType;
-  final Uint8List bytes;
-}
 
 class _AiChatMessage {
   _AiChatMessage({
     required this.role,
     required this.text,
-    this.image,
     this.isStreaming = false,
   });
 
   final _AiChatRole role;
-  final _PickedAiImage? image;
   String text;
   bool isStreaming;
 }
 
-/// Ecrã AI Search em estilo de conversa com navegação simples.
+/// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
 /// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
-class AiSearchScreen extends StatefulWidget {
-  const AiSearchScreen({super.key, this.initialQuery = ''});
+class BrowseItAiScreen extends StatefulWidget {
+  const BrowseItAiScreen({super.key, this.initialQuery = ''});
 
   final String initialQuery;
 
   @override
-  State<AiSearchScreen> createState() => _AiSearchScreenState();
+  State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
 }
 
-class _AiSearchScreenState extends State<AiSearchScreen> {
+class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
   late final TextEditingController _controller;
-  final ImagePicker _imagePicker = ImagePicker();
   final List<_AiChatMessage> _messages = <_AiChatMessage>[];
   final ScrollController _scrollController = ScrollController();
-  _PickedAiImage? _pendingImage;
   bool _isLoading = false;
   int _requestId = 0;
   final StringBuffer _streamBuffer = StringBuffer();
   Timer? _streamUpdateTimer;
+  static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
   void initState() {
@@ -82,13 +60,10 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
       });
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_recoverLostPickerData());
-    });
   }
 
   @override
-  void didUpdateWidget(covariant AiSearchScreen oldWidget) {
+  void didUpdateWidget(covariant BrowseItAiScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialQuery != widget.initialQuery) {
       final query = widget.initialQuery.trim();
@@ -111,170 +86,142 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
     super.dispose();
   }
 
-  Future<void> _recoverLostPickerData() async {
-    try {
-      final response = await _imagePicker.retrieveLostData();
-      if (response.isEmpty || !mounted) return;
-      final files = response.files;
-      final file = response.file ?? (files != null && files.isNotEmpty ? files.first : null);
-      if (file != null) await _attachPickedFile(file);
-    } catch (_) {
-      // A recuperação só é necessária quando o Android recria a Activity
-      // durante a utilização da câmara ou do seletor de imagens.
-    }
-  }
-
-  void _scrollToBottom() {
+  void _scrollToBottom({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      );
+      final target = _scrollController.position.maxScrollExtent;
+      if (!animate) {
+        _scrollController.jumpTo(target);
+      } else {
+        _scrollController.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+      }
     });
   }
 
   void _submit(String raw) {
     if (_isLoading) return;
-    final image = _pendingImage;
-    final enteredText = raw.trim();
-    if (enteredText.isEmpty && image == null) return;
-
-    final query = enteredText.isEmpty ? 'Analisa a imagem anexada.' : enteredText;
+    final query = raw.trim();
+    if (query.isEmpty) return;
     FocusScope.of(context).unfocus();
     _controller.clear();
-    setState(() => _pendingImage = null);
-    unawaited(_runSearch(query, image: image));
+    setState(() {});
+    unawaited(_runSearch(query));
   }
 
-  void _startNewConversation() {
-    unawaited(LocalAiModelsService.stopGeneration());
+  Future<void> _startNewConversation() async {
+    if (_messages.isNotEmpty) await _saveConversation();
+    if (_isLoading) {
+      await LocalAiModelsService.stopGeneration();
+      if (LocalAiModelsService.isGenerating) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A IA ainda está a parar a resposta anterior. Tenta novamente dentro de alguns segundos.')));
+        return;
+      }
+    }
     _requestId++;
     _streamUpdateTimer?.cancel();
     _streamUpdateTimer = null;
     _streamBuffer.clear();
+    if (!mounted) return;
     FocusScope.of(context).unfocus();
     _controller.clear();
     setState(() {
       _messages.clear();
-      _pendingImage = null;
       _isLoading = false;
     });
   }
 
-  Future<void> _handleAttachmentAction(_AiAttachmentAction action) async {
-    switch (action) {
-      case _AiAttachmentAction.image:
-        await _pickImage(ImageSource.gallery);
-        break;
-      case _AiAttachmentAction.camera:
-        await _pickImage(ImageSource.camera);
-        break;
-    }
+  Future<void> _saveConversation() async {
+    final entries = _messages.where((m) => !m.isStreaming && m.text.trim().isNotEmpty).toList(growable: false);
+    if (entries.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_historyKey) ?? <String>[];
+      final snapshot = <String, Object>{
+        'id': DateTime.now().microsecondsSinceEpoch.toString(),
+        'title': (entries.firstWhere((m) => m.role == _AiChatRole.user, orElse: () => entries.first).text).trim(),
+        'updatedAt': DateTime.now().toIso8601String(),
+        'messages': entries.map((m) => <String, String>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList(growable: false),
+      };
+      list.insert(0, jsonEncode(snapshot));
+      await prefs.setStringList(_historyKey, list.take(60).toList(growable: false));
+    } catch (_) {}
   }
 
-  Future<void> _showAttachmentModal() async {
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      enableDrag: true,
-      isDismissible: true,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(.40),
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 320),
-        reverseDuration: Duration(milliseconds: 230),
-      ),
-      builder: (sheetContext) => Material(
-        color: popupSurfaceColor(sheetContext),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.45), borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 12),
-              ListTile(
-                leading: AppMaterialIcon(AppIcons.image, size: 23, color: mainText(sheetContext)),
-                title: Text('Imagem', style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w600)),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_handleAttachmentAction(_AiAttachmentAction.image));
-                },
-              ),
-              ListTile(
-                leading: AppMaterialIcon(Symbols.photo_camera_rounded, size: 23, color: mainText(sheetContext)),
-                title: Text('Câmara', style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w600)),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_handleAttachmentAction(_AiAttachmentAction.camera));
-                },
-              ),
+  Future<void> _showChatHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_historyKey) ?? <String>[];
+      final items = <Map<String, dynamic>>[];
+      for (final value in raw) {
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is Map<String, dynamic>) items.add(decoded);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      final selected = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        enableDrag: true,
+        showDragHandle: false,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withOpacity(.38),
+        sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
+        builder: (sheetContext) => DraggableScrollableSheet(
+          expand: false, initialChildSize: .58, minChildSize: .32, maxChildSize: .94,
+          builder: (context, scrollController) => Material(
+            color: popupSurfaceColor(context),
+            shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(context).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              const SizedBox(height: 10), Container(width: 34, height: 4, decoration: BoxDecoration(color: mutedText(context).withOpacity(.45), borderRadius: BorderRadius.circular(4))),
+              Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 10), child: Row(children: [Expanded(child: Text('Histórico de conversas', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), Text('${items.length}', style: TextStyle(color: mutedText(context), fontSize: 12))])),
+              Expanded(child: items.isEmpty
+                ? Center(child: Text('Ainda não existem conversas guardadas.', style: TextStyle(color: mutedText(context), fontSize: 13)))
+                : ListView.separated(controller: scrollController, itemCount: items.length, separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(context).withOpacity(.25)), itemBuilder: (context, index) {
+                    final item = items[index];
+                    final title = item['title']?.toString().replaceAll(RegExp(r'\s+'), ' ').trim() ?? 'Conversa';
+                    final date = DateTime.tryParse(item['updatedAt']?.toString() ?? '');
+                    final subtitle = date == null ? 'Conversa guardada' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+                    return ListTile(dense: true, leading: AppSvgIcon('history', size: 21, color: mutedText(context)), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13, fontWeight: FontWeight.w600)), subtitle: Text(subtitle, style: TextStyle(color: mutedText(context), fontSize: 11)), onTap: () => Navigator.of(sheetContext).pop(item));
+                  })),
             ]),
           ),
         ),
-      ),
-    );
-  }
-
-  Future<void> _pickImage(ImageSource source) async {
-    try {
-      final file = await _imagePicker.pickImage(
-        source: source,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 88,
       );
-      if (file == null || !mounted) return;
-      await _attachPickedFile(file);
-    } catch (_) {
+      if (!mounted || selected == null) return;
+      final rawMessages = selected['messages'];
+      if (rawMessages is! List) return;
+      await LocalAiModelsService.stopGeneration();
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(source == ImageSource.camera
-                ? 'Não foi possível abrir a câmara.'
-                : 'Não foi possível abrir as imagens.'),
-            duration: const Duration(seconds: 2),
-          ),
+      if (LocalAiModelsService.isGenerating) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('A IA ainda está a terminar a resposta anterior. Tenta novamente dentro de alguns segundos.')),
         );
+        return;
+      }
+      _requestId++;
+      _streamUpdateTimer?.cancel();
+      _streamUpdateTimer = null;
+      _streamBuffer.clear();
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(rawMessages.whereType<Map>().map((m) => _AiChatMessage(role: m['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user, text: m['text']?.toString() ?? '')));
+        _isLoading = false;
+        });
+      _scrollToBottom();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível abrir o histórico: $error')));
     }
-  }
-
-  Future<void> _attachPickedFile(XFile file) async {
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty || !mounted) return;
-
-    final name = file.name.trim().isEmpty ? 'browseit-image.jpg' : file.name;
-    final extension = name.contains('.') ? name.split('.').last.toLowerCase() : 'jpg';
-    final mimeType = switch (extension) {
-      'png' => 'image/png',
-      'webp' => 'image/webp',
-      'gif' => 'image/gif',
-      'heic' => 'image/heic',
-      'heif' => 'image/heif',
-      'bmp' => 'image/bmp',
-      _ => 'image/jpeg',
-    };
-
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _pendingImage = _PickedAiImage(name: name, mimeType: mimeType, bytes: bytes);
-    });
   }
 
   void _queueStreamToken(String token, int request) {
     if (!mounted || request != _requestId || token.isEmpty) return;
     _streamBuffer.write(token);
-    _streamUpdateTimer ??= Timer(const Duration(milliseconds: 70), () {
+    _streamUpdateTimer ??= Timer(const Duration(milliseconds: 110), () {
       _streamUpdateTimer = null;
       if (!mounted || request != _requestId) {
         _streamBuffer.clear();
@@ -284,7 +231,9 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
       _streamBuffer.clear();
       if (chunk.isNotEmpty && _messages.isNotEmpty) {
         setState(() => _messages.last.text += chunk);
-        _scrollToBottom();
+        // Keep the list anchored without launching a new animation for every
+        // stream batch; this reduces layout work on low-memory Android phones.
+        _scrollToBottom(animate: false);
       }
     });
   }
@@ -303,7 +252,8 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
     }
   }
 
-  Future<void> _runSearch(String query, {_PickedAiImage? image}) async {
+  Future<void> _runSearch(String query) async {
+    if (_isLoading || !mounted) return;
     final clean = query.trim();
     if (clean.isEmpty || !mounted) return;
     final request = ++_requestId;
@@ -312,7 +262,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
     _streamBuffer.clear();
 
     setState(() {
-      _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean, image: image));
+      _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
     });
@@ -323,9 +273,6 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
       final localModelId = LocalAiModelsService.activeModelId.value;
       if (localModelId == null) {
         throw StateError('Para usar a IA, abre Definições > Modelos de IA, descarrega um modelo e seleciona-o. As perguntas ficam no dispositivo.');
-      }
-      if (image != null) {
-        throw StateError('Os modelos locais disponíveis nesta versão trabalham com texto. Remove a imagem para continuar.');
       }
       final previousMessages = _messages.length > 2
           ? _messages.sublist(0, _messages.length - 2)
@@ -349,6 +296,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
+      unawaited(_saveConversation());
     } catch (error) {
       if (!mounted || request != _requestId) return;
       _flushStreamTokens(request);
@@ -363,6 +311,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
+      unawaited(_saveConversation());
     }
     _scrollToBottom();
   }
@@ -371,7 +320,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ringColor = isDark ? const Color(0xFFA8A8A8) : const Color(0xFFD4D7DB);
     return Center(
-      key: const ValueKey<String>('ai-search-empty'),
+      key: const ValueKey<String>('browseit-ai-empty'),
       child: SizedBox(
         width: 212,
         height: 212,
@@ -403,19 +352,6 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (message.image != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.memory(
-                  message.image!.bytes,
-                  width: 216,
-                  height: 164,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
-                ),
-              ),
-              const SizedBox(height: 9),
-            ],
             Text(
               message.text,
               style: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.4, fontWeight: FontWeight.w500),
@@ -436,15 +372,7 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: Lottie.asset(
-                      'assets/animations/cobalt_sprite_ai.json',
-                      fit: BoxFit.contain,
-                      repeat: true,
-                    ),
-                  ),
+                  const BrowseItLoader(size: 23, strokeWidth: 2.4),
                   const SizedBox(width: 10),
                   Text(appText('searching_answer'), style: TextStyle(color: muted, fontSize: 13)),
                 ],
@@ -460,130 +388,30 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
   Widget _buildTopBar(BuildContext context) {
     final topInset = MediaQuery.of(context).padding.top;
     final iconColor = mainText(context);
+    Widget iconButton(String icon, String label, VoidCallback action) => Semantics(
+      button: true, label: label,
+      child: Material(color: Colors.transparent, shape: const CircleBorder(), clipBehavior: Clip.antiAlias,
+        child: InkWell(customBorder: const CircleBorder(), onTap: action, child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon(icon, color: iconColor, size: 23))))),
+    );
     return Container(
       padding: EdgeInsets.only(top: topInset),
       decoration: BoxDecoration(color: pageBg(context)),
-      child: SizedBox(
-        height: 64,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              GestureDetector(
-                onTap: () => Navigator.of(context).maybePop(),
-                child: AppSvgIcon('back', color: iconColor, size: 24),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Semantics(
-                    button: true,
-                    label: 'Pesquisar',
-                    child: Material(
-                      color: Colors.transparent,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () {
-                          FocusScope.of(context).unfocus();
-                          Navigator.of(context).push<void>(
-                            CupertinoPageRoute<void>(builder: (_) => const SearchScreen()),
-                          );
-                        },
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Center(
-                            child: AppMaterialIcon(
-                              AppIcons.magnifyingGlass,
-                              size: 23,
-                              color: iconColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_messages.isNotEmpty) ...[
-                    const SizedBox(width: 4),
-                    Semantics(
-                      button: true,
-                      label: 'Nova conversa',
-                      child: Material(
-                        color: Colors.transparent,
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: _startNewConversation,
-                          child: SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Center(
-                              child: SvgPicture.asset(
-                                'assets/icons/svg/regular/new-message.svg',
-                                width: 23,
-                                height: 23,
-                                colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAttachmentPreview(BuildContext context) {
-    final image = _pendingImage;
-    if (image == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(left: 2, right: 7),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.memory(
-              image.bytes,
-              width: 42,
-              height: 42,
-              fit: BoxFit.cover,
-            ),
-          ),
-          Positioned(
-            top: -6,
-            right: -6,
-            child: Material(
-              color: mainText(context),
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => setState(() => _pendingImage = null),
-                child: SizedBox(
-                  width: 19,
-                  height: 19,
-                  child: Center(child: AppMaterialIcon(AppIcons.x, size: 12, color: pageBg(context))),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      child: SizedBox(height: 62, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+        child: Row(children: [
+          iconButton('new-chat', 'Nova conversa', () => unawaited(_startNewConversation())),
+          const SizedBox(width: 8),
+          Expanded(child: Text('BrowseIt AI', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))),
+          iconButton('history', 'Histórico de conversas', () => unawaited(_showChatHistory())),
+          const SizedBox(width: 3),
+          iconButton('close', 'Fechar', () => Navigator.of(context).maybePop()),
+        ]),
+      )),
     );
   }
 
   Widget _buildComposer(BuildContext context) {
-    final canSubmit = _controller.text.trim().isNotEmpty || _pendingImage != null;
+    final canSubmit = _controller.text.trim().isNotEmpty;
     final enabled = canSubmit && !_isLoading;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
@@ -597,24 +425,10 @@ class _AiSearchScreenState extends State<AiSearchScreen> {
         decoration: BoxDecoration(
           color: inputBarTone(context),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: lineColor(context).withOpacity(.32), width: .7),
+          border: Border.all(color: Colors.transparent, width: 0),
         ),
         child: Row(
           children: [
-            Material(
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: _showAttachmentModal,
-                child: SizedBox(
-                  width: 44,
-                  height: 48,
-                  child: Center(child: AppMaterialIcon(AppIcons.plus, size: 28, color: mainText(context))),
-                ),
-              ),
-            ),
-            _buildAttachmentPreview(context),
             Expanded(
               child: TextField(
                 controller: _controller,

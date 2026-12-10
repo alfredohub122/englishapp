@@ -142,7 +142,9 @@ class LocalAiModelsService {
   static bool _selectedRestored = false;
   static bool _generating = false;
   static bool _cancelRequested = false;
+  static bool get isGenerating => _generating;
   static Completer<void>? _generationDone;
+  static Future<void>? _disposeInFlight;
 
   static const int _mb = 1024 * 1024;
 
@@ -209,7 +211,10 @@ class LocalAiModelsService {
 
   static Future<void> setActiveModel(String id) async {
     if (!await isDownloaded(id)) throw StateError('Descarrega este modelo antes de o selecionar.');
-    if (_generating) await stopGeneration(unload: true);
+    if (_generating) {
+      await stopGeneration(unload: true);
+      if (_generating) throw StateError('A geração anterior ainda está a terminar. Aguarda alguns segundos.');
+    }
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(_selectedKey, id);
     activeModelId.value = id;
@@ -217,7 +222,12 @@ class LocalAiModelsService {
   }
 
   static Future<void> clearActiveModel() async {
-    if (_generating) await stopGeneration(unload: true);
+    if (_generating) {
+      await stopGeneration(unload: true);
+      if (_generating) {
+        throw StateError('A IA ainda está a terminar a resposta anterior. Tenta novamente dentro de alguns segundos.');
+      }
+    }
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_selectedKey);
     activeModelId.value = null;
@@ -278,7 +288,12 @@ class LocalAiModelsService {
     final model = definition(id);
     if (model == null) return;
     if (_loadedModelId == id || activeModelId.value == id) {
-      if (_generating) await stopGeneration(unload: true);
+      if (_generating) {
+        await stopGeneration(unload: true);
+        if (_generating) {
+          throw StateError('A IA ainda está a terminar a resposta anterior. Não é seguro apagar o modelo agora.');
+        }
+      }
       await _disposeController();
     }
     final file = await modelFile(model);
@@ -307,12 +322,12 @@ class LocalAiModelsService {
 
   static int _minimumFreeRamBytes(String id) => switch (id) {
         'smollm2_360m' => 520 * _mb,
-        'qwen2_5_05b' => 700 * _mb,
-        'qwen3_06b' => 760 * _mb,
-        'tinyllama_11b' => 950 * _mb,
-        'smollm2_17b' => 1350 * _mb,
-        'qwen25_15b' => 1450 * _mb,
-        'gemma2_2b' => 1900 * _mb,
+        'qwen2_5_05b' => 850 * _mb,
+        'qwen3_06b' => 950 * _mb,
+        'tinyllama_11b' => 1050 * _mb,
+        'smollm2_17b' => 1550 * _mb,
+        'qwen25_15b' => 1650 * _mb,
+        'gemma2_2b' => 2200 * _mb,
         _ => 900 * _mb,
       };
 
@@ -327,12 +342,14 @@ class LocalAiModelsService {
   /// Uses the largest stable context that the current device can reasonably
   /// hold. 10,240 tokens are enabled only on devices with substantial headroom.
   static int _contextForMemory(int freeBytes, int totalBytes) {
-    if (totalBytes >= 8 * 1024 * _mb && freeBytes >= 3900 * _mb) return 10240;
-    if (totalBytes >= 6 * 1024 * _mb && freeBytes >= 3000 * _mb) return 8192;
-    if (totalBytes >= 5 * 1024 * _mb && freeBytes >= 2300 * _mb) return 6144;
-    if (totalBytes >= 4 * 1024 * _mb && freeBytes >= 1600 * _mb) return 4096;
-    if (freeBytes >= 1100 * _mb) return 3072;
-    if (freeBytes >= 780 * _mb) return 2048;
+    // Evita reservar um KV cache demasiado grande em aparelhos de entrada.
+    // O contexto de 10k continua disponível em dispositivos com RAM real suficiente.
+    if (totalBytes >= 12 * 1024 * _mb && freeBytes >= 6500 * _mb) return 10240;
+    if (totalBytes >= 10 * 1024 * _mb && freeBytes >= 5200 * _mb) return 8192;
+    if (totalBytes >= 8 * 1024 * _mb && freeBytes >= 4200 * _mb) return 6144;
+    if (totalBytes >= 6 * 1024 * _mb && freeBytes >= 3100 * _mb) return 4096;
+    if (totalBytes >= 4 * 1024 * _mb && freeBytes >= 2200 * _mb) return 3072;
+    if (freeBytes >= 1500 * _mb) return 2048;
     return 1024;
   }
 
@@ -345,17 +362,17 @@ class LocalAiModelsService {
       };
 
   static int _outputForContext(int contextSize) {
-    if (contextSize >= 10240) return 3072;
-    if (contextSize >= 8192) return 2560;
-    if (contextSize >= 6144) return 1792;
-    if (contextSize >= 4096) return 1280;
-    if (contextSize >= 2048) return 640;
-    return 384;
+    if (contextSize >= 10240) return 4096;
+    if (contextSize >= 8192) return 3072;
+    if (contextSize >= 6144) return 2048;
+    if (contextSize >= 4096) return 1536;
+    if (contextSize >= 2048) return 512;
+    return 256;
   }
 
   static int _threadCount(int freeBytes) {
-    final desired = freeBytes >= 2600 * _mb ? 4 : freeBytes >= 1300 * _mb ? 2 : 1;
-    final cores = Platform.numberOfProcessors.clamp(1, 4).toInt();
+    final desired = freeBytes >= 4200 * _mb ? 6 : freeBytes >= 2600 * _mb ? 4 : freeBytes >= 1300 * _mb ? 2 : 1;
+    final cores = Platform.numberOfProcessors.clamp(1, 6).toInt();
     return desired.clamp(1, cores).toInt();
   }
 
@@ -398,7 +415,10 @@ MEMÓRIA
         .clamp(128, contextSize)
         .toInt();
     final availableInputChars = inputTokenBudget * 3;
-    final historyBudget = (availableInputChars - prompt.trim().length)
+    final safePrompt = prompt.trim().length <= availableInputChars
+        ? prompt.trim()
+        : '${prompt.trim().substring(0, (availableInputChars * .72).floor())}\n\n[Pedido abreviado para caber na memória disponível]\n${prompt.trim().substring(prompt.trim().length - (availableInputChars * .28).floor())}';
+    final historyBudget = (availableInputChars - safePrompt.length)
         .clamp(0, 24000)
         .toInt();
     final recentCount = contextSize >= 8192 ? 14 : contextSize >= 4096 ? 10 : 6;
@@ -448,7 +468,7 @@ MEMÓRIA
       remaining -= sliceLength;
     }
     messages.addAll(selectedRecent);
-    messages.add(ChatMessage(role: 'user', content: prompt.trim()));
+    messages.add(ChatMessage(role: 'user', content: safePrompt));
     return messages;
   }
 
@@ -457,6 +477,10 @@ MEMÓRIA
     required void Function(String token) onToken,
     List<Map<String, String>> conversation = const <Map<String, String>>[],
   }) async {
+    // Reserve the generation slot synchronously, before the first await.
+    // Without this ordering two rapid taps can both pass the _generating check
+    // while waiting for a previous controller disposal and start two native
+    // llama.cpp generations at the same time.
     if (_generating) throw StateError('Já existe uma resposta local em execução. Aguarda que termine.');
     final generationDone = Completer<void>();
     _generationDone = generationDone;
@@ -464,6 +488,9 @@ MEMÓRIA
     _cancelRequested = false;
 
     try {
+      final pendingDispose = _disposeInFlight;
+      if (pendingDispose != null) await pendingDispose;
+      if (_cancelRequested) throw StateError('Geração cancelada.');
       if (!Platform.isAndroid) throw UnsupportedError('A execução local de modelos está disponível apenas no Android.');
       await restoreSelected();
       final id = activeModelId.value;
@@ -476,16 +503,32 @@ MEMÓRIA
       final freeRam = memory['availableBytes'] as int;
       final totalRam = memory['totalBytes'] as int;
       final lowMemory = memory['lowMemory'] as bool;
-      if (lowMemory) throw StateError('O Android está com pouca memória disponível. Fecha outras aplicações e tenta novamente.');
-      if (totalRam < _minimumTotalRamBytes(id) || freeRam < _minimumFreeRamBytes(id)) {
+      final modelAlreadyLoaded = _controller != null && _loadedModelId == id;
+      // Once llama.cpp has allocated its model and KV cache, the reported free
+      // RAM is naturally lower. Use a lower guard for follow-up turns so the
+      // app does not unload/reload the model on every message. Android's
+      // lowMemory signal still forces a safe stop.
+      final minimumFreeRam = modelAlreadyLoaded
+          ? (_minimumFreeRamBytes(id) ~/ 2).clamp(512 * _mb, 1024 * _mb).toInt()
+          : _minimumFreeRamBytes(id);
+      if (lowMemory || totalRam < _minimumTotalRamBytes(id) || freeRam < minimumFreeRam) {
+        await _disposeController(allowDuringGeneration: true);
         final availableMb = (freeRam / _mb).floor();
-        throw StateError('Memória insuficiente para este modelo ($availableMb MB livres). Fecha aplicações abertas ou seleciona um modelo mais leve.');
+        throw StateError(lowMemory
+            ? 'O Android está com pouca memória disponível. Fecha outras aplicações e tenta novamente.'
+            : 'Memória insuficiente para este modelo ($availableMb MB livres). Fecha aplicações abertas ou seleciona um modelo mais leve.');
       }
 
-      final contextSize = _contextForMemory(freeRam, totalRam).clamp(1024, _maximumContextForModel(id)).toInt();
+      // Reuse the context already allocated for this conversation while the
+      // model remains loaded. This avoids costly reinitialization between turns.
+      final contextSize = (modelAlreadyLoaded
+              ? _loadedContextSize
+              : _contextForMemory(freeRam, totalRam))
+          .clamp(1024, _maximumContextForModel(id))
+          .toInt();
       final outputTokens = _outputForContext(contextSize);
       if (_controller == null || _loadedModelId != id || _loadedContextSize != contextSize) {
-        await _disposeController();
+        await _disposeController(allowDuringGeneration: true);
         if (_cancelRequested) throw StateError('Geração cancelada.');
         final file = await modelFile(model);
         if (!await _isValidGguf(file)) throw StateError('O ficheiro do modelo está incompleto ou inválido. Apaga-o e descarrega-o novamente.');
@@ -525,20 +568,24 @@ MEMÓRIA
           temperature: _samplingTemperature,
           maxTokens: pass == 0 ? outputTokens : (contextSize >= 8192 ? 1024 : 512),
         );
-        await for (final token in stream) {
+        await for (final token in stream.timeout(const Duration(seconds: 150), onTimeout: (sink) { sink.addError(TimeoutException('O modelo não enviou novos tokens durante 150 segundos.')); sink.close(); })) {
           if (_cancelRequested) break;
           segment.write(token);
           answer.write(token);
           emittedChunks++;
-          onToken(token);
+          try {
+            onToken(token);
+          } catch (_) {
+            // Um erro de renderização da interface não deve matar a inferência.
+          }
         }
         if (_cancelRequested) break;
 
         // llama.cpp ends a stream when maxTokens is reached. On devices with
         // an 8k+ context, continue once when the first pass appears capped.
         // Short answers are never delayed by this fallback.
-        final likelyCapped = emittedChunks >= outputTokens - 3;
-        final canContinue = contextSize >= 4096;
+        final likelyCapped = emittedChunks >= outputTokens - 2;
+        final canContinue = contextSize >= 3072;
         if (pass == 0 && canContinue && likelyCapped && segment.isNotEmpty) {
           messages = <ChatMessage>[
             ...messages,
@@ -558,7 +605,9 @@ MEMÓRIA
       if (result.isEmpty) throw StateError('O modelo terminou sem gerar uma resposta. Tenta novamente com uma pergunta mais curta.');
       return result;
     } catch (_) {
-      await _disposeController();
+      // Cancelar para iniciar uma conversa nova não exige descarregar o GGUF.
+      // Erros reais/timeout libertam o controlador por segurança.
+      if (!_cancelRequested) await _disposeController(allowDuringGeneration: true);
       rethrow;
     } finally {
       _generating = false;
@@ -580,16 +629,35 @@ MEMÓRIA
     if (unload && !_generating) await _disposeController();
   }
 
-  static Future<void> _disposeController() async {
-    final current = _controller;
-    _controller = null;
-    _loadedModelId = null;
-    _loadedContextSize = 0;
-    if (current != null) {
-      if (current.isGenerating) {
-        try { await current.stop().timeout(const Duration(seconds: 5)); } catch (_) {}
+  static Future<void> _disposeController({bool allowDuringGeneration = false}) async {
+    if (_generating && !allowDuringGeneration) {
+      throw StateError('Não é seguro descarregar o modelo enquanto a IA está a gerar uma resposta.');
+    }
+    final activeDisposal = _disposeInFlight;
+    if (activeDisposal != null) {
+      await activeDisposal;
+      return;
+    }
+
+    final completion = Completer<void>();
+    final disposalFuture = completion.future;
+    _disposeInFlight = disposalFuture;
+    try {
+      final current = _controller;
+      if (current != null) {
+        if (current.isGenerating) {
+          try { await current.stop().timeout(const Duration(seconds: 8)); } catch (_) {}
+        }
+        try { await current.dispose().timeout(const Duration(seconds: 10)); } catch (_) {}
       }
-      try { await current.dispose(); } catch (_) {}
+      if (identical(_controller, current)) {
+        _controller = null;
+        _loadedModelId = null;
+        _loadedContextSize = 0;
+      }
+    } finally {
+      if (!completion.isCompleted) completion.complete();
+      if (identical(_disposeInFlight, disposalFuture)) _disposeInFlight = null;
     }
   }
 }

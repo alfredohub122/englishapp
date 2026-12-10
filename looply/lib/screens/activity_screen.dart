@@ -99,17 +99,17 @@ class _ActivityScreenState extends State<ActivityScreen> {
           ? SystemUiOverlayStyle.light.copyWith(
               statusBarColor: bg,
               statusBarIconBrightness: Brightness.light,
-              systemNavigationBarColor: bg,
+              systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.light,
-              systemNavigationBarDividerColor: bg,
+              systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarContrastEnforced: false,
                           )
           : SystemUiOverlayStyle.dark.copyWith(
               statusBarColor: bg,
               statusBarIconBrightness: Brightness.dark,
-              systemNavigationBarColor: bg,
+              systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.dark,
-              systemNavigationBarDividerColor: bg,
+              systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarContrastEnforced: false,
                           ),
       child: Scaffold(
@@ -330,12 +330,8 @@ class _RangeSelector extends StatelessWidget {
 /// trocada para easeOutQuint e durações alongadas para um motion mais
 /// suave na subida das barras.
 ///
-/// Ao tocar numa barra, um card flutua ancorado logo acima dela mostrando
-/// o valor exato daquele período, usando CompositedTransformTarget (na
-/// barra) + CompositedTransformFollower (no card, dentro de um
-/// OverlayEntry) — a mesma técnica por trás de todo Tooltip/
-/// PopupMenuButton nativo do próprio Flutter. O card fecha ao tocar em
-/// qualquer lugar fora dele, ao tocar noutra barra, ou ao sair da tela.
+/// Ao tocar numa barra, os valores são apresentados numa Paper Sheet inferior,
+/// mantendo o mesmo padrão visual usado nos restantes diálogos do BrowseIt.
 class _AdBlockBarChart extends StatefulWidget {
   const _AdBlockBarChart({required this.data, required this.range});
   final List<MapEntry<String, int>> data;
@@ -346,79 +342,64 @@ class _AdBlockBarChart extends StatefulWidget {
 }
 
 class _AdBlockBarChartState extends State<_AdBlockBarChart> {
-  final LayerLink _layerLink = LayerLink();
-  OverlayEntry? _overlayEntry;
   int? _selectedIndex;
-  Size _barSize = Size.zero;
-  Offset _barOffset = Offset.zero;
+  final Map<int, GlobalKey> _barKeys = <int, GlobalKey>{};
 
   @override
   void didUpdateWidget(covariant _AdBlockBarChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Período mudou (ou os dados mudaram) enquanto o card estava aberto:
-    // fecha, para não mostrar um valor de uma barra que já não existe
-    // naquela posição.
-    if (oldWidget.range != widget.range) {
-      _closeCallout();
+    if (oldWidget.range != widget.range && _selectedIndex != null) {
+      setState(() => _selectedIndex = null);
     }
   }
 
-  @override
-  void dispose() {
-    _removeOverlay();
-    super.dispose();
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void _closeCallout() {
-    if (_selectedIndex == null) return;
-    _removeOverlay();
-    setState(() => _selectedIndex = null);
-  }
-
-  void _openCallout(int index, Offset barTopCenter, Size barSize) {
-    _removeOverlay();
-    setState(() {
-      _selectedIndex = index;
-      _barOffset = barTopCenter;
-      _barSize = barSize;
-    });
-
-    final overlay = Overlay.of(context);
-    _overlayEntry = OverlayEntry(
-      builder: (context) {
-        return Stack(
-          children: [
-            // Captura qualquer toque fora do card para fechá-lo, sem
-            // bloquear visualmente o resto da tela (totalmente
-            // transparente).
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _closeCallout,
-              ),
+  Future<void> _openCallout(int index) async {
+    if (index < 0 || index >= widget.data.length || _selectedIndex == index) return;
+    final selected = widget.data[index];
+    setState(() => _selectedIndex = index);
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      showDragHandle: false,
+      isScrollControlled: false,
+      barrierColor: Colors.black.withOpacity(.36),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 310),
+        reverseDuration: Duration(milliseconds: 220),
+      ),
+      builder: (sheetContext) => Material(
+        color: popupSurfaceColor(sheetContext),
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: lineColor(sheetContext).withOpacity(.65), width: .8),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: mutedText(sheetContext).withOpacity(.45),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _BarCalloutCard(label: selected.key, value: selected.value),
+              ],
             ),
-            CompositedTransformFollower(
-              link: _layerLink,
-              showWhenUnlinked: false,
-              targetAnchor: Alignment.topCenter,
-              followerAnchor: Alignment.bottomCenter,
-              offset: const Offset(0, -10),
-              child: _BarCalloutCard(
-                label: widget.data[index].key,
-                value: widget.data[index].value,
-                barWidth: _barSize.width,
-              ),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
-    overlay.insert(_overlayEntry!);
+    if (mounted) setState(() => _selectedIndex = null);
   }
 
   @override
@@ -461,40 +442,22 @@ class _AdBlockBarChartState extends State<_AdBlockBarChart> {
                   children: [
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        if (_selectedIndex == index) {
-                          _closeCallout();
-                          return;
-                        }
-                        final renderBox = context.findRenderObject() as RenderBox;
-                        final barRenderBox = _barKeys[index]?.currentContext?.findRenderObject() as RenderBox?;
-                        if (barRenderBox == null) return;
-                        final topLeft = barRenderBox.localToGlobal(Offset.zero, ancestor: renderBox);
-                        final barTopCenter = Offset(topLeft.dx + barRenderBox.size.width / 2, topLeft.dy);
-                        _openCallout(index, barTopCenter, barRenderBox.size);
-                      },
-                      child: CompositedTransformTarget(
-                        link: index == _selectedIndex ? _layerLink : LayerLink(),
-                        child: TweenAnimationBuilder<double>(
-                          key: ValueKey('${widget.range}-$index-$barHeight'),
-                          tween: Tween<double>(begin: 0, end: barHeight),
-                          duration: Duration(milliseconds: 680 + index * 45),
+                      onTap: () => _openCallout(index),
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey('${widget.range}-$index-$barHeight'),
+                        tween: Tween<double>(begin: 0, end: barHeight),
+                        duration: Duration(milliseconds: 680 + index * 45),
+                        curve: Curves.easeOutQuint,
+                        builder: (context, value, _) => AnimatedContainer(
+                          key: _barKeys.putIfAbsent(index, () => GlobalKey()),
+                          duration: const Duration(milliseconds: 420),
                           curve: Curves.easeOutQuint,
-                          builder: (context, value, _) => AnimatedContainer(
-                            key: _barKeys.putIfAbsent(index, () => GlobalKey()),
-                            duration: const Duration(milliseconds: 420),
-                            curve: Curves.easeOutQuint,
-                            height: value,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? accent
-                                  : (isHighlighted ? accent : muted.withOpacity(.22)),
-                              borderRadius: BorderRadius.circular(999),
-                              border: isSelected
-                                  ? Border.all(color: text.withOpacity(.25), width: 2)
-                                  : null,
-                            ),
+                          height: value,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: isSelected || isHighlighted ? accent : muted.withOpacity(.22),
+                            borderRadius: BorderRadius.circular(999),
+                            border: isSelected ? Border.all(color: text.withOpacity(.25), width: 2) : null,
                           ),
                         ),
                       ),
@@ -519,73 +482,31 @@ class _AdBlockBarChartState extends State<_AdBlockBarChart> {
       ),
     );
   }
-
-  // Um GlobalKey por barra, para medir sua posição/tamanho exatos no
-  // momento do tap (necessário porque a altura da barra é animada e o
-  // RenderBox só existe depois de construído).
-  final Map<int, GlobalKey> _barKeys = <int, GlobalKey>{};
 }
 
-/// Card ancorado mostrado ao tocar numa barra: fundo sólido, cantos
-/// arredondados, sombra leve, mostrando o rótulo do período e o valor
-/// exato. Largura mínima de 72 para não ficar espremido em barras finas.
+/// Valor de uma barra apresentado como Paper Sheet em vez de um popup ancorado.
 class _BarCalloutCard extends StatelessWidget {
-  const _BarCalloutCard({required this.label, required this.value, required this.barWidth});
+  const _BarCalloutCard({required this.label, required this.value});
 
   final String label;
   final int value;
-  final double barWidth;
 
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutBack,
-      builder: (context, scale, child) => Opacity(
-        opacity: scale.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: scale.clamp(0.0, 1.0),
-          alignment: Alignment.bottomCenter,
-          child: child,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          constraints: BoxConstraints(minWidth: barWidth.clamp(72, 140)),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: settingsCardColor(context),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(.18),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value.toString(),
+            style: TextStyle(color: text, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.5),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                value.toString(),
-                style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
+          const SizedBox(height: 5),
+          Text(label, style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600)),
+        ],
       ),
     );
   }

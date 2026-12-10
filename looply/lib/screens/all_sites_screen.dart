@@ -9,8 +9,12 @@ import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../shell/browser_navigation.dart';
+import 'browseit_ai_screen.dart';
+import '../shell/slide_up_push_route.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
+import '../widgets/m3_switch.dart';
 
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
@@ -114,6 +118,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 240)),
       builder: (sheetContext) => LooplyModalSystemBar(
         child: LooplyFloatingModalFrame(
+          margin: EdgeInsets.zero,
           child: AnimatedPadding(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
@@ -167,7 +172,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
                 );
               },
             ),
-            Positioned(right: 0, top: 0, bottom: 0, child: Container(width: 48, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [pageBg(context).withOpacity(0), pageBg(context)])), child: IconButton(onPressed: _scrollCategoryRail, icon: Icon(Icons.chevron_right_rounded, color: mutedText(context), size: 25)))),
+            Positioned(right: 0, top: 0, bottom: 0, child: Container(width: 48, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [pageBg(context).withOpacity(0), pageBg(context)])), child: IconButton(onPressed: _scrollCategoryRail, icon: AppSvgIcon('chevron-right', color: mutedText(context), size: 22)))),
           ]),
         ),
         Expanded(
@@ -184,7 +189,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
                 sites: _groupedSites[category]!,
                 isPinned: _isPinned,
                 onPin: _pinSite,
-                onOpen: (site) => openOrbitTab(context, site.url, title: site.name),
+                onOpen: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
               );
             },
           ),
@@ -211,24 +216,26 @@ class _CategorySection extends StatelessWidget {
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: sites.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 10, mainAxisExtent: 76),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 9, mainAxisSpacing: 9, mainAxisExtent: 64),
         itemBuilder: (context, index) {
           final site = sites[index];
           final host = Uri.tryParse(site.url)?.host ?? '';
           final asset = faviconAssetForUrl(site.url);
           return Material(
             color: settingsCardColor(context),
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: BorderRadius.circular(12),
               onTap: () => onOpen(site),
-              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: Row(children: [
-                ClipOval(child: Container(width: 39, height: 39, color: pillColor(context), alignment: Alignment.center, child: site.iconBase64 != null
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Row(children: [
+                ClipOval(child: Container(width: 34, height: 34, color: pillColor(context), alignment: Alignment.center, child: site.url == 'browseit://ai'
+                  ? const AppSvgIcon('ai-models', size: 21)
+                  : site.iconBase64 != null
                   ? Image.memory(base64Decode(site.iconBase64!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => _siteFallback(context, site))
                   : Image.asset(asset, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Image.network('https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128', fit: BoxFit.contain, errorBuilder: (_, __, ___) => _siteFallback(context, site))))),
                 const SizedBox(width: 9),
-                Expanded(child: Text(site.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w500, height: 1.16))),
-                GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onPin(site), child: Padding(padding: const EdgeInsets.all(5), child: Icon(isPinned(site) ? Icons.check_rounded : Icons.add_rounded, size: 23, color: isPinned(site) ? accentColor(context) : mutedText(context)))),
+                Expanded(child: Text(site.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 12.8, fontWeight: FontWeight.w500, height: 1.16))),
+                GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onPin(site), child: Padding(padding: const EdgeInsets.all(5), child: AppSvgIcon(isPinned(site) ? 'check' : 'plus', size: 22, color: isPinned(site) ? accentColor(context) : mutedText(context)))),
               ])),
             ),
           );
@@ -395,7 +402,8 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
       decoration: BoxDecoration(
         color: panel,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        border: Border.all(color: lineColor(context).withOpacity(.65), width: .8),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: SafeArea(
@@ -432,13 +440,16 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: _automaticName,
-                activeColor: accent,
-                title: Text(appText('auto_site_name'), style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
-                subtitle: Text(appText('auto_site_name_help'), style: TextStyle(color: muted, fontSize: 11)),
-                onChanged: (value) => setState(() => _automaticName = value),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(appText('auto_site_name'), style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(appText('auto_site_name_help'), style: TextStyle(color: muted, fontSize: 11)),
+                  ])),
+                  M3ExpressiveSwitch(value: _automaticName, onChanged: (value) => setState(() => _automaticName = value)),
+                ]),
               ),
               if (!_automaticName) ...[
                 const SizedBox(height: 4),

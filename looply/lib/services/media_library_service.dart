@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MediaFileEntry {
@@ -62,11 +62,32 @@ class MediaFileEntry {
   String get subtitle => artist == 'Artista desconhecido' ? album : artist;
 }
 
+
+class DocumentLibraryEntry {
+  const DocumentLibraryEntry({required this.id, required this.uri, required this.name, required this.mimeType, required this.size, required this.modifiedAt});
+  final String id;
+  final String uri;
+  final String name;
+  final String mimeType;
+  final int size;
+  final int modifiedAt;
+
+  factory DocumentLibraryEntry.fromMap(Map<Object?, Object?> map) => DocumentLibraryEntry(
+        id: map['id']?.toString() ?? map['uri']?.toString() ?? '',
+        uri: map['uri']?.toString() ?? '',
+        name: map['name']?.toString() ?? 'Documento',
+        mimeType: map['mimeType']?.toString() ?? 'application/octet-stream',
+        size: (map['size'] as num?)?.toInt() ?? 0,
+        modifiedAt: (map['modifiedAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class MediaLibraryService {
   MediaLibraryService._();
 
   static const MethodChannel _library = MethodChannel('looply/media_library');
   static const MethodChannel _player = MethodChannel('looply/media_player');
+  static const MethodChannel _documents = MethodChannel('looply/document_library');
   static final ValueNotifier<MediaFileEntry?> currentTrack = ValueNotifier<MediaFileEntry?>(null);
   static final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);
   static final ValueNotifier<bool> playerExpanded = ValueNotifier<bool>(false);
@@ -110,6 +131,21 @@ class MediaLibraryService {
         .whereType<Map<Object?, Object?>>()
         .map(MediaFileEntry.fromMap)
         .toList(growable: false);
+  }
+
+  /// O Android consulta documentos pelo MediaStore/SAF na etapa nativa.
+  /// Esta API Dart já define o contrato usado pela tela DocumentsScreen.
+  static Future<List<DocumentLibraryEntry>> queryDocuments({int offset = 0, int limit = 80}) async {
+    final rows = await _documents.invokeListMethod<Object?>('query', <String, Object>{'offset': offset, 'limit': limit.clamp(1, 100).toInt()});
+    return (rows ?? const <Object?>[])
+        .whereType<Map<Object?, Object?>>()
+        .map(DocumentLibraryEntry.fromMap)
+        .where((entry) => entry.uri.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  static Future<void> openDocument(DocumentLibraryEntry entry) async {
+    await _documents.invokeMethod<bool>('open', <String, Object>{'uri': entry.uri, 'name': entry.name, 'mimeType': entry.mimeType});
   }
 
   static Future<void> open(MediaFileEntry entry) async {

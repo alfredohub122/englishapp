@@ -36,6 +36,10 @@ class AppIcons {
   static const IconData gauge = Symbols.speed_rounded;
   static const IconData gear = Symbols.settings_rounded;
   static const IconData globe = Symbols.public_rounded;
+  static const IconData language = Symbols.translate_rounded;
+  static const IconData aiModels = Symbols.auto_awesome_rounded;
+  static const IconData statusSaver = Symbols.chat_rounded;
+  static const IconData settings = Symbols.settings_rounded;
   static const IconData house = Symbols.home_rounded;
   static const IconData image = Symbols.image_rounded;
   static const IconData playCircle = Symbols.play_circle_rounded;
@@ -146,25 +150,25 @@ class AppMaterialIcon extends StatelessWidget {
   static final Map<int, String> _svgByCodePoint = <int, String>{
     AppIcons.arrowClockwise.codePoint: 'refresh',
     AppIcons.arrowLeft.codePoint: 'back',
-    AppIcons.arrowRight.codePoint: 'share',
-    AppIcons.arrowUp.codePoint: 'plus',
+    AppIcons.arrowRight.codePoint: 'arrow-right',
+    AppIcons.arrowUp.codePoint: 'arrow-up',
     AppIcons.arrowUpLeft.codePoint: 'back',
     AppIcons.bookmarkSimple.codePoint: 'bookmarks',
     AppIcons.bookmarksSimple.codePoint: 'bookmarks',
-    AppIcons.browser.codePoint: 'search-engine',
-    AppIcons.calendar.codePoint: 'info',
+    AppIcons.browser.codePoint: 'browser',
+    AppIcons.calendar.codePoint: 'calendar',
     AppIcons.caretDown.codePoint: 'chevron-down',
     AppIcons.caretLeft.codePoint: 'back',
     AppIcons.caretRight.codePoint: 'chevron-right',
     AppIcons.caretUp.codePoint: 'chevron-down',
     AppIcons.check.codePoint: 'check',
     AppIcons.checkCircle.codePoint: 'check',
-    AppIcons.circle.codePoint: 'plus',
-    AppIcons.circleDot.codePoint: 'check',
+    AppIcons.circle.codePoint: 'circle',
+    AppIcons.circleDot.codePoint: 'radio-dot',
     AppIcons.clockCounterClockwise.codePoint: 'history',
     AppIcons.statistics.codePoint: 'activity',
-    AppIcons.compass.codePoint: 'search-engine',
-    AppIcons.copy.codePoint: 'paper',
+    AppIcons.compass.codePoint: 'compass',
+    AppIcons.copy.codePoint: 'copy',
     AppIcons.dotsThreeVertical.codePoint: 'more',
     AppIcons.downloadSimple.codePoint: 'downloads',
     AppIcons.envelopeSimple.codePoint: 'mail',
@@ -173,7 +177,11 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.fileArrowUp.codePoint: 'import',
     AppIcons.gauge.codePoint: 'speed',
     AppIcons.gear.codePoint: 'settings',
-    AppIcons.globe.codePoint: 'search-engine',
+    AppIcons.settings.codePoint: 'settings',
+    AppIcons.language.codePoint: 'language',
+    AppIcons.aiModels.codePoint: 'ai-models',
+    AppIcons.statusSaver.codePoint: 'status-saver',
+    AppIcons.globe.codePoint: 'global',
     AppIcons.house.codePoint: 'home-bold',
     AppIcons.image.codePoint: 'photo',
     AppIcons.playCircle.codePoint: 'play',
@@ -182,15 +190,15 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.link.codePoint: 'link',
     AppIcons.list.codePoint: 'list',
     AppIcons.listChecks.codePoint: 'list-select',
-    AppIcons.lockSimple.codePoint: 'shield-check',
-    AppIcons.magnifyingGlass.codePoint: 'search-engine',
-    AppIcons.mapPin.codePoint: 'info',
-    AppIcons.menu.codePoint: 'menu-options',
-    AppIcons.microphone.codePoint: 'mail',
+    AppIcons.lockSimple.codePoint: 'lock',
+    AppIcons.magnifyingGlass.codePoint: 'search',
+    AppIcons.mapPin.codePoint: 'map-pin',
+    AppIcons.menu.codePoint: 'menu',
+    AppIcons.microphone.codePoint: 'microphone',
     AppIcons.moon.codePoint: 'moon',
     AppIcons.notifications.codePoint: 'notifications',
     AppIcons.palette.codePoint: 'theme',
-    AppIcons.pencilSimple.codePoint: 'paper',
+    AppIcons.pencilSimple.codePoint: 'edit',
     AppIcons.plus.codePoint: 'plus',
     AppIcons.sealCheck.codePoint: 'shield-check',
     AppIcons.shield.codePoint: 'shield-check',
@@ -201,11 +209,22 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.sparkles.codePoint: 'ai-models',
     AppIcons.squaresFour.codePoint: 'games',
     AppIcons.trash.codePoint: 'trash',
-    AppIcons.uploadSimple.codePoint: 'import',
+    AppIcons.uploadSimple.codePoint: 'upload',
     AppIcons.wifiSlash.codePoint: 'adblock',
     AppIcons.x.codePoint: 'close',
-    AppIcons.warningCircle.codePoint: 'info',
+    AppIcons.warningCircle.codePoint: 'warning',
     AppIcons.incognito.codePoint: 'incognito-bold',
+    AppIcons.openInNew.codePoint: 'open-in-new',
+    AppIcons.star.codePoint: 'star',
+    AppIcons.tab.codePoint: 'tabs-counter',
+    AppIcons.arrowDown.codePoint: 'arrow-down',
+    AppIcons.desktopWindows.codePoint: 'desktop',
+    AppIcons.translate.codePoint: 'translate',
+    AppIcons.textDecrease.codePoint: 'minus-circle',
+    AppIcons.textIncrease.codePoint: 'plus',
+    AppIcons.print.codePoint: 'printer',
+    AppIcons.share.codePoint: 'share',
+    AppIcons.dominoMask.codePoint: 'incognito-bold',
   };
 
   @override
@@ -216,7 +235,7 @@ class AppMaterialIcon extends StatelessWidget {
         : color;
     return AppSvgIcon(
       svg,
-      size: size == null ? 24 : (size! <= 24 ? 24 : size!),
+      size: size ?? 24,
       color: iconColor,
       semanticLabel: semanticLabel,
     );

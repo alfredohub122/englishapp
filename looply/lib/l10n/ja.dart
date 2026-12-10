@@ -19,8 +19,7 @@ const Map<String, String> jaExtraTranslations = <String, String>{
     'browser_default_no': 'BrowseIt を既定のブラウザに設定', 'search_hint': '検索または URL を入力',
     'voice_search': '音声検索', 'image_search': '画像検索', 'new_private_tab': '新しいシークレットタブ', 'search_history': '検索履歴',
     'recent_searches': '最近の検索', 'no_saved_searches': '保存された検索はありません。', 'search_in_page': 'ページ内検索',
-    'previous_result': '前の結果', 'next_result': '次の結果', 'close_search': '検索を閉じる', 'tabs': 'タブ', 'new_chat': '新しいチャット',
-    'research_ai': 'AI 検索', 'site_info': 'サイト情報', 'app_info': 'アプリ情報', 'loading_error': 'ページを読み込めませんでした。',
+    'previous_result': '前の結果', 'next_result': '次の結果', 'close_search': '検索を閉じる', 'tabs': 'タブ', 'new_chat': '新しいチャット', 'site_info': 'サイト情報', 'app_info': 'アプリ情報', 'loading_error': 'ページを読み込めませんでした。',
     'retry': '再試行', 'download_received': 'ダウンロード要求を受信しました。',
   };
 
@@ -153,5 +152,4 @@ const Map<String, String> jaTranslations = <String, String>{
   "open_source_licenses_subtitle": "ライブラリおよび第三者に関する通知",
   "about_privacy_text": "BrowseIt は、タブ、ブックマーク、履歴、設定、ダウンロードしたファイルなど、機能の提供に必要なデータをアプリの専用ストレージに保存します。ログイン、同期、クラウドバックアップ、外部検索サービスを利用すると、必要なデータが各サービス提供者に送信される場合があります。シークレットタブは通常の履歴には追加されませんが、ウェブサイトやネットワーク事業者から通信内容が見えなくなるわけではありません。設定から閲覧データを消去できます。この概要は、収集データ、利用サービス、目的、保存期間、利用者の権利を明記した公開プライバシーポリシーの代わりにはなりません。",
   "about_terms_text": "BrowseIt は法律に従って利用し、閲覧するウェブサイトの規約、プライバシールール、知的財産権を尊重してください。ダウンロードしたファイルや公開・共有するコンテンツについては利用者が責任を負います。他者の権利を侵害したり、サービスを妨害したりする目的でブラウザーを使用しないでください。ウェブサイトとそのコンテンツは各運営者が提供するものであり、BrowseIt が第三者のサイトを所有または管理するものではありません。機能はアップデートにより変更される場合があります。",
-  'ai_search_description': 'BrowseIt の AI 画面から直接検索します。',
 };

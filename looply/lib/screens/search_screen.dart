@@ -64,7 +64,6 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     _searchEntranceScale = Tween<double>(begin: .94, end: 1).animate(entranceCurve);
     _searchEntranceFade = Tween<double>(begin: 0, end: 1).animate(entranceCurve);
     _controller.addListener(_onQueryChanged);
-    aiSearchModeEnabled.addListener(_onAiModeChanged);
     if (!_ownsController) _searchEntranceController.value = 1;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -84,18 +83,12 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   void dispose() {
     _debounce?.cancel();
     _controller.removeListener(_onQueryChanged);
-    aiSearchModeEnabled.removeListener(_onAiModeChanged);
     if (_ownsController) _controller.dispose();
     _focusNode.dispose();
     _searchEntranceController.dispose();
     super.dispose();
   }
 
-  void _onAiModeChanged() {
-    // Alternar o motor não deve apagar as sugestões já carregadas nem
-    // interromper a pesquisa automática: AI Search também é um motor.
-    if (mounted) setState(() {});
-  }
 
   void _onQueryChanged() {
     if (mounted) setState(() {});
@@ -167,32 +160,6 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     final isUrl = _looksLikeUrl(value);
     if (!widget.isIncognito && !isUrl) searchHistoryController.add(value);
 
-    if (!isUrl && aiSearchModeEnabled.value) {
-      final aiUrl = 'looply://ai-search?q=${Uri.encodeComponent(value)}';
-      BrowserTab? tab;
-      final existingAiTabs = tabsController.tabs.where((candidate) =>
-          candidate.isIncognito == widget.isIncognito &&
-          candidate.kind != TabKind.appScreen &&
-          Uri.tryParse(candidate.url)?.scheme == 'looply' &&
-          Uri.tryParse(candidate.url)?.host == 'ai-search'
-      ).toList(growable: false);
-      if (existingAiTabs.isNotEmpty) {
-        tab = existingAiTabs.first;
-        for (final duplicate in existingAiTabs.skip(1)) {
-          tabsController.closeTab(duplicate.id);
-        }
-        tabsController.updateTab(tab.id, url: aiUrl, title: 'AI Search');
-      }
-      tab ??= tabsController.createBrowserTab(
-        aiUrl,
-        title: 'AI Search',
-        isIncognito: widget.isIncognito,
-      );
-      tabsController.activate(tab.id);
-      Navigator.of(context).popUntil((route) => route.isFirst);
-      ShellTabRequest.instance.requestBrowser(tab.id);
-      return;
-    }
 
     final url = isUrl ? _normalizeUrl(value) : activeSearchEngine.value.buildUrl(value);
     if (widget.isIncognito) {
@@ -362,14 +329,11 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           },
           icon: ValueListenableBuilder<SearchEngine>(
             valueListenable: activeSearchEngine,
-            builder: (context, engine, _) => ValueListenableBuilder<bool>(
-              valueListenable: aiSearchModeEnabled,
-              builder: (context, aiEnabled, __) => BrandSvgIcon(
-                folder: 'search-engines',
-                name: aiEnabled ? 'ai-search' : engine.name.toLowerCase().replaceAll(' ', '-'),
-                size: 21,
-                fallback: 'search-engine',
-              ),
+            builder: (context, engine, _) => BrandSvgIcon(
+              folder: 'search-engines',
+              name: engine.name.toLowerCase().replaceAll(' ', '-'),
+              size: 21,
+              fallback: 'search-engine',
             ),
           ),
         ),
@@ -715,8 +679,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     final muted = mutedText(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: bg, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: bg, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
       child: Scaffold(
         backgroundColor: bg,
         body: SafeArea(

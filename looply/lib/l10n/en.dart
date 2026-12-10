@@ -23,7 +23,7 @@ const Map<String, String> enExtraTranslations = <String, String>{
     'voice_search': 'Voice search', 'image_search': 'Image search', 'new_private_tab': 'New private tab',
     'search_history': 'Search history', 'recent_searches': 'Recent searches', 'no_saved_searches': 'No searches saved yet.',
     'search_in_page': 'Find in page', 'previous_result': 'Previous result', 'next_result': 'Next result',
-    'close_search': 'Close search', 'tabs': 'Tabs', 'new_chat': 'New chat', 'research_ai': 'AI search', 'site_info': 'Site information',
+    'close_search': 'Close search', 'tabs': 'Tabs', 'new_chat': 'New chat', 'site_info': 'Site information',
     'app_info': 'App information', 'loading_error': 'Could not load this page.', 'retry': 'Try again',
     'download_received': 'Download request received.',
   };
@@ -168,5 +168,4 @@ const Map<String, String> enTranslations = <String, String>{
   'before_publishing_note': 'Before publishing, provide a public privacy-policy URL and complete the Google Play Data safety form using the app’s actual data practices.',
   'about_privacy_text': 'BrowseIt stores browsing information such as tabs, bookmarks, history, settings and downloaded files in the app’s private storage so the app can provide its features. When you use account sign-in, synchronization, cloud backup or external search services, information required by those features may be sent to the selected provider. Incognito tabs are intended not to be added to the normal browsing history; this does not make network activity invisible to websites or network providers. You can clear browsing data and manage downloads in the app settings. This in-app summary is not a substitute for a complete, publicly hosted privacy policy that identifies all SDKs, service providers, data collected, retention periods and user rights.',
   'about_terms_text': 'Use BrowseIt lawfully and respect the terms, privacy rules and intellectual-property rights of the websites you visit. You are responsible for files you download and content you publish or share. Do not use the browser to violate the rights of others or disrupt services. Website content and services are provided by their respective operators; BrowseIt does not own or control third-party websites. Features may change as the app is updated. These general in-app terms should be reviewed and replaced or supplemented with terms appropriate to the publisher and the jurisdictions where the app is distributed.',
-  'ai_search_description': 'Search directly on the BrowseIt AI screen.',
 };

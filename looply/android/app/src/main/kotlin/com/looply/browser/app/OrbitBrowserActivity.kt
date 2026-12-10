@@ -2127,79 +2127,78 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun showInternalErrorPage(url: String, detail: String, errorCode: Int) {
-    if (!isSafeWebUrl(url)) return
-    failedNavigationUrl = url
-    currentUrl = url
-    showingInternalErrorPage = true
-    currentTitle = localizedBrowserText("Sem ligação", "Connection problem")
-    pageToolbarColor = null
-    if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
-    setProgressSmooth(100, immediate = true)
-    progress.visibility = View.GONE
+        if (!isSafeWebUrl(url)) return
+        failedNavigationUrl = url
+        currentUrl = url
+        showingInternalErrorPage = true
+        currentTitle = localizedBrowserText("Falha ao carregar", "Page load failed")
+        pageToolbarColor = null
+        if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
+        setProgressSmooth(100, immediate = true)
+        progress.visibility = View.GONE
 
-    val background = cssColor(pageBg)
-    val surface = cssColor(toolbarBg)
-    val foreground = cssColor(primaryText)
-    val muted = cssColor(secondaryText)
-    val button = cssColor(accent)
-    val safeDetail = android.text.TextUtils.htmlEncode(detail.take(180))
-    val safeUrl = android.text.TextUtils.htmlEncode(url.take(160))
-    val heading = android.text.TextUtils.htmlEncode(
-        localizedBrowserText("Não foi possível abrir esta página", "This page could not be opened")
-    )
-    val explanation = android.text.TextUtils.htmlEncode(
-        localizedBrowserText(
-            "Verifica a ligação à Internet e tenta novamente.",
-            "Check your internet connection and try again."
-        )
-    )
-    val retryLabel = android.text.TextUtils.htmlEncode(localizedBrowserText("Tentar novamente", "Try again"))
-    val homeLabel = android.text.TextUtils.htmlEncode(localizedBrowserText("Voltar ao início", "Go to home"))
-    val html = """
-        <!doctype html><html lang="${if (menuLabels.optString("appLocale", "pt").startsWith("pt")) "pt" else "en"}">
-        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-        <meta name="color-scheme" content="${if (dark) "dark" else "light"}">
-        <style>
-          *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:$background;color:$foreground;font-family:Roboto,"Arial",sans-serif}
-          body{display:flex;align-items:center;justify-content:center;padding:28px 22px}
-          main{width:100%;max-width:420px;text-align:center;background:$surface;border-radius:24px;padding:30px 22px;box-shadow:0 8px 28px rgba(0,0,0,.08)}
-          .icon-wrap{width:96px;height:96px;margin:0 auto 22px;display:block}
-          .icon-wrap circle.bg{opacity:0;animation:fade-in .4s ease forwards}
-          .wifi-stroke{stroke-dasharray:60;stroke-dashoffset:60;opacity:0;animation:draw .5s ease forwards,fade-in .01s linear forwards}
-          .wifi-stroke:nth-of-type(1){animation-delay:.15s,.15s}
-          .wifi-stroke:nth-of-type(2){animation-delay:.45s,.45s}
-          .wifi-dot{opacity:0;transform:scale(0);transform-origin:center;animation:dot-pop .35s cubic-bezier(.34,1.56,.64,1) forwards;animation-delay:.75s}
-          .wifi-cross{stroke-dasharray:76;stroke-dashoffset:76;opacity:0;animation:draw-cross .4s ease forwards,fade-in .01s linear forwards;animation-delay:1s,1s}
-          @keyframes fade-in{to{opacity:1}}
-          @keyframes draw{to{stroke-dashoffset:0;opacity:.4}}
-          @keyframes draw-cross{to{stroke-dashoffset:0;opacity:1}}
-          @keyframes dot-pop{to{opacity:.4;transform:scale(1)}}
-          h1,p,a{opacity:0;transform:translateY(8px);animation:content-in .45s ease forwards}
-          h1{animation-delay:1.2s}p.explanation{animation-delay:1.3s}p.detail{animation-delay:1.4s}a.primary{animation-delay:1.5s}a.secondary{animation-delay:1.6s}
-          @keyframes content-in{to{opacity:1;transform:translateY(0)}}
-          h1{font-size:21px;line-height:1.3;margin:0 0 10px;font-weight:700;color:$foreground}
-          p{font-size:15px;line-height:1.55;margin:0 0 18px;color:$muted}
-          .detail{font-size:12px;word-break:break-word;opacity:.8;margin:0 0 22px}
-          a{display:block;text-decoration:none;border-radius:999px;padding:14px 18px;font-size:15px;font-weight:600;margin-top:10px}
-          .primary{background:$button;color:#fff}.secondary{background:transparent;color:$foreground;border:1px solid $muted}
-        </style></head><body><main>
-          <svg class="icon-wrap" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle class="bg" cx="48" cy="48" r="48" fill="$button" fill-opacity="0.1"/>
-            <path class="wifi-stroke" d="M30 44c10-9 26-9 36 0" stroke="$button" stroke-width="4" stroke-linecap="round"/>
-            <path class="wifi-stroke" d="M37 54c6-5 16-5 22 0" stroke="$button" stroke-width="4" stroke-linecap="round"/>
-            <circle class="wifi-dot" cx="48" cy="64" r="3.5" fill="$button"/>
-            <path class="wifi-cross" d="M30 30l36 36" stroke="$button" stroke-width="4.5" stroke-linecap="round"/>
-          </svg>
-          <h1>$heading</h1><p class="explanation">$explanation</p>
-          <p class="detail">$safeUrl<br>$safeDetail · $errorCode</p>
-          <a class="primary" href="browseit://retry">$retryLabel</a>
-          <a class="secondary" href="browseit://home">$homeLabel</a>
-        </main></body></html>
-    """.trimIndent()
-    refreshTitle()
-    webView.stopLoading()
-    webView.loadDataWithBaseURL(INTERNAL_ERROR_BASE, html, "text/html", "UTF-8", null)
-}
+        val raw = detail.lowercase(Locale.ROOT)
+        val (headingText, explanationText) = when {
+            raw.contains("ssl") || raw.contains("certificado") || raw.contains("secure connection") ->
+                localizedBrowserText("Ligação não segura", "Secure connection unavailable") to
+                    localizedBrowserText("O certificado do site não pôde ser validado. Não é seguro continuar.", "The site's certificate could not be verified. It is not safe to continue.")
+            detail.startsWith("HTTP 4") ->
+                localizedBrowserText("Página indisponível", "Page unavailable") to
+                    localizedBrowserText("O servidor recusou ou não encontrou este endereço (código $errorCode).", "The server rejected or could not find this address (code $errorCode).")
+            detail.startsWith("HTTP 5") ->
+                localizedBrowserText("Servidor indisponível", "Server unavailable") to
+                    localizedBrowserText("O servidor encontrou um problema. Tenta novamente mais tarde (código $errorCode).", "The server encountered a problem. Try again later (code $errorCode).")
+            errorCode == WebViewClient.ERROR_HOST_LOOKUP ->
+                localizedBrowserText("Endereço não encontrado", "Address not found") to
+                    localizedBrowserText("Verifica o endereço e a ligação à Internet.", "Check the address and your internet connection.")
+            errorCode == WebViewClient.ERROR_CONNECT || errorCode == WebViewClient.ERROR_FAILED ->
+                localizedBrowserText("Não foi possível ligar", "Connection failed") to
+                    localizedBrowserText("O servidor não respondeu ou recusou a ligação.", "The server did not respond or refused the connection.")
+            errorCode == WebViewClient.ERROR_TIMEOUT ->
+                localizedBrowserText("A ligação demorou demasiado", "Connection timed out") to
+                    localizedBrowserText("A página demorou demasiado tempo. Verifica a rede e tenta novamente.", "The page took too long to respond. Check the network and try again.")
+            errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME || errorCode == WebViewClient.ERROR_BAD_URL ->
+                localizedBrowserText("Endereço inválido", "Invalid address") to
+                    localizedBrowserText("Este tipo de endereço não pode ser aberto no BrowseIt.", "This type of address cannot be opened in BrowseIt.")
+            else ->
+                localizedBrowserText("Não foi possível abrir esta página", "This page could not be opened") to
+                    localizedBrowserText("Verifica a ligação e tenta novamente. Se o problema continuar, o site pode estar temporariamente indisponível.", "Check the connection and try again. If the problem continues, the website may be temporarily unavailable.")
+        }
+
+        val background = cssColor(pageBg)
+        val surface = cssColor(toolbarBg)
+        val foreground = cssColor(primaryText)
+        val muted = cssColor(secondaryText)
+        val button = cssColor(accent)
+        val safeDetail = android.text.TextUtils.htmlEncode(detail.take(180))
+        val safeUrl = android.text.TextUtils.htmlEncode(url.take(180))
+        val heading = android.text.TextUtils.htmlEncode(headingText)
+        val explanation = android.text.TextUtils.htmlEncode(explanationText)
+        val retryLabel = android.text.TextUtils.htmlEncode(localizedBrowserText("Recarregar", "Reload"))
+        val homeLabel = android.text.TextUtils.htmlEncode(localizedBrowserText("Voltar ao início", "Back to home"))
+        val html = """
+            <!doctype html><html lang="${if (menuLabels.optString("appLocale", "pt").startsWith("pt")) "pt" else "en"}">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+            <meta name="color-scheme" content="${if (dark) "dark" else "light"}">
+            <style>
+              *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:$background;color:$foreground;font-family:Roboto,Arial,sans-serif}
+              body{display:flex;align-items:center;justify-content:center;padding:24px}
+              main{width:100%;max-width:420px;background:$surface;border:1px solid $muted;border-radius:15px;padding:23px 19px;text-align:left}
+              h1{font-size:20px;line-height:1.3;margin:0 0 9px;font-weight:700;color:$foreground}
+              p{font-size:14px;line-height:1.5;margin:0 0 13px;color:$muted}
+              .detail{font-size:11px;word-break:break-word;opacity:.8;margin:0 0 18px}
+              a{display:block;text-align:center;text-decoration:none;border-radius:10px;padding:12px 15px;font-size:14px;font-weight:600;margin-top:8px}
+              .primary{background:$button;color:#fff}.secondary{background:transparent;color:$foreground;border:1px solid $muted}
+            </style></head><body><main>
+              <h1>$heading</h1><p>$explanation</p><p class="detail">$safeUrl<br>$safeDetail · $errorCode</p>
+              <a class="primary" href="browseit://retry">$retryLabel</a>
+              <a class="secondary" href="browseit://home">$homeLabel</a>
+            </main></body></html>
+        """.trimIndent()
+        refreshTitle()
+        webView.stopLoading()
+        webView.loadDataWithBaseURL(INTERNAL_ERROR_BASE, html, "text/html", "UTF-8", null)
+    }
 
     private fun cssColor(color: Int): String = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and color)
 
@@ -3345,7 +3344,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val status = toolbarBg
 
         window.statusBarColor = status
-        window.navigationBarColor = pageBg
+        window.navigationBarColor = Color.TRANSPARENT
 
         val controller = WindowInsetsControllerCompat(window, root)
         controller.isAppearanceLightStatusBars = isLight(status)
@@ -3353,6 +3352,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
         }
     }
 

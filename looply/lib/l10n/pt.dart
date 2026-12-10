@@ -24,7 +24,7 @@ const Map<String, String> ptExtraTranslations = <String, String>{
     'new_private_tab': 'Novo separador anónimo', 'search_history': 'Histórico de pesquisas', 'recent_searches': 'Pesquisas recentes',
     'no_saved_searches': 'Ainda não existem pesquisas guardadas.', 'search_in_page': 'Pesquisar na página',
     'previous_result': 'Resultado anterior', 'next_result': 'Próximo resultado', 'close_search': 'Fechar pesquisa',
-    'tabs': 'Abas', 'new_chat': 'Nova conversa', 'research_ai': 'Pesquisa com IA', 'site_info': 'Informações do site',
+    'tabs': 'Abas', 'new_chat': 'Nova conversa', 'site_info': 'Informações do site',
     'app_info': 'Informações do app', 'loading_error': 'Não foi possível carregar esta página.',
     'retry': 'Tentar novamente', 'download_received': 'Pedido de transferência recebido.',
   };
@@ -170,5 +170,4 @@ const Map<String, String> ptTranslations = <String, String>{
   "open_source_licenses_subtitle": "Bibliotecas e avisos de terceiros",
   "about_privacy_text": "O BrowseIt guarda no armazenamento privado da aplicação dados necessários às suas funcionalidades, como separadores, marcadores, histórico, definições e ficheiros transferidos. Quando inicias sessão, utilizas sincronização, cópias de segurança na nuvem ou serviços de pesquisa externos, os dados necessários podem ser enviados aos respetivos fornecedores. Os separadores anónimos não são adicionados ao histórico normal, mas isso não torna a atividade invisível para os sites ou fornecedores de rede. Podes limpar os dados de navegação nas definições. Este resumo não substitui uma política pública completa que identifique os dados recolhidos, serviços utilizados, finalidades, períodos de conservação e direitos do utilizador.",
   "about_terms_text": "Utiliza o BrowseIt de forma legal e respeita os termos, as regras de privacidade e os direitos de propriedade intelectual dos sites que visitas. És responsável pelos ficheiros que transferes e pelo conteúdo que publicas ou partilhas. Não utilizes o navegador para violar direitos de terceiros ou perturbar serviços. Os sites e os respetivos conteúdos são fornecidos pelos seus operadores; o BrowseIt não é proprietário nem controla sites de terceiros. As funcionalidades podem mudar com as atualizações.",
-  'ai_search_description': 'Pesquise diretamente no ecrã de inteligência artificial do BrowseIt.',
 };

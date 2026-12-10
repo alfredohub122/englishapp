@@ -9,26 +9,33 @@ import '../widgets/app_svg_icon.dart';
 import 'news_article_screen.dart';
 
 class NewsFeedSection extends StatefulWidget {
-  const NewsFeedSection({super.key});
+  const NewsFeedSection({super.key, this.isScrolled = false, this.category, this.showCategoryBar = true});
+  final bool isScrolled;
+  final String? category;
+  final bool showCategoryBar;
 
   @override
-  State<NewsFeedSection> createState() => _NewsFeedSectionState();
+  State<NewsFeedSection> createState() => NewsFeedSectionState();
 }
 
-class _NewsFeedSectionState extends State<NewsFeedSection> {
+class NewsFeedSectionState extends State<NewsFeedSection> {
   List<NewsArticle> _articles = const <NewsArticle>[];
   bool _loading = true;
   bool _failed = false;
+  bool _loadMoreScheduled = false;
+  int _visibleCount = 12;
   String _category = 'Para si';
 
   static const List<String> _categories = <String>[
     'Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade',
   ];
 
+  String get _activeCategory => widget.category ?? _category;
+
   bool _matchesCategory(NewsArticle article) {
-    if (_category == 'Para si') return true;
+    if (_activeCategory == 'Para si') return true;
     final text = '${article.title} ${article.summary} ${article.publisher}'.toLowerCase();
-    switch (_category) {
+    switch (_activeCategory) {
       case 'Futebol':
         return RegExp(r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf)\b').hasMatch(text);
       case 'Política':
@@ -58,6 +65,19 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
     });
   }
 
+  /// Chamado pela rolagem principal: acrescenta o próximo lote sem botão
+  /// intermediário, até esgotar os artigos devolvidos pelos feeds RSS.
+  void loadMoreIfNeeded() {
+    if (!mounted || _loading || _failed || _loadMoreScheduled) return;
+    final total = _articles.where(_matchesCategory).length;
+    if (_visibleCount >= total) return;
+    _loadMoreScheduled = true;
+    setState(() => _visibleCount = (_visibleCount + 12).clamp(0, total).toInt());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMoreScheduled = false;
+    });
+  }
+
   String _relativeDate(DateTime? date) {
     if (date == null) return 'Recentemente';
     final difference = DateTime.now().difference(date.toLocal());
@@ -77,7 +97,7 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-    final surface = settingsCardColor(context);
+    final surface = widget.isScrolled ? pageBg(context) : settingsCardColor(context);
     final visibleArticles = _articles.where(_matchesCategory).toList(growable: false);
 
     if (_loading && _articles.isEmpty) {
@@ -105,25 +125,25 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
     }
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
-      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(20)),
+      padding: EdgeInsets.fromLTRB(widget.isScrolled ? 0 : 12, 5, widget.isScrolled ? 0 : 12, 5),
+      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(widget.isScrolled ? 0 : 13)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
+          if (widget.showCategoryBar) SizedBox(
             height: 42,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
                 for (final category in _categories)
                   GestureDetector(
-                    onTap: () => setState(() => _category = category),
+                    onTap: () => setState(() { _category = category; _visibleCount = 12; }),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 9),
                       child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        Text(category, style: TextStyle(color: _category == category ? text : muted, fontSize: 13, fontWeight: _category == category ? FontWeight.w700 : FontWeight.w400)),
+                        Text(category, style: TextStyle(color: _activeCategory == category ? text : muted, fontSize: 13, fontWeight: _activeCategory == category ? FontWeight.w700 : FontWeight.w400)),
                         const SizedBox(height: 7),
-                        Container(width: math.max(28.0, category.length * 6.8), height: 2.5, decoration: BoxDecoration(color: _category == category ? text : Colors.transparent, borderRadius: BorderRadius.circular(99))),
+                        Container(width: math.max(28.0, category.length * 6.8), height: 2.5, decoration: BoxDecoration(color: _activeCategory == category ? text : Colors.transparent, borderRadius: BorderRadius.circular(99))),
                       ]),
                     ),
                   ),
@@ -137,13 +157,13 @@ class _NewsFeedSectionState extends State<NewsFeedSection> {
               child: Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
             )
           else
-            for (var index = 0; index < visibleArticles.length; index++) ...[
+            for (var index = 0; index < visibleArticles.length.clamp(0, _visibleCount); index++) ...[
               _NewsTile(
                 article: visibleArticles[index],
                 relativeDate: _relativeDate(visibleArticles[index].publishedAt),
                 onTap: () => _open(visibleArticles[index]),
               ),
-              if (index < visibleArticles.length - 1)
+              if (index < visibleArticles.length.clamp(0, _visibleCount) - 1)
                 Divider(height: 1, indent: 2, endIndent: 2, color: lineColor(context)),
             ],
         ],

@@ -95,11 +95,21 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: settingsCardColor(context),
+      backgroundColor: Colors.transparent,
       showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(13)),
+      ),
       builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) {
         final busy = _busy.contains(model.id);
-        return SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        return Material(
+          color: settingsCardColor(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+            side: BorderSide(color: Theme.of(context).dividerColor.withOpacity(.35)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [Container(width: 54, height: 54, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(15)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 31, fallback: 'ai-models'))), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 19, fontWeight: FontWeight.w700)), Text('${model.parameters} parâmetros · ${model.quantization}', style: TextStyle(color: mutedText(context), fontSize: 12))]))]),
           const SizedBox(height: 16),
           Text(model.description, style: TextStyle(color: mainText(context), fontSize: 14, height: 1.5)),
@@ -111,7 +121,8 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
           else if (selected) const _ActionButton(label: 'Modelo selecionado', icon: 'check', enabled: false)
           else _ActionButton(label: 'Usar este modelo', icon: 'play', onTap: () async { await _activate(model); if (mounted) setSheetState(() {}); }),
           if (installed) ...[const SizedBox(height: 7), GestureDetector(onTap: () async { Navigator.pop(sheetContext); await _delete(model); }, child: const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Center(child: Text('Apagar modelo', style: TextStyle(color: Color(0xFFE34B4B), fontWeight: FontWeight.w600)))))],
-        ])));
+        ]))),
+        );
       }),
     );
   }
@@ -147,7 +158,7 @@ class _ModelRow extends StatelessWidget {
   final bool installed, selected, busy;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16)), child: Row(children: [Container(width: 43, height: 43, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 24, fallback: 'ai-models'))), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)), const SizedBox(height: 3), Text('${model.parameters} · ${model.sizeLabel}', style: TextStyle(color: mutedText(context), fontSize: 11))])), if (selected) const Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)) else if (busy) const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) else if (installed) const AppSvgIcon('check', color: Color(0xFF23956F), size: 19) else AppSvgIcon('chevron-right', color: mutedText(context), size: 19)])));
+  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13)), child: Row(children: [Container(width: 43, height: 43, decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(12)), child: Center(child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 24, fallback: 'ai-models'))), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(model.name, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)), const SizedBox(height: 3), Text('${model.parameters} · ${model.sizeLabel}', style: TextStyle(color: mutedText(context), fontSize: 11))])), if (selected) const Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)) else if (busy) const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) else if (installed) const AppSvgIcon('check', color: Color(0xFF23956F), size: 19) else AppSvgIcon('chevron-right', color: mutedText(context), size: 19)])));
 }
 
 class _ModelTag extends StatelessWidget {

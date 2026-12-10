@@ -7,6 +7,7 @@ import '../models.dart';
 import '../services/catalog_api.dart';
 import '../theme.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/looply_popup.dart';
 
 const MethodChannel _nativeGameChannel = MethodChannel('looply/native_ui');
 
@@ -138,16 +139,15 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
         leading: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: const AppMaterialIcon(AppIcons.arrowLeft)),
         actions: [
           IconButton(onPressed: () => _showMessage('A lista de desejos estará disponível numa atualização futura.'), icon: const AppMaterialIcon(AppIcons.bookmarkSimple)),
-          PopupMenuButton<String>(
+          LooplyPopupMenuButton<String>(
+            actions: <LooplyPopupAction<String>>[
+              LooplyPopupAction(value: 'share', icon: AppIcons.share, label: 'Partilhar'),
+              LooplyPopupAction(value: 'refresh', icon: AppIcons.arrowClockwise, label: 'Verificar instalação'),
+            ],
             onSelected: (value) {
               if (value == 'refresh') _checkInstalled();
               if (value == 'share') _showMessage('Partilha de jogos estará disponível numa atualização futura.');
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'share', child: Text('Partilhar')),
-              PopupMenuItem(value: 'refresh', child: Text('Verificar instalação')),
-            ],
-            icon: const AppMaterialIcon(AppIcons.dotsThreeVertical),
           ),
           const SizedBox(width: 6),
         ],

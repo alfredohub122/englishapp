@@ -39,8 +39,10 @@ import android.content.ContentValues
 import android.content.ContentUris
 import android.database.Cursor
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import android.os.Environment
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import android.content.SharedPreferences
 import android.os.Build
@@ -54,7 +56,6 @@ import android.view.MenuItem
 import android.view.SubMenu
 import android.view.ViewGroup
 import android.view.View
-import android.widget.ImageView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.FrameLayout
@@ -68,7 +69,6 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SwitchCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
@@ -86,8 +86,12 @@ class MainActivity : FlutterFragmentActivity() {
         private const val PREFS_NAME = "FlutterSharedPreferences"
         private const val PREF_THEME_MODE = "flutter.looply_theme_mode"
         private const val ORBIT_BROWSER_REQUEST_CODE = 7418
+        private const val STATUS_TREE_REQUEST_CODE = 7621
+        private const val DOCUMENTS_TREE_REQUEST_CODE = 7622
+        private const val STORAGE_ACCESS_PREFS = "browseit_storage_access_v1"
+        private const val PREF_STATUS_TREE_URI = "whatsapp_status_tree_uri"
+        private const val PREF_DOCUMENTS_TREE_URI = "documents_tree_uri"
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7403
-        private const val PREF_AI_SEARCH_ENABLED = "looply_ai_search_enabled"
         private const val ORBIT_TAB_STATE_PREFS = "looply_orbit_native_tab_state_v1"
         private const val MAX_ORBIT_STATE_CHARS = 3_000_000
         private var nativeDownloadChannel: MethodChannel? = null
@@ -130,13 +134,13 @@ class MainActivity : FlutterFragmentActivity() {
     private val webPermissionPreferences by lazy {
         getSharedPreferences("browseit_web_permissions", Context.MODE_PRIVATE)
     }
-    private val nativeUiPreferences by lazy {
-        getSharedPreferences("looply_native_ui", Context.MODE_PRIVATE)
-    }
     private val runtimePermissionRequestCode = 7401
     private var pendingOrbitBrowserResult: MethodChannel.Result? = null
+    private var pendingStatusTreeResult: MethodChannel.Result? = null
+    private var pendingDocumentsTreeResult: MethodChannel.Result? = null
+    private var pendingDocumentsOffset: Int = 0
+    private var pendingDocumentsLimit: Int = 80
     private var nativeStatsChannel: MethodChannel? = null
-    private var nativeUiChannel: MethodChannel? = null
     private var mediaLibraryChannel: MethodChannel? = null
     private var mediaPlayerChannel: MethodChannel? = null
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
@@ -189,7 +193,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        nativeUiChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         nativeDownloadBridgeReady = false
         nativeDownloadChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/native_downloads").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -286,6 +289,29 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 } catch (error: Exception) {
                     result.error("browser_extension_error", error.message ?: "Não foi possível gerir o script.", null)
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "browseit/status_saver")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAvailableStatuses" -> getAvailableStatuses(result)
+                    "getSavedStatuses" -> result.success(readSavedStatuses())
+                    "saveStatus" -> saveCachedStatus(call, result)
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/document_library")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "query" -> queryDocumentLibrary(
+                        call.argument<Int>("offset") ?: 0,
+                        call.argument<Int>("limit") ?: 80,
+                        result,
+                    )
+                    "open" -> openDocumentLibraryItem(call, result)
+                    else -> result.notImplemented()
                 }
             }
 
@@ -401,7 +427,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
 
-        nativeUiChannel?.setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
                 when (call.method) {
                     "setAppThemeMode" -> {
                         val mode = call.argument<String>("mode") ?: "system"
@@ -434,7 +460,6 @@ class MainActivity : FlutterFragmentActivity() {
                     "showNativeDrawer" -> showNativeDrawer(call, result)
                     "isDefaultBrowser" -> result.success(isDefaultBrowser())
                     "requestDefaultBrowser" -> result.success(requestDefaultBrowser())
-                    "getAiSearchEnabled" -> result.success(readAiSearchEnabled())
                     else -> result.notImplemented()
                 }
             }
@@ -544,7 +569,6 @@ class MainActivity : FlutterFragmentActivity() {
         deviceAuthenticationResult = null
         deviceBiometricPrompt = null
         nativeStatsChannel = null
-        nativeUiChannel = null
         mediaLibraryChannel = null
         mediaPlayerChannel = null
         nativeDownloadChannel = null
@@ -584,19 +608,6 @@ class MainActivity : FlutterFragmentActivity() {
             .getBoolean("flutter.looply_theme_pure_dark", false)
     }
 
-    private fun readAiSearchEnabled(): Boolean {
-        return nativeUiPreferences.getBoolean(PREF_AI_SEARCH_ENABLED, false)
-    }
-
-    private fun writeAiSearchEnabled(enabled: Boolean) {
-        nativeUiPreferences.edit().putBoolean(PREF_AI_SEARCH_ENABLED, enabled).apply()
-        try {
-            nativeUiChannel?.invokeMethod("aiSearchEnabledChanged", enabled)
-        } catch (_: RuntimeException) {
-            // A tela Flutter pode não estar anexada no momento da alteração.
-        }
-    }
-
     private fun applyApplicationNightMode(mode: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val nightMode = when (mode) {
@@ -629,15 +640,27 @@ class MainActivity : FlutterFragmentActivity() {
         }
         window.setBackgroundDrawable(ColorDrawable(background))
         window.statusBarColor = background
-        window.navigationBarColor = background
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             @Suppress("DEPRECATION")
-            var flags = window.decorView.systemUiVisibility
+            var flags = window.decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 flags = if (dark) {
                     flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
                 } else {
                     flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                flags = if (dark) {
+                    flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                } else {
+                    flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 }
             }
             @Suppress("DEPRECATION")
@@ -930,6 +953,57 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated in Android API; retained for Flutter compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == STATUS_TREE_REQUEST_CODE) {
+            val callback = pendingStatusTreeResult
+            pendingStatusTreeResult = null
+            val treeUri = data?.data
+            if (resultCode == android.app.Activity.RESULT_OK && treeUri != null) {
+                persistTreePermission(treeUri, data?.flags ?: 0)
+                storageAccessPreferences().edit().putString(PREF_STATUS_TREE_URI, treeUri.toString()).apply()
+                nativeMediaScope.launch {
+                    val statuses = runCatching { readAvailableStatuses(treeUri) }.getOrDefault(emptyList())
+                    runOnUiThread { callback?.success(statuses) }
+                }
+            } else {
+                callback?.error(
+                    "status_folder_not_selected",
+                    "Seleciona a pasta .Statuses do WhatsApp (ou a pasta Media que a contém) para consultar os estados já carregados.",
+                    null,
+                )
+            }
+            return
+        }
+
+        if (requestCode == DOCUMENTS_TREE_REQUEST_CODE) {
+            val callback = pendingDocumentsTreeResult
+            pendingDocumentsTreeResult = null
+            val treeUri = data?.data
+            if (resultCode == android.app.Activity.RESULT_OK && treeUri != null) {
+                persistTreePermission(treeUri, data?.flags ?: 0)
+                storageAccessPreferences().edit().putString(PREF_DOCUMENTS_TREE_URI, treeUri.toString()).apply()
+                val offset = pendingDocumentsOffset
+                val limit = pendingDocumentsLimit
+                nativeMediaScope.launch {
+                    try {
+                        val documents = readDocumentLibrary(treeUri, offset, limit)
+                        runOnUiThread { callback?.success(documents) }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            callback?.error("document_query_failed", error.message ?: "Não foi possível consultar a pasta selecionada.", null)
+                        }
+                    }
+                }
+            } else {
+                callback?.error(
+                    "document_folder_not_selected",
+                    "Seleciona uma pasta do armazenamento (por exemplo, Armazenamento interno) para listar os documentos disponíveis.",
+                    null,
+                )
+            }
+            return
+        }
+
         if (requestCode != ORBIT_BROWSER_REQUEST_CODE) return
         val callback = pendingOrbitBrowserResult
         pendingOrbitBrowserResult = null
@@ -992,6 +1066,286 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (error: Exception) {
             pendingOrbitBrowserResult = null
             result.error("native_browser_unavailable", error.message, null)
+        }
+    }
+
+    private fun storageAccessPreferences(): SharedPreferences =
+        getSharedPreferences(STORAGE_ACCESS_PREFS, Context.MODE_PRIVATE)
+
+    private fun persistTreePermission(uri: Uri, returnedFlags: Int) {
+        val requested = returnedFlags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val flags = if (requested == 0) Intent.FLAG_GRANT_READ_URI_PERMISSION else requested
+        runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+    }
+
+    private fun launchTreePicker(requestCode: Int, result: MethodChannel.Result): Boolean {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        }
+        return try {
+            startActivityForResult(intent, requestCode)
+            true
+        } catch (error: Exception) {
+            result.error("storage_picker_unavailable", error.message ?: "O seletor de pastas do Android não está disponível.", null)
+            false
+        }
+    }
+
+    private fun getAvailableStatuses(result: MethodChannel.Result) {
+        val rawTree = storageAccessPreferences().getString(PREF_STATUS_TREE_URI, null)
+        if (rawTree.isNullOrBlank()) {
+            if (pendingStatusTreeResult != null) {
+                result.error("status_picker_busy", "O seletor de pastas já está aberto.", null)
+                return
+            }
+            pendingStatusTreeResult = result
+            if (!launchTreePicker(STATUS_TREE_REQUEST_CODE, result)) pendingStatusTreeResult = null
+            return
+        }
+        val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull()
+        if (treeUri == null) {
+            storageAccessPreferences().edit().remove(PREF_STATUS_TREE_URI).apply()
+            getAvailableStatuses(result)
+            return
+        }
+        nativeMediaScope.launch {
+            try {
+                val rows = readAvailableStatuses(treeUri)
+                runOnUiThread { result.success(rows) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("status_query_failed", error.message ?: "Não foi possível ler a pasta de estados selecionada.", null)
+                }
+            }
+        }
+    }
+
+    private fun readDocumentChildren(treeUri: Uri, parentDocumentId: String): List<Map<String, Any?>> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocumentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        val rows = ArrayList<Map<String, Any?>>()
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            val modifiedColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            while (cursor.moveToNext()) {
+                val id = if (idColumn >= 0) cursor.getString(idColumn).orEmpty() else ""
+                if (id.isBlank()) continue
+                rows.add(hashMapOf(
+                    "id" to id,
+                    "name" to if (nameColumn >= 0) cursor.getString(nameColumn).orEmpty() else "",
+                    "mimeType" to if (mimeColumn >= 0) cursor.getString(mimeColumn).orEmpty() else "application/octet-stream",
+                    "size" to if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) cursor.getLong(sizeColumn) else 0L,
+                    "modifiedAt" to if (modifiedColumn >= 0 && !cursor.isNull(modifiedColumn)) cursor.getLong(modifiedColumn) else 0L,
+                ))
+            }
+        }
+        return rows
+    }
+
+    private fun readAvailableStatuses(treeUri: Uri): List<Map<String, Any?>> {
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        var statusFolderId = rootId
+        if (!rootId.substringAfterLast('/').equals(".Statuses", ignoreCase = true)) {
+            val queue = ArrayDeque<Pair<String, Int>>()
+            val visited = HashSet<String>()
+            queue.add(rootId to 0)
+            var found: String? = null
+            var scanned = 0
+            while (queue.isNotEmpty() && scanned < 500 && found == null) {
+                val (parentId, depth) = queue.removeFirst()
+                if (!visited.add(parentId) || depth > 4) continue
+                val children = readDocumentChildren(treeUri, parentId)
+                scanned += children.size
+                for (child in children) {
+                    val childId = child["id"]?.toString().orEmpty()
+                    val childName = child["name"]?.toString().orEmpty()
+                    val childMime = child["mimeType"]?.toString().orEmpty()
+                    if (childName.equals(".Statuses", true) || childName.equals("Statuses", true)) {
+                        found = childId
+                        break
+                    }
+                    if (childMime == DocumentsContract.Document.MIME_TYPE_DIR && depth < 4) {
+                        queue.add(childId to (depth + 1))
+                    }
+                }
+            }
+            statusFolderId = found ?: rootId
+        }
+
+        return readDocumentChildren(treeUri, statusFolderId).mapNotNull { row ->
+            val name = row["name"]?.toString().orEmpty()
+            val rawMime = row["mimeType"]?.toString().orEmpty()
+            val mime = rawMime.ifBlank {
+                android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase(Locale.ROOT)).orEmpty()
+            }
+            if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@mapNotNull null
+            val documentId = row["id"]?.toString().orEmpty()
+            val contentUri = runCatching { DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId) }.getOrNull()
+                ?: return@mapNotNull null
+            hashMapOf<String, Any?>(
+                "id" to documentId,
+                "uri" to contentUri.toString(),
+                "name" to name,
+                "mimeType" to mime,
+                "size" to (row["size"] as? Long ?: 0L),
+            )
+        }.sortedByDescending { it["name"]?.toString().orEmpty() }
+    }
+
+    private fun readSavedStatuses(): List<Map<String, Any?>> {
+        val directory = File(filesDir, "browseit-statuses")
+        if (!directory.exists()) return emptyList()
+        return directory.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }?.map { file ->
+            val mime = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)).orEmpty()
+            hashMapOf<String, Any?>(
+                "id" to file.absolutePath,
+                "uri" to Uri.fromFile(file).toString(),
+                "path" to file.absolutePath,
+                "name" to file.name,
+                "mimeType" to mime,
+                "size" to file.length(),
+            )
+        } ?: emptyList()
+    }
+
+    private fun saveCachedStatus(call: MethodCall, result: MethodChannel.Result) {
+        val rawUri = call.argument<String>("uri")?.takeIf { it.isNotBlank() }
+        if (rawUri == null) {
+            result.error("invalid_status_uri", "O estado não contém um endereço válido.", null)
+            return
+        }
+        nativeMediaScope.launch {
+            try {
+                val sourceUri = Uri.parse(rawUri)
+                val requestedName = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: "whatsapp-status"
+                val safeName = requestedName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "whatsapp-status" }
+                val directory = File(filesDir, "browseit-statuses").apply { mkdirs() }
+                val target = File(directory, "${System.currentTimeMillis()}-$safeName")
+                val input = contentResolver.openInputStream(sourceUri)
+                    ?: throw IllegalStateException("O Android não conseguiu ler o estado em cache.")
+                input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
+                val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                    ?: contentResolver.getType(sourceUri).orEmpty()
+                val payload = hashMapOf<String, Any?>(
+                    "id" to target.absolutePath,
+                    "uri" to Uri.fromFile(target).toString(),
+                    "path" to target.absolutePath,
+                    "name" to target.name,
+                    "mimeType" to mime,
+                    "size" to target.length(),
+                )
+                runOnUiThread { result.success(payload) }
+            } catch (error: Exception) {
+                runOnUiThread { result.error("status_save_failed", error.message ?: "Não foi possível copiar o estado.", null) }
+            }
+        }
+    }
+
+    private fun queryDocumentLibrary(offset: Int, limit: Int, result: MethodChannel.Result) {
+        val rawTree = storageAccessPreferences().getString(PREF_DOCUMENTS_TREE_URI, null)
+        if (rawTree.isNullOrBlank()) {
+            if (pendingDocumentsTreeResult != null) {
+                result.error("documents_picker_busy", "O seletor de pastas já está aberto.", null)
+                return
+            }
+            pendingDocumentsOffset = offset.coerceAtLeast(0)
+            pendingDocumentsLimit = limit.coerceIn(1, 100)
+            pendingDocumentsTreeResult = result
+            if (!launchTreePicker(DOCUMENTS_TREE_REQUEST_CODE, result)) pendingDocumentsTreeResult = null
+            return
+        }
+        val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull()
+        if (treeUri == null) {
+            storageAccessPreferences().edit().remove(PREF_DOCUMENTS_TREE_URI).apply()
+            queryDocumentLibrary(offset, limit, result)
+            return
+        }
+        nativeMediaScope.launch {
+            try {
+                val page = readDocumentLibrary(treeUri, offset, limit)
+                runOnUiThread { result.success(page) }
+            } catch (error: Exception) {
+                runOnUiThread { result.error("document_query_failed", error.message ?: "Não foi possível consultar os documentos.", null) }
+            }
+        }
+    }
+
+    private fun readDocumentLibrary(treeUri: Uri, offset: Int, limit: Int): List<Map<String, Any?>> {
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        val queue = ArrayDeque<Pair<String, Int>>()
+        val visited = HashSet<String>()
+        val documents = ArrayList<Map<String, Any?>>()
+        queue.add(rootId to 0)
+        var scanned = 0
+        val maxScanned = 5000
+        val maxDepth = 6
+        val allowedExtensions = setOf(
+            "pdf", "txt", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+            "csv", "md", "odt", "ods", "odp", "epub", "zip", "json", "xml",
+        )
+        while (queue.isNotEmpty() && scanned < maxScanned) {
+            val (parentId, depth) = queue.removeFirst()
+            if (!visited.add(parentId) || depth > maxDepth) continue
+            val children = readDocumentChildren(treeUri, parentId)
+            scanned += children.size
+            for (row in children) {
+                val id = row["id"]?.toString().orEmpty()
+                val name = row["name"]?.toString().orEmpty()
+                val mime = row["mimeType"]?.toString().orEmpty()
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    if (depth < maxDepth && name != "Android" && !name.startsWith(".")) queue.add(id to (depth + 1))
+                    continue
+                }
+                val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                if (extension !in allowedExtensions) continue
+                val uri = runCatching { DocumentsContract.buildDocumentUriUsingTree(treeUri, id) }.getOrNull() ?: continue
+                val resolvedMime = mime.ifBlank {
+                    android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension).orEmpty()
+                }
+                documents.add(hashMapOf(
+                    "id" to id,
+                    "uri" to uri.toString(),
+                    "name" to name,
+                    "mimeType" to resolvedMime,
+                    "size" to (row["size"] as? Long ?: 0L),
+                    "modifiedAt" to (row["modifiedAt"] as? Long ?: 0L),
+                ))
+            }
+        }
+        return documents.sortedByDescending { (it["modifiedAt"] as? Long) ?: 0L }
+            .drop(offset.coerceAtLeast(0))
+            .take(limit.coerceIn(1, 100))
+    }
+
+    private fun openDocumentLibraryItem(call: MethodCall, result: MethodChannel.Result) {
+        val rawUri = call.argument<String>("uri")?.takeIf { it.isNotBlank() }
+        if (rawUri == null) {
+            result.error("invalid_document_uri", "O documento não contém um endereço válido.", null)
+            return
+        }
+        try {
+            val uri = Uri.parse(rawUri)
+            val name = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: "document"
+            val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                ?: contentResolver.getType(uri).orEmpty()
+            val cached = copyUriToViewerCache(uri, name)
+            launchNativeViewer(cached, name, mime, result)
+        } catch (error: Exception) {
+            result.error("document_open_failed", error.message ?: "Não foi possível abrir o documento.", null)
         }
     }
 
@@ -1588,7 +1942,6 @@ class MainActivity : FlutterFragmentActivity() {
             result.error("invalid_popup", "Os itens ou a âncora do menu são inválidos.", null)
             return
         }
-        val includeAiToggle = call.argument<Boolean>("includeAiToggle") ?: false
 
         val content = findViewById<ViewGroup>(android.R.id.content)
         val flutterView = findFlutterView(content) ?: content
@@ -1637,11 +1990,6 @@ class MainActivity : FlutterFragmentActivity() {
             result.success(value)
         }
 
-        if (includeAiToggle) {
-            val aiItem = menu.add(0, 1, 0, "Pesquisa com IA")
-            inflateSwitchActionView(themedContext, aiItem, dark)
-        }
-
         items.forEachIndexed { index, item ->
             val menuItem = menu.add(0, index + 100, index + 1, item["label"]?.toString().orEmpty())
             val iconBytes = item["icon"] as? ByteArray
@@ -1664,22 +2012,13 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         popupMenu.setOnMenuItemClickListener { clicked ->
-            when {
-                clicked.itemId == 1 -> {
-                    // O próprio clique no item alterna o switch; o listener do
-                    // switch (definido em inflateSwitchActionView) trata da
-                    // persistência. Aqui apenas evitamos fechar prematuramente
-                    // sem reportar nada ao Flutter.
-                    val switchView = clicked.actionView?.findViewById<SwitchCompat>(R.id.popup_switch_item_toggle)
-                    switchView?.toggle()
-                    false
-                }
-                clicked.itemId >= 100 -> {
-                    val chosen = items[clicked.itemId - 100]
-                    finish(chosen["value"])
-                    true
-                }
-                else -> false
+            if (clicked.itemId >= 100) {
+                val index = clicked.itemId - 100
+                val chosen = items.getOrNull(index)
+                finish(chosen?.get("value"))
+                true
+            } else {
+                false
             }
         }
         popupMenu.setOnDismissListener {
@@ -1762,39 +2101,6 @@ class MainActivity : FlutterFragmentActivity() {
             resolveOnce(null)
         }
         popup.showAtLocation(root, Gravity.START or Gravity.TOP, 0, 0)
-    }
-
-    private fun inflateSwitchActionView(themedContext: Context, item: MenuItem, dark: Boolean) {
-        val inflater = LayoutInflater.from(themedContext)
-        val view = inflater.inflate(R.layout.popup_menu_switch_item, null, false)
-        val icon = view.findViewById<ImageView>(R.id.popup_switch_item_icon)
-        val label = view.findViewById<TextView>(R.id.popup_switch_item_label)
-        val toggle = view.findViewById<SwitchCompat>(R.id.popup_switch_item_toggle)
-
-        val textColor = if (dark) Color.rgb(230, 230, 232) else Color.rgb(32, 33, 36)
-        val iconTint = if (dark) Color.rgb(178, 180, 184) else Color.rgb(95, 99, 104)
-
-        label.text = "Pesquisa com IA"
-        label.setTextColor(textColor)
-        icon.setImageDrawable(
-            MaterialSymbolsRounded.bitmapDrawable(
-                this,
-                "search",
-                iconTint,
-                dpToPx(24),
-            )
-        )
-        toggle.isChecked = readAiSearchEnabled()
-        toggle.setOnCheckedChangeListener { _, isChecked ->
-            writeAiSearchEnabled(isChecked)
-        }
-        // O clique em qualquer parte da linha também alterna o switch,
-        // replicando o comportamento dos itens equivalentes na tela de
-        // Definições (toque na linha inteira, não só no controlo).
-        view.setOnClickListener { toggle.toggle() }
-
-        item.actionView = view
-        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
     }
 
     private fun FrameLayoutParamsAt(x: Int, y: Int, width: Int, height: Int): ViewGroup.LayoutParams {

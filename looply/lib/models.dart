@@ -56,9 +56,6 @@ final ValueNotifier<bool> navigationAcceleratorEnabled = ValueNotifier<bool>(tru
 final ValueNotifier<bool> forceDarkWebsitesEnabled = ValueNotifier<bool>(false);
 final ValueNotifier<bool> siteThemeFollowsAppEnabled = ValueNotifier<bool>(true);
 final ValueNotifier<bool> adaptiveToolbarColorEnabled = ValueNotifier<bool>(false);
-final ValueNotifier<bool> aiSearchModeEnabled = ValueNotifier<bool>(false);
-// AssistiveTouch fica ativo por padrão e pode ser desligado nas Definições.
-final ValueNotifier<bool> assistiveTouchEnabled = ValueNotifier<bool>(true);
 
 bool _runtimePreferenceListenersAttached = false;
 
@@ -70,8 +67,6 @@ Future<void> restoreRuntimeSettings() async {
     forceDarkWebsitesEnabled.value = prefs.getBool('looply_force_dark_websites') ?? false;
     siteThemeFollowsAppEnabled.value = prefs.getBool('looply_site_theme_follows_app') ?? true;
     adaptiveToolbarColorEnabled.value = prefs.getBool('looply_adaptive_toolbar_color') ?? false;
-    aiSearchModeEnabled.value = prefs.getBool('looply_ai_search_mode') ?? false;
-    assistiveTouchEnabled.value = prefs.getBool('browseit_assistive_touch_enabled') ?? true;
     if (_runtimePreferenceListenersAttached) return;
     _runtimePreferenceListenersAttached = true;
     void persist(String key, ValueNotifier<bool> notifier) {
@@ -82,8 +77,6 @@ Future<void> restoreRuntimeSettings() async {
     persist('looply_force_dark_websites', forceDarkWebsitesEnabled);
     persist('looply_site_theme_follows_app', siteThemeFollowsAppEnabled);
     persist('looply_adaptive_toolbar_color', adaptiveToolbarColorEnabled);
-    persist('looply_ai_search_mode', aiSearchModeEnabled);
-    persist('browseit_assistive_touch_enabled', assistiveTouchEnabled);
   } catch (_) {}
 }
 
@@ -530,7 +523,7 @@ const List<QuickSite> allSites = <QuickSite>[
   QuickSite(name: 'ANGOP', url: 'https://www.angop.ao', category: SiteCategory.noticias),
   QuickSite(name: 'Google', url: 'https://www.google.com', category: SiteCategory.destaque),
   QuickSite(name: 'Wikipedia', url: 'https://www.wikipedia.org', category: SiteCategory.produtividade),
-  QuickSite(name: 'WeScore', url: 'https://www.wescore.com', category: SiteCategory.entretenimento),
+  QuickSite(name: 'BrowseIt AI', url: 'browseit://ai', category: SiteCategory.ia),
   QuickSite(name: 'BantuBet', url: 'https://www.bantubet.com', category: SiteCategory.apostas),
   QuickSite(name: 'PremierBet', url: 'https://www.premierbet.com', category: SiteCategory.apostas),
 ];
@@ -558,6 +551,9 @@ class CustomSitesController extends ChangeNotifier {
           final name = item['name'];
           final url = item['url'];
           if (name is! String || url is! String) return null;
+          // Remove the old AI Search shortcut. BrowseIt AI is now a built-in
+          // application card and must not be duplicated as a custom website.
+          if (url.trim().toLowerCase() == 'looply://ai-search') return null;
           return QuickSite(
             name: name,
             url: url,
@@ -800,6 +796,10 @@ class TabsController extends ChangeNotifier {
           final kindName = item['kind'];
           final url = item['url'];
           if (id is! String || kindName is! String || url is! String) continue;
+          if (url.trim().toLowerCase() == 'looply://ai-search') {
+            unawaited(_deleteTabSnapshot(id));
+            continue;
+          }
           TabKind? kind;
           for (final candidate in TabKind.values) {
             if (candidate.name == kindName) { kind = candidate; break; }

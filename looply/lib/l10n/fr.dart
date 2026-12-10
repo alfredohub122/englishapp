@@ -23,7 +23,7 @@ const Map<String, String> frExtraTranslations = <String, String>{
     'voice_search': 'Recherche vocale', 'image_search': 'Recherche par image', 'new_private_tab': 'Nouvel onglet privé',
     'search_history': 'Historique de recherche', 'recent_searches': 'Recherches récentes', 'no_saved_searches': 'Aucune recherche enregistrée.',
     'search_in_page': 'Rechercher dans la page', 'previous_result': 'Résultat précédent', 'next_result': 'Résultat suivant',
-    'close_search': 'Fermer la recherche', 'tabs': 'Onglets', 'new_chat': 'Nouvelle conversation', 'research_ai': 'Recherche IA', 'site_info': 'Informations du site',
+    'close_search': 'Fermer la recherche', 'tabs': 'Onglets', 'new_chat': 'Nouvelle conversation', 'site_info': 'Informations du site',
     'app_info': 'Informations sur l’application', 'loading_error': 'Impossible de charger cette page.', 'retry': 'Réessayer',
     'download_received': 'Demande de téléchargement reçue.',
   };
@@ -157,5 +157,4 @@ const Map<String, String> frTranslations = <String, String>{
   "open_source_licenses_subtitle": "Bibliothèques et mentions de tiers",
   "about_privacy_text": "BrowseIt conserve dans l’espace privé de l’application les données nécessaires à ses fonctions, notamment les onglets, les favoris, l’historique, les paramètres et les fichiers téléchargés. Lorsque vous vous connectez, utilisez la synchronisation, une sauvegarde cloud ou des services de recherche externes, les données nécessaires peuvent être transmises aux fournisseurs concernés. Les onglets privés ne sont pas ajoutés à l’historique normal, mais cela ne rend pas l’activité invisible aux sites Web ou aux fournisseurs réseau. Vous pouvez effacer les données de navigation dans les paramètres. Ce résumé ne remplace pas une politique de confidentialité publique complète précisant les données collectées, les services, les finalités, les durées de conservation et les droits des utilisateurs.",
   "about_terms_text": "Utilisez BrowseIt conformément à la loi et respectez les conditions, les règles de confidentialité et les droits de propriété intellectuelle des sites visités. Vous êtes responsable des fichiers téléchargés et des contenus publiés ou partagés. N’utilisez pas le navigateur pour porter atteinte aux droits d’autrui ou perturber des services. Les sites et leurs contenus relèvent de leurs opérateurs respectifs ; BrowseIt ne les possède pas et ne les contrôle pas. Les fonctionnalités peuvent évoluer avec les mises à jour.",
-  'ai_search_description': 'Recherchez directement depuis l’écran d’intelligence artificielle de BrowseIt.',
 };

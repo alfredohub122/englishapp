@@ -40,6 +40,48 @@ class BrowseItCloudSync {
     return <String, String>{'Authorization': 'Bearer $token'};
   }
 
+  /// Dados por utilizador para sincronizar comentários/reação entre os
+  /// dispositivos da mesma conta. Sem sessão/Worker, o app permanece local.
+  static Future<Map<String, dynamic>?> readUserData(String namespace) async {
+    if (!isConfigured || !_validNamespace(namespace)) return null;
+    final token = await _secureStorage.read(key: _sessionKey);
+    if (token == null || token.isEmpty) return null;
+    final response = await http.get(
+      _uri('/api/v1/me/data/$namespace'),
+      headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 10));
+    if (response.statusCode == 401) {
+      await _secureStorage.delete(key: _sessionKey);
+      return null;
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) return null;
+    final data = _decode(response)['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : null;
+  }
+
+  static Future<bool> writeUserData(String namespace, Map<String, dynamic> data) async {
+    if (!isConfigured || !_validNamespace(namespace)) return false;
+    final token = await _secureStorage.read(key: _sessionKey);
+    if (token == null || token.isEmpty) return false;
+    final response = await http.put(
+      _uri('/api/v1/me/data/$namespace'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'data': data}),
+    ).timeout(const Duration(seconds: 10));
+    if (response.statusCode == 401) {
+      await _secureStorage.delete(key: _sessionKey);
+      return false;
+    }
+    return response.statusCode >= 200 && response.statusCode < 300;
+  }
+
+  static bool _validNamespace(String value) =>
+      RegExp(r'^[A-Za-z0-9._-]{1,64}$').hasMatch(value);
+
   static Future<String?> createAuthChallenge() async {
     if (!isConfigured) return null;
     final response = await http

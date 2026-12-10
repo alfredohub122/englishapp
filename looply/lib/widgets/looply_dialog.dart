@@ -13,11 +13,7 @@ class LooplyDialogAction<T> {
   final bool isDestructive;
 }
 
-/// Usa a rota padrão showDialog e o AlertDialog Material 3 do tema do BrowseIt.
-/// Não define transições próprias; a rota mantém a animação Material nativa.
-/// A status bar não é mais escurecida manualmente: o comportamento padrão
-/// do Flutter (barrier escurece só o conteúdo, status bar fica como estava)
-/// foi restaurado.
+/// Apresenta confirmações como paper sheets inferiores do BrowseIt.
 Future<T?> showLooplyDialog<T>({
   required BuildContext context,
   required String title,
@@ -50,8 +46,11 @@ Future<T?> showLooplyDialog<T>({
         child: Material(
           color: surface,
           surfaceTintColor: Colors.transparent,
-          elevation: 18,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: lineColor(sheetContext).withOpacity(.65), width: .8),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+          ),
           clipBehavior: Clip.antiAlias,
           child: SafeArea(
             top: false,
@@ -252,19 +251,21 @@ class _LooplyPromptComposerState extends State<LooplyPromptComposer> {
 }
 
 
-/// Envolve conteúdo de bottom sheets num painel flutuante, afastado de todas
-/// as margens da janela, com a mesma família de cantos do AssistiveTouch.
+/// Surface comum das folhas inferiores, alinhada ao fundo e com contorno discreto.
 class LooplyFloatingModalFrame extends StatelessWidget {
-  const LooplyFloatingModalFrame({super.key, required this.child, this.margin = const EdgeInsets.all(12)});
+  const LooplyFloatingModalFrame({super.key, required this.child, this.margin = EdgeInsets.zero});
   final Widget child;
   final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: margin,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: child,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: lineColor(context).withOpacity(.65), width: .8),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+          ),
+          child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(13)), child: child),
         ),
       );
 }
@@ -286,7 +287,7 @@ class LooplyModalSystemBar extends StatelessWidget {
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: pageBg(context),
+      systemNavigationBarColor: Colors.transparent,
       systemNavigationBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
       systemNavigationBarDividerColor: Colors.transparent,
