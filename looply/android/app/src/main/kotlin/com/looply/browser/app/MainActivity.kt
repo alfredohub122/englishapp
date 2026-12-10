@@ -175,6 +175,8 @@ class MainActivity : FlutterFragmentActivity() {
         applyApplicationNightMode(savedMode)
         extractBrowsableUrl(intent)?.let(pendingExternalUrls::addLast)
         super.onCreate(savedInstanceState)
+        NativeCrashReporter.install(applicationContext)
+        NativeCrashReporter.capturePreviousExit(applicationContext)
 
         // O LaunchTheme fornece o splash nativo do Android; este overlay curto
         // garante que o fundo respeita a preferência interna do BrowseIt também
@@ -316,7 +318,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/device_memory").setMethodCallHandler { call, result ->
-            if (call.method != "read" && call.method != "getMemoryInfo") {
+            if (call.method != "read") {
                 result.notImplemented()
             } else {
                 try {
@@ -636,11 +638,11 @@ class MainActivity : FlutterFragmentActivity() {
         val background = when {
             !dark -> Color.WHITE
             pureBlack -> Color.BLACK
-            else -> Color.rgb(15, 15, 15)
+            else -> Color.rgb(23, 24, 26)
         }
         window.setBackgroundDrawable(ColorDrawable(background))
         window.statusBarColor = background
-        window.navigationBarColor = background
+        window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -1005,6 +1007,17 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         if (requestCode != ORBIT_BROWSER_REQUEST_CODE) return
+        if (resultCode != android.app.Activity.RESULT_OK) {
+            NativeCrashReporter.recordIssue(
+                context = applicationContext,
+                area = "browser",
+                title = "Browser Kotlin terminou sem resultado",
+                message = "A Activity nativa terminou antes de devolver o estado da navegação.",
+                errorType = "NativeBrowserActivityAborted",
+                metadata = JSONObject().put("resultCode", resultCode),
+            )
+        }
+        NativeCrashReporter.clearActiveArea(applicationContext, "browser")
         val callback = pendingOrbitBrowserResult
         pendingOrbitBrowserResult = null
         if (callback == null) return
@@ -1055,6 +1068,7 @@ class MainActivity : FlutterFragmentActivity() {
             putExtra("com.looply.browser.app.orbit.FADE_ENTER_ANIMATION", call.argument<Boolean>("fadeNativeEnterTransition") ?: false)
         }
         pendingOrbitBrowserResult = result
+        NativeCrashReporter.setActiveArea(applicationContext, "browser")
         try {
             startActivityForResult(intent, ORBIT_BROWSER_REQUEST_CODE)
             when {
@@ -1065,6 +1079,16 @@ class MainActivity : FlutterFragmentActivity() {
             }
         } catch (error: Exception) {
             pendingOrbitBrowserResult = null
+            NativeCrashReporter.clearActiveArea(applicationContext, "browser")
+            NativeCrashReporter.recordIssue(
+                context = applicationContext,
+                area = "browser",
+                title = "Falha ao abrir o Browser Kotlin",
+                message = error.message ?: error.toString(),
+                errorType = error.javaClass.name,
+                stackTrace = error.stackTraceToString(),
+                metadata = JSONObject().put("phase", "startActivityForResult"),
+            )
             result.error("native_browser_unavailable", error.message, null)
         }
     }

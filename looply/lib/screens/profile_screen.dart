@@ -4,6 +4,7 @@ import '../shell/slide_up_push_route.dart';
 import '../auth_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import 'error_reports_screen.dart';
 import 'activity_screen.dart';
 import 'auth_screen.dart';
 import 'bookmarks_screen.dart';
@@ -46,6 +47,10 @@ class ProfileScreen extends StatelessWidget {
               _ProfileOption(icon: 'extensions', title: 'Extensões', color: const Color(0xFFDC8A38), onTap: () => _open(context, const ExtensionsScreen())),
               _ProfileOption(icon: 'settings', title: 'Definições', color: const Color(0xFF6358C7), onTap: () => _open(context, const SettingsScreen())),
             ]),
+            const SizedBox(height: 12),
+            _ProfileGroup(children: [
+              _ProfileOption(icon: 'warning', title: 'Relatórios de erros', color: const Color(0xFFD65A50), onTap: () => _open(context, const ErrorReportsScreen())),
+            ]),
           ],
         ),
       ),
@@ -70,7 +75,7 @@ class _AccountCard extends StatelessWidget {
           radius: 37,
           backgroundColor: lineColor(context).withOpacity(.45),
           foregroundImage: user?.photoUrl != null ? NetworkImage(user!.photoUrl!) : null,
-          child: user?.photoUrl == null ? AppSvgIcon('profile', size: 45, color: muted) : null,
+          child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 45, color: muted) : null,
         ),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -13,7 +13,9 @@ import 'cloud_sync.dart';
 import 'browser_library.dart';
 import 'screens/home_screen.dart';
 import 'services/browseit_notifications.dart';
+import 'services/diagnostics_service.dart';
 import 'screens/orbit_browser_screen.dart';
+import 'screens/error_reports_screen.dart';
 import 'screens/search_screen.dart';
 import 'session_store.dart';
 import 'shell/shell_tab_request.dart';
@@ -27,19 +29,33 @@ final GlobalKey<NavigatorState> browseItNavigatorKey = GlobalKey<NavigatorState>
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  DiagnosticsService.installFlutterHandlers();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+  DiagnosticReport? startupCrash = await DiagnosticsService.consumePendingStartupCrash();
 
   // Apenas os dados necessários para a primeira composição são aguardados.
   // Histórico, favoritos, downloads e caches são restaurados após o primeiro
   // frame para que nenhum armazenamento secundário prolongue o splash.
-  await themeController.restore();
+  try {
+    await themeController.restore();
+  } catch (error, stackTrace) {
+    await DiagnosticsService.record(
+      area: 'startup',
+      title: 'Falha ao restaurar o tema no arranque',
+      error: error,
+      stackTrace: stackTrace,
+      isCrash: false,
+    );
+    startupCrash ??= await DiagnosticsService.consumePendingStartupCrash();
+  }
   await Future.wait<void>(<Future<void>>[
     appLanguageController.restore(),
     tabsController.restore(),
     authController.restore(),
   ].map(_safeStartupRestore));
 
-  runApp(const LooplyApp());
+  runApp(LooplyApp(startupCrash: startupCrash));
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(BrowseItNotifications.requestPermission());
   });
@@ -61,14 +77,23 @@ Future<void> main() async {
 Future<void> _safeStartupRestore(Future<void> restore) async {
   try {
     await restore;
-  } catch (_) {
-    // Uma preferência danificada ou indisponível não deve bloquear o arranque.
+  } catch (error, stackTrace) {
+    // Uma preferência danificada não bloqueia o arranque, mas deixa um
+    // registo consultável no ecrã de diagnóstico.
+    await DiagnosticsService.record(
+      area: 'startup',
+      title: 'Falha ao restaurar dados do BrowseIt',
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 }
 
 
 class LooplyApp extends StatelessWidget {
-  const LooplyApp({super.key});
+  const LooplyApp({super.key, this.startupCrash});
+
+  final DiagnosticReport? startupCrash;
 
   @override
   Widget build(BuildContext context) {
@@ -120,10 +145,8 @@ class LooplyApp extends StatelessWidget {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              // Não reservar globalmente o inset inferior: no Android
-                              // edge-to-edge, a rota visível precisa pintar até à barra
-                              // de navegação para que cada ecrã/modal imponha a sua cor.
-                              // As páginas mantêm SafeArea local para proteger os controlos.
+                              // Cada rota controla a sua própria SafeArea e pinta
+                              // o fundo até à barra de navegação do Android.
                               child ?? const SizedBox.shrink(),
                             ],
                           ),
@@ -140,7 +163,7 @@ class LooplyApp extends StatelessWidget {
             themeAnimationDuration: Duration.zero,
             theme: buildLooplyTheme(Brightness.light),
             darkTheme: buildLooplyTheme(Brightness.dark, pureBlack: pureBlack),
-            home: const LooplyShell(),
+            home: StartupCrashGate(report: startupCrash, child: const LooplyShell()),
           ),
         ),
       ),
@@ -1389,8 +1412,8 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
 
     final shellPage = AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: bg,

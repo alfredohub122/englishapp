@@ -8,11 +8,11 @@ import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../services/local_ai_models_service.dart';
+import '../services/diagnostics_service.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
-import '../widgets/looply_dialog.dart';
 
 enum _AiChatRole { user, assistant }
 
@@ -171,100 +171,24 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
         barrierColor: Colors.black.withOpacity(.38),
         sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
         builder: (sheetContext) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: .58,
-          minChildSize: .32,
-          maxChildSize: .94,
-          builder: (context, scrollController) => BrowseItModalSurface(
-            safeArea: false,
-            child: Column(
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 34,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: mutedText(context).withOpacity(.45),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Histórico de conversas',
-                          style: TextStyle(
-                            color: mainText(context),
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${items.length}',
-                        style: TextStyle(color: mutedText(context), fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: items.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Ainda não existem conversas guardadas.',
-                            style: TextStyle(color: mutedText(context), fontSize: 13),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: scrollController,
-                          itemCount: items.length,
-                          separatorBuilder: (_, __) => Divider(
-                            height: 1,
-                            color: lineColor(context).withOpacity(.25),
-                          ),
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            final title = item['title']
-                                    ?.toString()
-                                    .replaceAll(RegExp(r'\s+'), ' ')
-                                    .trim() ??
-                                'Conversa';
-                            final date = DateTime.tryParse(
-                              item['updatedAt']?.toString() ?? '',
-                            );
-                            final subtitle = date == null
-                                ? 'Conversa guardada'
-                                : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-                            return ListTile(
-                              minLeadingWidth: 32,
-                              leading: AppSvgIcon(
-                                'history',
-                                size: 24,
-                                color: mutedText(context),
-                              ),
-                              title: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: mainText(context),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                subtitle,
-                                style: TextStyle(color: mutedText(context), fontSize: 11),
-                              ),
-                              onTap: () => Navigator.of(sheetContext).pop(item),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
+          expand: false, initialChildSize: .58, minChildSize: .32, maxChildSize: .94,
+          builder: (context, scrollController) => Material(
+            color: popupSurfaceColor(context),
+            shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(context).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              const SizedBox(height: 10), Container(width: 34, height: 4, decoration: BoxDecoration(color: mutedText(context).withOpacity(.45), borderRadius: BorderRadius.circular(4))),
+              Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 10), child: Row(children: [Expanded(child: Text('Histórico de conversas', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), Text('${items.length}', style: TextStyle(color: mutedText(context), fontSize: 12))])),
+              Expanded(child: items.isEmpty
+                ? Center(child: Text('Ainda não existem conversas guardadas.', style: TextStyle(color: mutedText(context), fontSize: 13)))
+                : ListView.separated(controller: scrollController, itemCount: items.length, separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(context).withOpacity(.25)), itemBuilder: (context, index) {
+                    final item = items[index];
+                    final title = item['title']?.toString().replaceAll(RegExp(r'\s+'), ' ').trim() ?? 'Conversa';
+                    final date = DateTime.tryParse(item['updatedAt']?.toString() ?? '');
+                    final subtitle = date == null ? 'Conversa guardada' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+                    return ListTile(dense: true, leading: AppSvgIcon('history', size: 21, color: mutedText(context)), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13, fontWeight: FontWeight.w600)), subtitle: Text(subtitle, style: TextStyle(color: mutedText(context), fontSize: 11)), onTap: () => Navigator.of(sheetContext).pop(item));
+                  })),
+            ]),
           ),
         ),
       );
@@ -345,6 +269,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     });
     _scrollToBottom();
 
+    await DiagnosticsService.setActiveArea('ai');
     try {
       await LocalAiModelsService.restoreSelected();
       final localModelId = LocalAiModelsService.activeModelId.value;
@@ -374,21 +299,21 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
         _isLoading = false;
       });
       unawaited(_saveConversation());
-    } catch (error) {
+    } catch (error, stackTrace) {
+      await DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha na geração de resposta',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{
+          'activeModelId': LocalAiModelsService.activeModelId.value ?? 'none',
+          'generationInProgress': LocalAiModelsService.isGenerating,
+          'phase': 'load-or-inference',
+        },
+      );
       if (!mounted || request != _requestId) return;
       _flushStreamTokens(request);
-      final rawMessage = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '').trim();
-      final diagnostic = rawMessage.toLowerCase();
-      final message = diagnostic.contains('getmemoryinfo') ||
-              diagnostic.contains('device_memory') ||
-              diagnostic.contains('availablebytes') ||
-              diagnostic.contains('totalbytes') ||
-              diagnostic.contains('out of memory') ||
-              diagnostic.contains('allocation failed') ||
-              diagnostic.contains('memória ram') ||
-              diagnostic.contains('free ram')
-          ? 'Não foi possível iniciar o modelo local com os recursos disponíveis. Seleciona um modelo mais leve em Modelos de IA e tenta novamente.'
-          : rawMessage;
+      final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
       setState(() {
         final partial = _messages.last.text.trim();
         if (partial.isNotEmpty) {
@@ -400,6 +325,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
         _isLoading = false;
       });
       unawaited(_saveConversation());
+    } finally {
+      await DiagnosticsService.clearActiveArea('ai');
     }
     _scrollToBottom();
   }
@@ -478,20 +405,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     final iconColor = mainText(context);
     Widget iconButton(String icon, String label, VoidCallback action) => Semantics(
       button: true, label: label,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(9),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(9),
-          onTap: action,
-          child: SizedBox(
-            width: 42,
-            height: 42,
-            child: Center(child: AppSvgIcon(icon, color: iconColor, size: 24)),
-          ),
-        ),
-      ),
+      child: Material(color: Colors.transparent, shape: const CircleBorder(), clipBehavior: Clip.antiAlias,
+        child: InkWell(customBorder: const CircleBorder(), onTap: action, child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon(icon, color: iconColor, size: 23))))),
     );
     return Container(
       padding: EdgeInsets.only(top: topInset),
