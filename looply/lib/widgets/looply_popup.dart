@@ -1,102 +1,271 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'material_symbols.dart';
+import 'app_svg_icon.dart';
 
 class LooplyPopupAction<T> {
-  const LooplyPopupAction({required this.value, required this.label, required this.icon});
+  const LooplyPopupAction({
+    required this.value,
+    required this.label,
+    this.icon,
+  });
+
   final T value;
   final String label;
-  final IconData icon;
+  final IconData? icon;
 }
 
-/// Menu contextual convertido exclusivamente em Paper Sheet.
-class LooplyPopupMenuButton<T> extends StatelessWidget {
+/// Menu contextual flutuante, ancorado ao botão e animado como o popup HTML.
+class LooplyPopupMenuButton<T> extends StatefulWidget {
   const LooplyPopupMenuButton({
     super.key,
     required this.actions,
     required this.onSelected,
     this.tooltip = 'Mais opções',
-    this.icon = AppIcons.dotsThreeVertical,
+    this.icon,
     this.iconColor,
-    this.menuWidth = 252,
+    this.menuWidth = 180,
   });
 
   final List<LooplyPopupAction<T>> actions;
   final ValueChanged<T> onSelected;
   final String tooltip;
-  final IconData icon;
+  final IconData? icon;
   final Color? iconColor;
   final double menuWidth;
 
-  Future<void> _openSheet(BuildContext context) async {
-    if (actions.isEmpty) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      enableDrag: true,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(.38),
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 320),
-        reverseDuration: Duration(milliseconds: 230),
-      ),
-      builder: (sheetContext) => Material(
-        color: popupSurfaceColor(sheetContext),
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: lineColor(sheetContext).withOpacity(.65), width: .8),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 11, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: mutedText(sheetContext).withOpacity(.45),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-                const SizedBox(height: 11),
-                for (final action in actions)
-                  ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    leading: AppMaterialIcon(action.icon, size: 21, color: mutedText(sheetContext)),
-                    title: Text(
-                      action.label,
-                      style: TextStyle(color: mainText(sheetContext), fontSize: 14, fontWeight: FontWeight.w600),
-                    ),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      onSelected(action.value);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ),
+  @override
+  State<LooplyPopupMenuButton<T>> createState() =>
+      _LooplyPopupMenuButtonState<T>();
+}
+
+class _LooplyPopupMenuButtonState<T> extends State<LooplyPopupMenuButton<T>> {
+  OverlayEntry? _entry;
+
+  void _togglePopup() {
+    if (_entry != null) {
+      _removePopup();
+      return;
+    }
+    if (widget.actions.isEmpty) return;
+
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final buttonBox = context.findRenderObject() as RenderBox?;
+    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
+    if (buttonBox == null || overlayBox == null || !buttonBox.attached) return;
+
+    final topLeft = buttonBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+    final anchor = topLeft & buttonBox.size;
+    _entry = OverlayEntry(
+      builder: (overlayContext) => _LooplyPopupOverlay<T>(
+        anchor: anchor,
+        width: widget.menuWidth,
+        actions: widget.actions,
+        onSelected: widget.onSelected,
+        onDismissed: _removePopup,
       ),
     );
+    overlay.insert(_entry!);
+  }
+
+  void _removePopup() {
+    final entry = _entry;
+    _entry = null;
+    entry?.remove();
+    entry?.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: IconButton(
-          onPressed: () => _openSheet(context),
-          visualDensity: VisualDensity.compact,
-          tooltip: tooltip,
-          icon: AppMaterialIcon(icon, size: 23, color: iconColor ?? mainText(context)),
+  void dispose() {
+    _removePopup();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: IconButton(
+        onPressed: _togglePopup,
+        tooltip: widget.tooltip,
+        visualDensity: VisualDensity.compact,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          foregroundColor: widget.iconColor ?? mainText(context),
+          highlightColor: pillColor(context).withOpacity(.75),
+          hoverColor: pillColor(context),
+          padding: const EdgeInsets.all(6),
+          shape: const CircleBorder(),
         ),
-      );
+        icon: AppSvgIcon('more', size: 24, color: widget.iconColor ?? mainText(context)),
+      ),
+    );
+  }
+}
+
+class _LooplyPopupOverlay<T> extends StatefulWidget {
+  const _LooplyPopupOverlay({
+    required this.anchor,
+    required this.width,
+    required this.actions,
+    required this.onSelected,
+    required this.onDismissed,
+  });
+
+  final Rect anchor;
+  final double width;
+  final List<LooplyPopupAction<T>> actions;
+  final ValueChanged<T> onSelected;
+  final VoidCallback onDismissed;
+
+  @override
+  State<_LooplyPopupOverlay<T>> createState() => _LooplyPopupOverlayState<T>();
+}
+
+class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<double> _scale;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+      reverseDuration: const Duration(milliseconds: 150),
+    );
+    final curve = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutBack,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _fade = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    _scale = Tween<double>(begin: .90, end: 1).animate(curve);
+    _controller.forward();
+  }
+
+  Future<void> _dismiss({T? selected, bool hasSelection = false}) async {
+    if (_closing) return;
+    _closing = true;
+    await _controller.reverse();
+    if (!mounted) return;
+    widget.onDismissed();
+    if (hasSelection) widget.onSelected(selected as T);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final screenWidth = media.size.width;
+    final screenHeight = media.size.height;
+    final width = math.min(widget.width, screenWidth - 32).toDouble();
+    final menuHeight = math.min(widget.actions.length * 48.0, screenHeight - 32);
+    final right = (screenWidth - widget.anchor.right).clamp(16.0, screenWidth - width - 16).toDouble();
+    final bottomLimit = screenHeight - media.padding.bottom - 8;
+    final topLimit = media.padding.top + 8;
+    final showBelow = widget.anchor.bottom + 8 + menuHeight <= bottomLimit;
+    final top = showBelow
+        ? widget.anchor.bottom + 8
+        : math.max(topLimit, widget.anchor.top - menuHeight - 8).toDouble();
+    final origin = showBelow ? Alignment.topRight : Alignment.bottomRight;
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _dismiss(),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Positioned(
+            top: top,
+            right: right,
+            width: width,
+            child: FadeTransition(
+              opacity: _fade,
+              child: ScaleTransition(
+                alignment: origin,
+                scale: _scale,
+                child: Material(
+                  color: popupSurfaceColor(context),
+                  elevation: 0,
+                  shadowColor: Colors.black.withOpacity(.16),
+                  borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: lineColor(context).withOpacity(.45), width: .6),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Colors.black.withOpacity(.15),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var index = 0; index < widget.actions.length; index++) ...[
+                          SizedBox(
+                            height: 48,
+                            width: double.infinity,
+                            child: InkWell(
+                              onTap: () => _dismiss(
+                                selected: widget.actions[index].value,
+                                hasSelection: true,
+                              ),
+                              hoverColor: pillColor(context),
+                              splashColor: pillColor(context).withOpacity(.55),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    widget.actions[index].label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: mainText(context),
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (index != widget.actions.length - 1)
+                            Divider(height: 1, thickness: .7, color: lineColor(context).withOpacity(.55)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

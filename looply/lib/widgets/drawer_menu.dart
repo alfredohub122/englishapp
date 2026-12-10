@@ -451,75 +451,118 @@ class _DrawerOption extends StatelessWidget {
 void showThemeSheet(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
     showDragHandle: false,
     isScrollControlled: true,
     useSafeArea: true,
     sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 420),
-      reverseDuration: Duration(milliseconds: 300),
+      duration: Duration(milliseconds: 330),
+      reverseDuration: Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     ),
-    builder: (sheetContext) => LooplyModalSystemBar(
-      child: LooplyFloatingModalFrame(
-        child: ValueListenableBuilder<ThemeMode>(
+    builder: (sheetContext) => ValueListenableBuilder<ThemeMode>(
       valueListenable: themeController,
       builder: (context, mode, _) => ValueListenableBuilder<bool>(
         valueListenable: themeController.pureDark,
         builder: (context, pureBlack, __) {
-          final surface = panelForMode(context, mode);
           final text = textForMode(context, mode);
           final accent = accentForMode(context, mode);
-          Widget option({required String label, required bool selected, required VoidCallback onTap}) =>
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
+
+          Widget option({
+            required String label,
+            required bool selected,
+            required VoidCallback onTap,
+          }) => Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 210),
+                curve: Curves.easeInOutCubic,
                 margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
                   color: selected ? accent.withOpacity(.10) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: ListTile(
-                dense: true,
-                leading: AppMaterialIcon(
-                  selected ? AppIcons.circleDot : AppIcons.circle,
-                  color: selected ? accent : mutedForMode(context, mode),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: text,
+                          fontSize: 14,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      AppSvgIcon('check', color: accent, size: 24),
+                  ],
                 ),
-                title: Text(label, style: TextStyle(color: text)),
-                onTap: () { HapticFeedback.selectionClick(); onTap(); },
               ),
-              );
+            ),
+          );
 
-          return Material(
-            color: surface,
-            surfaceTintColor: Colors.transparent,
-            clipBehavior: Clip.antiAlias,
-            borderRadius: BorderRadius.circular(16),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const SizedBox(height: 12),
-                  Container(width: 32, height: 4, decoration: BoxDecoration(color: mutedForMode(context, mode).withOpacity(.45), borderRadius: BorderRadius.circular(99))),
-                  Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 8), child: Align(alignment: AlignmentDirectional.centerStart, child: Text(appText('theme'), style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w800)))),
-                  option(label: appText('light'), selected: mode == ThemeMode.light, onTap: () => themeController.setMode(ThemeMode.light)),
+          return BrowseItModalSheet(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+                    child: Text(
+                      appText('theme'),
+                      style: TextStyle(
+                        color: text,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  option(
+                    label: appText('light'),
+                    selected: mode == ThemeMode.light,
+                    onTap: () => themeController.setMode(ThemeMode.light),
+                  ),
                   if (mode == ThemeMode.dark) ...[
-                    option(label: appText('dark'), selected: !pureBlack, onTap: () => themeController.setMode(ThemeMode.dark)),
-                    option(label: appText('deep_dark'), selected: pureBlack, onTap: () => themeController.setPureDark(true)),
+                    option(
+                      label: appText('dark'),
+                      selected: !pureBlack,
+                      onTap: () => themeController.setMode(ThemeMode.dark),
+                    ),
+                    option(
+                      label: appText('deep_dark'),
+                      selected: pureBlack,
+                      onTap: () => themeController.setPureDark(true),
+                    ),
                   ] else
-                    option(label: appText('dark'), selected: false, onTap: () => themeController.setMode(ThemeMode.dark)),
-                  option(label: appText('automatic'), selected: mode == ThemeMode.system, onTap: () => themeController.setMode(ThemeMode.system)),
-                ]),
+                    option(
+                      label: appText('dark'),
+                      selected: false,
+                      onTap: () => themeController.setMode(ThemeMode.dark),
+                    ),
+                  option(
+                    label: appText('automatic'),
+                    selected: mode == ThemeMode.system,
+                    onTap: () => themeController.setMode(ThemeMode.system),
+                  ),
+                ],
               ),
             ),
           );
         },
       ),
-      ),
-    ),
     ),
   );
 }

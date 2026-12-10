@@ -182,7 +182,7 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.aiModels.codePoint: 'ai-models',
     AppIcons.statusSaver.codePoint: 'status-saver',
     AppIcons.globe.codePoint: 'global',
-    AppIcons.house.codePoint: 'home-bold',
+    AppIcons.house.codePoint: 'home',
     AppIcons.image.codePoint: 'photo',
     AppIcons.playCircle.codePoint: 'play',
     AppIcons.sportsEsports.codePoint: 'games',
@@ -213,7 +213,7 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.wifiSlash.codePoint: 'adblock',
     AppIcons.x.codePoint: 'close',
     AppIcons.warningCircle.codePoint: 'warning',
-    AppIcons.incognito.codePoint: 'incognito-bold',
+    AppIcons.incognito.codePoint: 'incognito',
     AppIcons.openInNew.codePoint: 'open-in-new',
     AppIcons.star.codePoint: 'star',
     AppIcons.tab.codePoint: 'tabs-counter',
@@ -224,7 +224,7 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.textIncrease.codePoint: 'plus',
     AppIcons.print.codePoint: 'printer',
     AppIcons.share.codePoint: 'share',
-    AppIcons.dominoMask.codePoint: 'incognito-bold',
+    AppIcons.dominoMask.codePoint: 'incognito',
   };
 
   @override

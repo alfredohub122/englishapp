@@ -251,6 +251,78 @@ class _LooplyPromptComposerState extends State<LooplyPromptComposer> {
 }
 
 
+
+/// Superfície única para sheets do BrowseIt: fundo, contorno e raio iguais
+/// aos usados no modal de Todos os sites.
+class BrowseItModalSurface extends StatelessWidget {
+  const BrowseItModalSurface({
+    super.key,
+    required this.child,
+    this.safeArea = true,
+    this.backgroundColor,
+  });
+
+  final Widget child;
+  final bool safeArea;
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = safeArea ? SafeArea(top: false, child: child) : child;
+    return LooplyModalSystemBar(
+      child: Material(
+        color: backgroundColor ?? popupSurfaceColor(context),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: lineColor(context).withOpacity(.65), width: .8),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      ),
+    );
+  }
+}
+
+/// Sheet compacto com a mesma pega e superfície dos modais principais.
+class BrowseItModalSheet extends StatelessWidget {
+  const BrowseItModalSheet({
+    super.key,
+    required this.child,
+    this.showHandle = true,
+    this.backgroundColor,
+  });
+
+  final Widget child;
+  final bool showHandle;
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return BrowseItModalSurface(
+      backgroundColor: backgroundColor,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showHandle) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: mutedText(context).withOpacity(.45),
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          child,
+        ],
+      ),
+    );
+  }
+}
+
 /// Surface comum das folhas inferiores, alinhada ao fundo e com contorno discreto.
 class LooplyFloatingModalFrame extends StatelessWidget {
   const LooplyFloatingModalFrame({super.key, required this.child, this.margin = EdgeInsets.zero});
