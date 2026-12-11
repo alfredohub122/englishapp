@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/diagnostics_service.dart';
-import '../theme.dart';
-import '../widgets/app_svg_icon.dart';
 
+/// When a previous crash is available, the recovery UI replaces the app shell.
+/// This intentionally avoids mounting WebView, AI, SVG assets, network images,
+/// and other services while the user is inspecting the crash report.
 class StartupCrashGate extends StatefulWidget {
   const StartupCrashGate({super.key, required this.child, this.report});
 
@@ -16,93 +17,129 @@ class StartupCrashGate extends StatefulWidget {
 }
 
 class _StartupCrashGateState extends State<StartupCrashGate> {
-  bool _opened = false;
+  bool _continueToApp = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_opened || widget.report == null) return;
-    _opened = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => ErrorReportDetailScreen(
-            area: widget.report!.area,
-            startupReport: widget.report,
-            openedAfterCrash: true,
-          ),
-        ),
-      );
-    });
+  void didUpdateWidget(covariant StartupCrashGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.report?.id != widget.report?.id) {
+      _continueToApp = false;
+    }
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    final report = widget.report;
+    if (report == null || _continueToApp) return widget.child;
+
+    return _CrashRecoveryScreen(
+      report: report,
+      onContinue: () {
+        if (mounted) setState(() => _continueToApp = true);
+      },
+    );
+  }
 }
 
-class ErrorReportsScreen extends StatelessWidget {
+class ErrorReportsScreen extends StatefulWidget {
   const ErrorReportsScreen({super.key});
+
+  @override
+  State<ErrorReportsScreen> createState() => _ErrorReportsScreenState();
+}
+
+class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
+  late Future<List<DiagnosticReport>> _reportsFuture;
 
   static const List<_ReportArea> _areas = <_ReportArea>[
     _ReportArea(
       id: 'ai',
       title: 'BrowseIt AI',
       subtitle: 'Modelo local, memória, inferência e respostas.',
-      icon: 'ai-models',
+      icon: Icons.auto_awesome_outlined,
+      description:
+          'Regista falhas ao restaurar o modelo selecionado, consultar a memória disponível, carregar o ficheiro GGUF e receber tokens da inferência llama.cpp.',
+      diagnosticNote:
+          'O relatório não inclui o texto das perguntas. Regista o modelo ativo, a fase da execução e a exceção técnica disponível.',
     ),
     _ReportArea(
       id: 'browser',
       title: 'Browser Kotlin',
       subtitle: 'Activity nativa, WebView e processo de renderização.',
-      icon: 'browser',
+      icon: Icons.language_outlined,
+      description:
+          'Regista falhas da Activity OrbitBrowserActivity, erros fatais da camada Kotlin e encerramentos inesperados do processo WebView.',
+      diagnosticNote:
+          'A captura inclui o tipo de saída Android, thread e stack trace disponível. URLs completos de páginas visitadas não são incluídos.',
     ),
     _ReportArea(
       id: 'icons',
       title: 'Ícones e interface',
       subtitle: 'Escala SVG, dimensões e consistência visual.',
-      icon: 'theme',
+      icon: Icons.photo_size_select_small_outlined,
+      description:
+          'Reúne medições do ecrã e relatos de escala visual para comparar o tamanho solicitado com o tamanho aplicado aos ícones.',
+      diagnosticNote:
+          'A escala do SVG deve respeitar o parâmetro size pedido pelo widget. Não deve existir um mínimo artificial de 24 dp.',
     ),
     _ReportArea(
       id: 'startup',
       title: 'Arranque e Flutter',
       subtitle: 'Exceções globais, inicialização e falhas não tratadas.',
-      icon: 'warning',
+      icon: Icons.warning_amber_outlined,
+      description:
+          'Regista erros Flutter não tratados, falhas durante a inicialização e motivos de encerramento recuperados do Android.',
+      diagnosticNote:
+          'O relatório é recuperado no próximo arranque quando o Android ou o Flutter conseguem disponibilizar a causa do encerramento.',
     ),
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _reportsFuture = DiagnosticsService.loadReports();
+  }
+
+  void _reload() {
+    setState(() => _reportsFuture = DiagnosticsService.loadReports());
+  }
+
+  Future<void> _clearAll() async {
+    await DiagnosticsService.clearReports();
+    if (mounted) _reload();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final bg = pageBg(context);
+    final theme = Theme.of(context);
+    final text = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              padding: const EdgeInsets.fromLTRB(16, 9, 16, 12),
               child: Row(
                 children: <Widget>[
-                  _HeaderIconButton(
-                    icon: 'back',
+                  IconButton(
                     tooltip: 'Voltar',
-                    onTap: () => Navigator.of(context).maybePop(),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 7),
                   Expanded(
                     child: Text(
                       'Relatórios de erros',
                       style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700),
                     ),
                   ),
-                  _HeaderIconButton(
-                    icon: 'refresh',
-                    tooltip: 'Atualizar relatórios',
-                    onTap: () => Navigator.of(context).pushReplacement(
-                      MaterialPageRoute<void>(builder: (_) => const ErrorReportsScreen()),
-                    ),
+                  IconButton(
+                    tooltip: 'Atualizar',
+                    onPressed: _reload,
+                    icon: const Icon(Icons.refresh),
                   ),
                 ],
               ),
@@ -120,9 +157,9 @@ class ErrorReportsScreen extends StatelessWidget {
                     'Cada relatório guarda a causa, a pilha de execução e o contexto técnico disponível. Os registos permanecem no dispositivo.',
                     style: TextStyle(color: muted, fontSize: 13, height: 1.45),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 15),
                   for (final area in _areas) ...[
-                    _ReportAreaTile(
+                    _AreaTile(
                       area: area,
                       onTap: () => Navigator.of(context).push<void>(
                         MaterialPageRoute<void>(
@@ -130,46 +167,31 @@ class ErrorReportsScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: 8),
                   ],
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 9),
                   FutureBuilder<List<DiagnosticReport>>(
-                    future: DiagnosticsService.loadReports(),
+                    future: _reportsFuture,
                     builder: (context, snapshot) {
                       final reports = snapshot.data ?? const <DiagnosticReport>[];
-                      final crashes = reports.where((r) => r.isCrash).toList(growable: false);
-                      return Container(
-                        padding: const EdgeInsets.all(15),
-                        decoration: BoxDecoration(
-                          color: settingsCardColor(context),
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(color: lineColor(context).withOpacity(.55)),
-                        ),
+                      final crashes = reports.where((report) => report.isCrash).length;
+                      return _SurfaceCard(
                         child: Row(
                           children: <Widget>[
-                            AppSvgIcon('history', size: 21, color: muted),
-                            const SizedBox(width: 12),
+                            Icon(Icons.history, color: muted, size: 22),
+                            const SizedBox(width: 11),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   Text('Histórico local', style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w600)),
                                   const SizedBox(height: 3),
-                                  Text('${reports.length} registos · ${crashes.length} crashes capturados', style: TextStyle(color: muted, fontSize: 12)),
+                                  Text('${reports.length} registos · $crashes crashes capturados', style: TextStyle(color: muted, fontSize: 12)),
                                 ],
                               ),
                             ),
                             TextButton(
-                              onPressed: reports.isEmpty
-                                  ? null
-                                  : () async {
-                                      await DiagnosticsService.clearReports();
-                                      if (context.mounted) {
-                                        Navigator.of(context).pushReplacement(
-                                          MaterialPageRoute<void>(builder: (_) => const ErrorReportsScreen()),
-                                        );
-                                      }
-                                    },
+                              onPressed: reports.isEmpty ? null : _clearAll,
                               child: const Text('Limpar'),
                             ),
                           ],
@@ -216,32 +238,34 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() => _reportsFuture = DiagnosticsService.loadReports(area: widget.area));
   }
 
   Future<void> _recordVisualReport() async {
     if (_recording) return;
     setState(() => _recording = true);
-    final media = MediaQuery.of(context);
-    await DiagnosticsService.record(
-      area: 'icons',
-      title: 'Relatório manual de dimensão dos ícones',
-      message: 'Foi reportada uma inconsistência visual no tamanho dos ícones.',
-      errorType: 'UI_SIZE_REPORT',
-      metadata: <String, Object?>{
-        'screenWidthDp': media.size.width,
-        'screenHeightDp': media.size.height,
-        'devicePixelRatio': media.devicePixelRatio,
-        'theme': Theme.of(context).brightness.name,
-        'iconSizingRule': 'AppSvgIcon deve respeitar o tamanho solicitado sem impor mínimo de 24 dp.',
-      },
-    );
+    try {
+      final media = MediaQuery.of(context);
+      await DiagnosticsService.record(
+        area: 'icons',
+        title: 'Relatório manual de dimensão dos ícones',
+        message: 'Foi reportada uma inconsistência visual no tamanho dos ícones.',
+        errorType: 'UI_SIZE_REPORT',
+        metadata: <String, Object?>{
+          'screenWidthDp': media.size.width,
+          'screenHeightDp': media.size.height,
+          'devicePixelRatio': media.devicePixelRatio,
+          'theme': Theme.of(context).brightness.name,
+          'iconSizingRule': 'O tamanho solicitado deve ser respeitado sem impor mínimo artificial de 24 dp.',
+        },
+      );
+    } catch (_) {
+      // A tela de diagnóstico não depende do sucesso do próprio registo.
+    }
     if (!mounted) return;
     setState(() => _recording = false);
     _reload();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Relatório visual guardado no dispositivo.')),
-    );
   }
 
   Future<void> _copyReport(DiagnosticReport report) async {
@@ -250,46 +274,51 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
       'Data: ${report.timestamp.toLocal()}',
       'Tipo: ${report.errorType}',
       'Mensagem: ${report.message}',
-      if (report.metadata.isNotEmpty) 'Contexto: ${report.metadata}',
+      if (report.metadata.isNotEmpty) 'Contexto: ${_safeMetadata(report.metadata)}',
       if (report.stackTrace.isNotEmpty) '',
       if (report.stackTrace.isNotEmpty) 'Stack trace:',
       if (report.stackTrace.isNotEmpty) report.stackTrace,
     ].join('\n');
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Relatório copiado.')));
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {
+      // Copy is optional; viewing the report must continue to work offline.
+    }
   }
 
   Future<void> _clearArea() async {
-    await DiagnosticsService.clearReports(area: widget.area);
-    if (!mounted) return;
+    try {
+      await DiagnosticsService.clearReports(area: widget.area);
+    } catch (_) {}
     _reload();
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final bg = pageBg(context);
+    final theme = Theme.of(context);
+    final text = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.fromLTRB(17, 10, 17, 15),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
               child: Row(
                 children: <Widget>[
-                  _HeaderIconButton(icon: 'back', tooltip: 'Voltar', onTap: () => Navigator.of(context).maybePop()),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Text(
-                      _area.title,
-                      style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700),
-                    ),
+                  IconButton(
+                    tooltip: 'Voltar',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
                   ),
-                  _HeaderIconButton(icon: 'refresh', tooltip: 'Atualizar', onTap: _reload),
-                  _HeaderIconButton(icon: 'trash', tooltip: 'Limpar relatório', onTap: _clearArea),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(_area.title, style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w700)),
+                  ),
+                  IconButton(tooltip: 'Atualizar', onPressed: _reload, icon: const Icon(Icons.refresh)),
+                  IconButton(tooltip: 'Limpar', onPressed: _clearArea, icon: const Icon(Icons.delete_outline)),
                 ],
               ),
             ),
@@ -300,22 +329,19 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
                   final reports = snapshot.data ?? const <DiagnosticReport>[];
                   final report = widget.startupReport ?? (reports.isEmpty ? null : reports.first);
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                    padding: const EdgeInsets.fromLTRB(15, 0, 15, 26),
                     children: <Widget>[
-                      if (widget.openedAfterCrash && report != null)
+                      if (widget.openedAfterCrash && report != null) ...[
                         _CrashNotice(report: report),
-                      Container(
-                        padding: const EdgeInsets.all(15),
-                        decoration: BoxDecoration(
-                          color: settingsCardColor(context),
-                          borderRadius: BorderRadius.circular(15),
-                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _SurfaceCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                AppSvgIcon(_area.icon, size: 23, color: accentColor(context)),
+                                Icon(_area.icon, color: theme.colorScheme.primary, size: 22),
                                 const SizedBox(width: 10),
                                 Expanded(child: Text('O que é monitorizado', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
                               ],
@@ -335,22 +361,27 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 9),
-                      if (snapshot.connectionState == ConnectionState.waiting)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: CircularProgressIndicator(color: accentColor(context), strokeWidth: 2)),
+                      if (snapshot.connectionState == ConnectionState.waiting && report == null)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                         )
                       else if (report == null)
-                        _EmptyReportArea(area: widget.area)
+                        _SurfaceCard(
+                          child: Text(
+                            'Ainda não foi registada uma falha neste componente. Quando ocorrer uma exceção, a mensagem e o contexto técnico disponíveis aparecerão aqui.',
+                            style: TextStyle(color: muted, fontSize: 12.5, height: 1.5),
+                          ),
+                        )
                       else
-                        _ReportDetailsCard(report: report, onCopy: () => _copyReport(report)),
+                        _ReportCard(report: report, onCopy: () => _copyReport(report)),
                       if (widget.area == 'icons') ...[
-                        const SizedBox(height: 13),
+                        const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             onPressed: _recording ? null : _recordVisualReport,
-                            icon: const AppSvgIcon('warning', size: 18),
+                            icon: const Icon(Icons.warning_amber_outlined, size: 18),
                             label: Text(_recording ? 'A guardar…' : 'Registar problema visual'),
                           ),
                         ),
@@ -367,72 +398,211 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
   }
 }
 
-class _ReportDetailsCard extends StatelessWidget {
-  const _ReportDetailsCard({required this.report, required this.onCopy});
+/// Standalone crash screen. It uses only Flutter's built-in Material widgets,
+/// local strings and an already-decoded report. No SVG, image, browser, AI,
+/// network, settings controller, or report-loading Future is required.
+class _CrashRecoveryScreen extends StatelessWidget {
+  const _CrashRecoveryScreen({required this.report, required this.onContinue});
+
+  final DiagnosticReport report;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final error = theme.colorScheme.error;
+    final area = _areaFor(report.area);
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(19, 18, 19, 13),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.warning_amber_rounded, color: error, size: 25),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Text(
+                      'Relatório de recuperação',
+                      style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 5, 18, 20),
+                children: <Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: error.withOpacity(.09),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: error.withOpacity(.42)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'O BrowseIt terminou inesperadamente na sessão anterior.',
+                          style: TextStyle(color: error, fontSize: 15, fontWeight: FontWeight.w700, height: 1.35),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'O relatório foi recuperado antes de abrir o navegador. Esta tela está isolada dos componentes que falharam.',
+                          style: TextStyle(color: text, fontSize: 13, height: 1.45),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(report.timestamp.toLocal().toString(), style: TextStyle(color: muted, fontSize: 11.5)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 13),
+                  _SurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Icon(area.icon, color: theme.colorScheme.primary, size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(area.title, style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
+                            Text('CRASH', style: TextStyle(color: error, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .6)),
+                          ],
+                        ),
+                        const SizedBox(height: 13),
+                        _LabelValue(label: 'Tipo', value: _safeText(report.errorType, 'UnknownError')),
+                        const SizedBox(height: 10),
+                        Text('Mensagem', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          _safeText(report.message, 'A origem não foi disponibilizada pelo sistema.'),
+                          style: TextStyle(color: text, fontSize: 13, height: 1.45),
+                        ),
+                        if (report.metadata.isNotEmpty) ...[
+                          const SizedBox(height: 13),
+                          Text('Contexto técnico', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 5),
+                          SelectableText(
+                            _safeMetadata(report.metadata),
+                            style: TextStyle(color: text, fontSize: 11.5, height: 1.45),
+                          ),
+                        ],
+                        if (report.stackTrace.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            childrenPadding: EdgeInsets.zero,
+                            title: Text('Stack trace', style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w600)),
+                            children: <Widget>[
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9)),
+                                child: SelectableText(
+                                  report.stackTrace.length > 24000 ? report.stackTrace.substring(0, 24000) : report.stackTrace,
+                                  style: TextStyle(color: muted, fontSize: 10, height: 1.35, fontFamily: 'monospace'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: onContinue,
+                      icon: const Icon(Icons.arrow_forward, size: 18),
+                      label: const Text('Continuar para o BrowseIt'),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    'O relatório permanece guardado no histórico local. Não é necessário abrir o browser para consultar esta informação.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 11, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportCard extends StatelessWidget {
+  const _ReportCard({required this.report, required this.onCopy});
+
   final DiagnosticReport report;
   final VoidCallback onCopy;
 
   @override
   Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: settingsCardColor(context),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: lineColor(context).withOpacity(.45)),
-      ),
+    final theme = Theme.of(context);
+    final text = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return _SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(child: Text(report.title, style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700))),
+              Expanded(child: Text(_safeText(report.title, 'Erro registado'), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700))),
               const SizedBox(width: 8),
-              Text(report.isCrash ? 'CRASH' : 'ERRO', style: TextStyle(color: report.isCrash ? const Color(0xFFD65A50) : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .6)),
+              Text(report.isCrash ? 'CRASH' : 'ERRO', style: TextStyle(color: report.isCrash ? theme.colorScheme.error : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .5)),
             ],
           ),
           const SizedBox(height: 5),
           Text(report.timestamp.toLocal().toString(), style: TextStyle(color: muted, fontSize: 11)),
           const SizedBox(height: 12),
-          _KeyValue(label: 'Tipo', value: report.errorType),
-          const SizedBox(height: 8),
+          _LabelValue(label: 'Tipo', value: _safeText(report.errorType, 'UnknownError')),
+          const SizedBox(height: 9),
           Text('Mensagem', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          SelectableText(report.message, style: TextStyle(color: text, fontSize: 13, height: 1.45)),
+          SelectableText(_safeText(report.message, 'Sem mensagem disponível.'), style: TextStyle(color: text, fontSize: 13, height: 1.45)),
           if (report.metadata.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text('Contexto técnico', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
             const SizedBox(height: 5),
-            SelectableText(report.metadata.entries.map((e) => '${e.key}: ${e.value}').join('\n'), style: TextStyle(color: text, fontSize: 11.5, height: 1.45)),
+            SelectableText(_safeMetadata(report.metadata), style: TextStyle(color: text, fontSize: 11.5, height: 1.45)),
           ],
           if (report.stackTrace.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: EdgeInsets.zero,
-                title: Text('Stack trace completo', style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w600)),
-                children: <Widget>[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: pageBg(context), borderRadius: BorderRadius.circular(9)),
-                    child: SelectableText(report.stackTrace, style: TextStyle(color: muted, fontSize: 10.5, height: 1.35, fontFamily: 'monospace')),
+            const SizedBox(height: 11),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              title: Text('Stack trace completo', style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w600)),
+              children: <Widget>[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(9)),
+                  child: SelectableText(
+                    report.stackTrace.length > 24000 ? report.stackTrace.substring(0, 24000) : report.stackTrace,
+                    style: TextStyle(color: muted, fontSize: 10, height: 1.35, fontFamily: 'monospace'),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               onPressed: onCopy,
-              icon: const AppSvgIcon('copy', size: 17),
+              icon: const Icon(Icons.copy_outlined, size: 16),
               label: const Text('Copiar relatório'),
             ),
           ),
@@ -447,146 +617,171 @@ class _CrashNotice extends StatelessWidget {
   final DiagnosticReport report;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 13),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFD65A50).withOpacity(.10),
-          border: Border.all(color: const Color(0xFFD65A50).withOpacity(.42)),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const AppSvgIcon('warning', size: 21, color: Color(0xFFD65A50)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text('O BrowseIt terminou inesperadamente na sessão anterior.', style: TextStyle(color: Color(0xFFD65A50), fontSize: 13, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Text('Este relatório foi recuperado no arranque e identifica a origem provável do crash.', style: TextStyle(color: mainText(context), fontSize: 12, height: 1.4)),
-                  const SizedBox(height: 6),
-                  Text(report.timestamp.toLocal().toString(), style: TextStyle(color: mutedText(context), fontSize: 10.5)),
-                ],
-              ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final error = theme.colorScheme.error;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: error.withOpacity(.09),
+        border: Border.all(color: error.withOpacity(.4)),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(Icons.warning_amber_rounded, color: error, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('O BrowseIt terminou inesperadamente na sessão anterior.', style: TextStyle(color: error, fontSize: 13, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text('Este relatório foi recuperado no arranque.', style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 12, height: 1.4)),
+                const SizedBox(height: 6),
+                Text(report.timestamp.toLocal().toString(), style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 10.5)),
+              ],
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _EmptyReportArea extends StatelessWidget {
-  const _EmptyReportArea({required this.area});
-  final String area;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(14)),
-        child: Text(
-          area == 'icons'
-              ? 'Não existem relatórios visuais guardados. Usa “Registar problema visual” enquanto a interface apresenta o tamanho incorreto.'
-              : 'Ainda não foi registada uma falha neste componente. Quando ocorrer uma exceção, a mensagem e a pilha técnica aparecerão aqui.',
-          style: TextStyle(color: mutedText(context), fontSize: 12.5, height: 1.5),
-        ),
-      );
-}
-
-class _ReportAreaTile extends StatelessWidget {
-  const _ReportAreaTile({required this.area, required this.onTap});
+class _AreaTile extends StatelessWidget {
+  const _AreaTile({required this.area, required this.onTap});
   final _ReportArea area;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: settingsCardColor(context),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Row(
-              children: <Widget>[
-                SizedBox(width: 30, height: 30, child: Center(child: AppSvgIcon(area.icon, size: 22, color: accentColor(context)))),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(area.title, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 3),
-                      Text(area.subtitle, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.35)),
-                    ],
-                  ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      color: theme.colorScheme.surfaceContainerLow,
+      elevation: 0,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: <Widget>[
+              Icon(area.icon, color: theme.colorScheme.primary, size: 23),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(area.title, style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(area.subtitle, style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11.5, height: 1.35)),
+                  ],
                 ),
-                AppSvgIcon('chevron-right', size: 18, color: mutedText(context)),
-              ],
-            ),
+              ),
+              Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant, size: 20),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({required this.icon, required this.tooltip, required this.onTap});
-  final String icon;
-  final String tooltip;
-  final VoidCallback onTap;
+class _SurfaceCard extends StatelessWidget {
+  const _SurfaceCard({required this.child});
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tooltip,
-        onPressed: onTap,
-        icon: AppSvgIcon(icon, size: 21, color: mainText(context)),
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-        padding: EdgeInsets.zero,
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Padding(padding: const EdgeInsets.all(15), child: child),
       );
 }
 
-class _KeyValue extends StatelessWidget {
-  const _KeyValue({required this.label, required this.value});
+class _LabelValue extends StatelessWidget {
+  const _LabelValue({required this.label, required this.value});
   final String label;
   final String value;
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: <Widget>[
-          SizedBox(width: 75, child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 11, fontWeight: FontWeight.w600))),
-          Expanded(child: SelectableText(value, style: TextStyle(color: mainText(context), fontSize: 11.5))),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SizedBox(width: 74, child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w600))),
+        Expanded(child: SelectableText(value, style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 11.5))),
+      ],
+    );
+  }
 }
 
 class _ReportArea {
-  const _ReportArea({required this.id, required this.title, required this.subtitle, required this.icon});
+  const _ReportArea({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.description,
+    required this.diagnosticNote,
+  });
+
   final String id;
   final String title;
   final String subtitle;
-  final String icon;
-  String get description => switch (id) {
-        'ai' => 'Regista falhas ao restaurar o modelo selecionado, consultar a memória disponível, carregar o ficheiro GGUF e receber tokens da inferência llama.cpp.',
-        'browser' => 'Regista falhas da Activity OrbitBrowserActivity, erros fatais da camada Kotlin e encerramentos inesperados do processo WebView.',
-        'icons' => 'Reúne medições do ecrã e relatos de escala visual para comparar o tamanho solicitado com o tamanho efetivamente aplicado aos SVGs.',
-        _ => 'Regista erros Flutter não tratados, falhas durante a inicialização e motivos de encerramento recuperados do Android.',
-      };
-  String get diagnosticNote => switch (id) {
-        'ai' => 'Privacidade: o texto das perguntas não é guardado no relatório. São registados o modelo ativo, a fase da execução e a exceção técnica.',
-        'browser' => 'A captura inclui o tipo de saída Android, thread e stack trace disponível. URLs de páginas visitadas não são incluídos.',
-        'icons' => 'A escala do SVG deve respeitar o parâmetro size pedido pelo widget. Não deve existir um mínimo artificial de 24 dp.',
-        _ => 'O relatório aparece automaticamente no próximo arranque quando o Android ou o Flutter conseguem recuperar a causa do encerramento.',
-      };
+  final IconData icon;
+  final String description;
+  final String diagnosticNote;
 }
 
 _ReportArea _areaFor(String id) {
+  const fallback = _ReportArea(
+    id: 'startup',
+    title: 'Arranque e Flutter',
+    subtitle: '',
+    icon: Icons.warning_amber_outlined,
+    description: 'Erros Flutter não tratados, falhas durante a inicialização e motivos de encerramento recuperados do Android.',
+    diagnosticNote: 'O relatório é recuperado no próximo arranque quando o Android ou o Flutter disponibilizam a causa.',
+  );
   const areas = <String, _ReportArea>{
-    'ai': _ReportArea(id: 'ai', title: 'BrowseIt AI', subtitle: '', icon: 'ai-models'),
-    'browser': _ReportArea(id: 'browser', title: 'Browser Kotlin', subtitle: '', icon: 'browser'),
-    'icons': _ReportArea(id: 'icons', title: 'Ícones e interface', subtitle: '', icon: 'theme'),
-    'startup': _ReportArea(id: 'startup', title: 'Arranque e Flutter', subtitle: '', icon: 'warning'),
+    'ai': _ReportArea(id: 'ai', title: 'BrowseIt AI', subtitle: '', icon: Icons.auto_awesome_outlined, description: 'Falhas do modelo local, memória, carregamento GGUF e inferência.', diagnosticNote: 'O texto das perguntas não é guardado no relatório.'),
+    'browser': _ReportArea(id: 'browser', title: 'Browser Kotlin', subtitle: '', icon: Icons.language_outlined, description: 'Falhas da Activity nativa, WebView e processo de renderização.', diagnosticNote: 'URLs completos de páginas visitadas não são incluídos.'),
+    'icons': _ReportArea(id: 'icons', title: 'Ícones e interface', subtitle: '', icon: Icons.photo_size_select_small_outlined, description: 'Medições de escala visual e dimensões dos ícones.', diagnosticNote: 'Os ícones devem respeitar o tamanho solicitado.'),
+    'startup': fallback,
   };
-  return areas[id] ?? areas['startup']!;
+  return areas[id] ?? fallback;
+}
+
+String _safeText(String value, String fallback) {
+  try {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return fallback;
+    return trimmed.length > 24000 ? trimmed.substring(0, 24000) : trimmed;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+String _safeMetadata(Map<String, dynamic> metadata) {
+  try {
+    final lines = <String>[];
+    for (final entry in metadata.entries.take(80)) {
+      String value;
+      try {
+        value = entry.value?.toString() ?? 'null';
+      } catch (_) {
+        value = '<valor indisponível>';
+      }
+      if (value.length > 2000) value = value.substring(0, 2000);
+      lines.add('${entry.key}: $value');
+    }
+    return lines.join('\n');
+  } catch (_) {
+    return 'Os metadados deste relatório não puderam ser apresentados.';
+  }
 }

@@ -31,17 +31,26 @@ class DiagnosticReport {
 
   factory DiagnosticReport.fromJson(Map<String, dynamic> json) {
     final rawMetadata = json['metadata'];
+    final safeMetadata = <String, dynamic>{};
+    if (rawMetadata is Map) {
+      for (final entry in rawMetadata.entries) {
+        try {
+          safeMetadata[entry.key.toString()] = entry.value;
+        } catch (_) {
+          // Um campo danificado não invalida o relatório completo.
+        }
+      }
+    }
+
     return DiagnosticReport(
-      id: json['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString(),
-      area: json['area']?.toString() ?? 'startup',
-      title: json['title']?.toString() ?? 'Erro registado',
-      message: json['message']?.toString() ?? 'Sem descrição disponível.',
-      errorType: json['errorType']?.toString() ?? 'UnknownError',
-      stackTrace: json['stackTrace']?.toString() ?? '',
+      id: _safeString(json['id'], DateTime.now().microsecondsSinceEpoch.toString()),
+      area: _safeString(json['area'], 'startup'),
+      title: _safeString(json['title'], 'Erro registado'),
+      message: _safeString(json['message'], 'Sem descrição disponível.'),
+      errorType: _safeString(json['errorType'], 'UnknownError'),
+      stackTrace: _safeString(json['stackTrace'], ''),
       timestamp: _parseTimestamp(json['timestamp']),
-      metadata: rawMetadata is Map
-          ? Map<String, dynamic>.from(rawMetadata)
-          : const <String, dynamic>{},
+      metadata: safeMetadata,
       isCrash: json['isCrash'] == true,
     );
   }
@@ -59,10 +68,28 @@ class DiagnosticReport {
       };
 
   static DateTime _parseTimestamp(Object? value) {
-    if (value is num) {
-      return DateTime.fromMillisecondsSinceEpoch(value.toInt());
+    try {
+      if (value is num) {
+        final milliseconds = value.toInt();
+        if (milliseconds >= -62135596800000 && milliseconds <= 253402300799999) {
+          return DateTime.fromMillisecondsSinceEpoch(milliseconds);
+        }
+      }
+      final parsed = DateTime.tryParse(value?.toString() ?? '');
+      return parsed ?? DateTime.now();
+    } catch (_) {
+      return DateTime.now();
     }
-    return DateTime.tryParse(value?.toString() ?? '') ?? DateTime.now();
+  }
+}
+
+String _safeString(Object? value, String fallback) {
+  try {
+    final result = value?.toString().trim() ?? '';
+    if (result.isEmpty) return fallback;
+    return result.length > 30000 ? result.substring(0, 30000) : result;
+  } catch (_) {
+    return fallback;
   }
 }
 
@@ -77,7 +104,9 @@ class DiagnosticsService {
 
   static void installFlutterHandlers() {
     FlutterError.onError = (FlutterErrorDetails details) {
-      FlutterError.presentError(details);
+      try {
+        FlutterError.presentError(details);
+      } catch (_) {}
       unawaited(record(
         area: 'startup',
         title: 'Erro não tratado no Flutter',
@@ -104,8 +133,6 @@ class DiagnosticsService {
           'source': 'PlatformDispatcher',
         },
       ));
-      // O erro ficou guardado localmente; não deixamos uma exceção Dart
-      // assíncrona derrubar o processo quando o runtime permite recuperá-la.
       return true;
     };
   }
@@ -114,9 +141,7 @@ class DiagnosticsService {
     try {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString(_activeAreaKey, area);
-    } catch (_) {
-      // O registo de contexto nunca deve impedir a operação principal.
-    }
+    } catch (_) {}
   }
 
   static Future<void> clearActiveArea(String expectedArea) async {
@@ -141,36 +166,31 @@ class DiagnosticsService {
   }) async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      // Global Flutter handlers report to the component that was active when
-      // the exception happened, instead of incorrectly classifying every
-      // asynchronous AI/browser exception as a startup failure.
       final activeArea = preferences.getString(_activeAreaKey);
-      final resolvedArea = area == 'startup' && activeArea != null
-          ? activeArea
-          : area;
+      final resolvedArea = area == 'startup' && activeArea != null ? activeArea : area;
       final safeMetadata = <String, dynamic>{};
       for (final entry in metadata.entries) {
         final value = entry.value;
         if (value == null || value is String || value is num || value is bool) {
           safeMetadata[entry.key] = value;
         } else {
-          safeMetadata[entry.key] = value.toString();
+          safeMetadata[entry.key] = _safeString(value, '<indisponível>');
         }
       }
 
+      final errorMessage = error == null ? (message ?? '') : _safeString(error, 'Erro sem descrição.');
       final report = DiagnosticReport(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         area: resolvedArea,
-        title: title,
-        message: (error?.toString() ?? message ?? '').trim().isEmpty
-            ? 'Sem mensagem de erro fornecida.'
-            : (error?.toString() ?? message!).trim(),
+        title: _safeString(title, 'Erro registado'),
+        message: errorMessage.trim().isEmpty ? 'Sem mensagem de erro fornecida.' : errorMessage.trim(),
         errorType: errorType ?? error?.runtimeType.toString() ?? 'DiagnosticEvent',
-        stackTrace: (stackTrace?.toString() ?? rawStackTrace ?? '').trim(),
+        stackTrace: _safeString(stackTrace ?? rawStackTrace, ''),
         timestamp: DateTime.now(),
         metadata: safeMetadata,
         isCrash: isCrash,
       );
+
       await _appendReport(preferences, report);
       await preferences.setString('browseit_last_report_$resolvedArea', jsonEncode(report.toJson()));
       if (isCrash) {
@@ -181,38 +201,53 @@ class DiagnosticsService {
     }
   }
 
-  static Future<void> _appendReport(
-    SharedPreferences preferences,
-    DiagnosticReport report,
-  ) async {
+  static Future<void> _appendReport(SharedPreferences preferences, DiagnosticReport report) async {
     final existing = preferences.getStringList(_reportsKey) ?? <String>[];
     existing.removeWhere((raw) {
       try {
-        return jsonDecode(raw) is Map &&
-            (jsonDecode(raw) as Map)['id']?.toString() == report.id;
+        final decoded = jsonDecode(raw);
+        return decoded is Map && decoded['id']?.toString() == report.id;
       } catch (_) {
         return true;
       }
     });
     existing.insert(0, jsonEncode(report.toJson()));
-    await preferences.setStringList(
-      _reportsKey,
-      existing.take(_maximumReports).toList(growable: false),
-    );
+    await preferences.setStringList(_reportsKey, existing.take(_maximumReports).toList(growable: false));
   }
 
+  /// Decode first and only consume the pending entry after a safe report exists.
+  /// Corrupt JSON is converted into a readable recovery report instead of
+  /// making the next launch lose the crash cause or fail to render the screen.
   static Future<DiagnosticReport?> consumePendingStartupCrash() async {
     try {
       final preferences = await SharedPreferences.getInstance();
       final raw = preferences.getString(_pendingCrashKey);
       if (raw == null || raw.isEmpty) return null;
-      await preferences.remove(_pendingCrashKey);
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return null;
-      final report = DiagnosticReport.fromJson(Map<String, dynamic>.from(decoded));
+
+      DiagnosticReport report;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) throw const FormatException('O relatório não contém um objeto JSON.');
+        report = DiagnosticReport.fromJson(Map<String, dynamic>.from(decoded));
+      } catch (error) {
+        report = DiagnosticReport(
+          id: 'corrupt-${DateTime.now().microsecondsSinceEpoch}',
+          area: 'startup',
+          title: 'Relatório de crash recuperado parcialmente',
+          message: 'O BrowseIt terminou inesperadamente, mas os dados do relatório estavam danificados: ${_safeString(error, 'erro de leitura')}',
+          errorType: 'CORRUPTED_CRASH_REPORT',
+          stackTrace: raw.length > 12000 ? raw.substring(0, 12000) : raw,
+          timestamp: DateTime.now(),
+          metadata: const <String, dynamic>{'recovery': 'JSON inválido; conteúdo original preservado no stack trace.'},
+          isCrash: true,
+        );
+      }
+
       await _appendReport(preferences, report);
+      await preferences.remove(_pendingCrashKey);
       return report;
-    } catch (_) {
+    } catch (error, stack) {
+      debugPrint('BrowseIt pending crash recovery failed: $error\n$stack');
       return null;
     }
   }
@@ -242,18 +277,18 @@ class DiagnosticsService {
   }
 
   static Future<void> _importPendingNativeIssue(SharedPreferences preferences) async {
-    final raw = preferences.getString(_pendingIssueKey);
-    if (raw == null || raw.isEmpty) return;
-    await preferences.remove(_pendingIssueKey);
     try {
+      final raw = preferences.getString(_pendingIssueKey);
+      if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
-        await _appendReport(
-          preferences,
-          DiagnosticReport.fromJson(Map<String, dynamic>.from(decoded)),
-        );
+        final report = DiagnosticReport.fromJson(Map<String, dynamic>.from(decoded));
+        await _appendReport(preferences, report);
+        await preferences.remove(_pendingIssueKey);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Mantém o relatório pendente para nova tentativa se o armazenamento falhar.
+    }
   }
 
   static Future<void> clearReports({String? area}) async {
@@ -263,8 +298,7 @@ class DiagnosticsService {
         await preferences.remove(_reportsKey);
         return;
       }
-      final remaining = (preferences.getStringList(_reportsKey) ?? <String>[])
-          .where((raw) {
+      final remaining = (preferences.getStringList(_reportsKey) ?? <String>[]).where((raw) {
         try {
           final decoded = jsonDecode(raw);
           return decoded is Map && decoded['area']?.toString() != area;
