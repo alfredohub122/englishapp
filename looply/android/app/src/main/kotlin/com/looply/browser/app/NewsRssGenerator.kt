@@ -36,22 +36,38 @@ import java.util.concurrent.TimeUnit
  * attempts to bypass authentication, paywalls or CAPTCHAs.
  */
 object NewsRssGenerator {
-    private const val CACHE_MAX_AGE_MS = 3 * 60 * 1000L
-    private const val MAX_HTML_BYTES = 5 * 1024 * 1024
-    private const val MAX_SITEMAP_BYTES = 4 * 1024 * 1024
-    private const val MAX_ARTICLE_PAGES_PER_SOURCE = 7
+    private const val CACHE_MAX_AGE_MS = 20 * 60 * 1000L
+    private const val MAX_HTML_BYTES = 1024 * 1024
+    private const val MAX_SITEMAP_BYTES = 1024 * 1024
+    private const val MAX_ARTICLE_PAGES_PER_SOURCE = 1
 
+    // Fontes separadas por região e assunto. Mantemos uma amostra curta por
+    // domínio para reduzir tráfego, páginas repetidas e tempo de atualização.
     private val defaultSources = listOf(
-        "https://www.bbc.com/news/world",
+        // África
         "https://www.bbc.com/news/world/africa",
-        "https://www.aljazeera.com/news/",
+        "https://www.africanews.com/",
+        "https://www.theafricareport.com/",
+        "https://www.dailymaverick.co.za/",
+        // Europa e notícias internacionais
         "https://www.theguardian.com/world",
         "https://www.dw.com/en/top-stories/s-9097",
-        "https://www.france24.com/en/",
-        "https://www.africanews.com/",
-        "https://www.voaafrica.com/",
-        "https://apnews.com/world-news",
-        "https://www.npr.org/sections/world/"
+        "https://www.euronews.com/news/europe",
+        "https://www.france24.com/en/europe/",
+        // Ásia
+        "https://www.channelnewsasia.com/world",
+        "https://www.scmp.com/news/asia",
+        "https://asia.nikkei.com/",
+        "https://www.thehindu.com/news/international/",
+        // Tecnologia
+        "https://www.theverge.com/tech",
+        "https://arstechnica.com/",
+        // Futebol
+        "https://www.bbc.com/sport/football",
+        "https://www.espn.com/soccer/",
+        "https://www.cafonline.com/",
+        // Agência global para temas não cobertos pelas fontes regionais
+        "https://apnews.com/world-news"
     )
 
     private val client: OkHttpClient by lazy {
@@ -149,8 +165,23 @@ object NewsRssGenerator {
             }
         }
 
+        // On every update we keep the stories already persisted and only open
+        // candidate article pages whose canonical URL has not been cached yet.
+        // Section pages/sitemaps are still checked to discover new links, but
+        // previously downloaded article HTML is not fetched again.
+        val cachedArticles = runCatching {
+            if (!articleCache.isFile) emptyList()
+            else {
+                val cached = JSONArray(articleCache.readText())
+                (0 until cached.length()).mapNotNull { index ->
+                    jsonToArticle(cached.optJSONObject(index) ?: return@mapNotNull null)
+                }
+            }
+        }.getOrDefault(emptyList())
+        val cachedUrls = cachedArticles.map { canonicalize(it.url) }.toSet()
+
         val sites = defaultSources.mapNotNull(::toSite)
-        val pool = Executors.newFixedThreadPool(12)
+        val pool = Executors.newFixedThreadPool(6)
         try {
             // Fetch all landing pages and sitemap entry points concurrently.
             val discoveries = pool.invokeAll(sites.map { site ->
@@ -165,6 +196,7 @@ object NewsRssGenerator {
             // Keep the crawl bounded per publisher while still probing several
             // category/article pages from every available source.
             val selected = unique.values
+                .filterNot { candidate -> canonicalize(candidate.url) in cachedUrls }
                 .groupBy { it.site.host }
                 .values
                 .flatMap { group -> group.sortedByDescending { it.score }.take(MAX_ARTICLE_PAGES_PER_SOURCE) }
@@ -172,12 +204,13 @@ object NewsRssGenerator {
             val articleFutures = pool.invokeAll(selected.map { candidate ->
                 Callable { extractArticle(candidate) }
             })
-            val articles = articleFutures.mapNotNull { future ->
+            val newArticles = articleFutures.mapNotNull { future ->
                 runCatching { future.get() }.getOrNull()
             }
+            val articles = (cachedArticles + newArticles)
                 .distinctBy { canonicalize(it.url) }
                 .sortedByDescending { parseDate(it.publishedAt) ?: Instant.EPOCH }
-                .take(maxArticles.coerceIn(20, 180))
+                .take(maxArticles.coerceIn(20, 100))
 
             val rss = buildRss(articles)
             val json = JSONArray().apply { articles.forEach { put(it.toJson()) } }
@@ -464,6 +497,20 @@ object NewsRssGenerator {
         }
         xml.append("</channel></rss>")
         return xml.toString()
+    }
+
+    private fun jsonToArticle(item: JSONObject): Article? {
+        val url = item.optString("url").takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val title = item.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: return null
+        return Article(
+            id = item.optString("id").ifBlank { url },
+            title = title,
+            publisher = item.optString("publisher").ifBlank { "Notícias" },
+            summary = item.optString("summary").takeUnless { it == "null" }.orEmpty(),
+            url = url,
+            imageUrl = item.optString("imageUrl").takeIf { it.isNotBlank() && it != "null" },
+            publishedAt = item.optString("publishedAt").takeIf { it.isNotBlank() && it != "null" }
+        )
     }
 
     private fun jsonToMap(item: JSONObject): Map<String, Any?> = mapOf(
