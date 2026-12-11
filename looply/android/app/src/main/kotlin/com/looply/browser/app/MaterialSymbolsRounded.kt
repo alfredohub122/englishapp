@@ -79,15 +79,55 @@ internal object MaterialSymbolsRounded {
         "zoom_out" to "magnifer-zoom-out-linear",
     )
 
+    /**
+     * Native controls must never crash OrbitBrowserActivity just because an
+     * asset was omitted from an APK or a future icon rename was not bundled.
+     * Keep a deterministic vector fallback for the critical tab/menu symbols
+     * and a neutral info glyph for any other missing icon.
+     */
+    private fun fallbackSvg(slug: String): String = when (slug) {
+        "square-linear" -> """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+              <rect x="3.5" y="3.5" width="17" height="17" rx="2.2" fill="none" stroke="#000000" stroke-width="1.7"/>
+            </svg>
+        """.trimIndent()
+        "menu-dots-linear" -> """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+              <circle cx="12" cy="5" r="1.7" fill="#000000"/>
+              <circle cx="12" cy="12" r="1.7" fill="#000000"/>
+              <circle cx="12" cy="19" r="1.7" fill="#000000"/>
+            </svg>
+        """.trimIndent()
+        "menu-2-linear" -> """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+              <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+        """.trimIndent()
+        else -> """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8.5" fill="none" stroke="#000000" stroke-width="1.7"/>
+              <path d="M12 10.5v5M12 7.5h.01" fill="none" stroke="#000000" stroke-width="1.9" stroke-linecap="round"/>
+            </svg>
+        """.trimIndent()
+    }
+
     private fun solarSvg(context: Context, name: String, color: Int): SVG {
         val slug = solarBySymbol[name] ?: "info-circle-linear"
-        val lookup = FlutterInjector.instance().flutterLoader()
-            .getLookupKeyForAsset("assets/icons/solar/$slug.svg")
-        val source = context.assets.open(lookup).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val source = try {
+            val lookup = FlutterInjector.instance().flutterLoader()
+                .getLookupKeyForAsset("assets/icons/solar/$slug.svg")
+            context.assets.open(lookup).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (_: Exception) {
+            fallbackSvg(slug)
+        }
         val hex = String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
         val tinted = source.replace("currentColor", hex, ignoreCase = true)
             .replace("#000000", hex, ignoreCase = true)
-        return SVG.getFromString(tinted)
+        return try {
+            SVG.getFromString(tinted)
+        } catch (_: Exception) {
+            SVG.getFromString(fallbackSvg(slug).replace("#000000", hex, ignoreCase = true))
+        }
     }
 
     private fun solarBitmap(context: Context, name: String, color: Int, sizePx: Int): Bitmap {
@@ -95,9 +135,28 @@ internal object MaterialSymbolsRounded {
         val bitmap = Bitmap.createBitmap(dimension, dimension, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val svg = solarSvg(context, name, color)
-        svg.documentWidth = dimension.toFloat()
-        svg.documentHeight = dimension.toFloat()
-        svg.renderToCanvas(canvas, RectF(0f, 0f, dimension.toFloat(), dimension.toFloat()))
+        try {
+            svg.documentWidth = dimension.toFloat()
+            svg.documentHeight = dimension.toFloat()
+            svg.renderToCanvas(canvas, RectF(0f, 0f, dimension.toFloat(), dimension.toFloat()))
+        } catch (_: Exception) {
+            // Keep the native browser usable even if an SVG parser rejects a
+            // third-party glyph. This fallback is drawn without asset loading.
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.STROKE
+                strokeWidth = (dimension * .075f).coerceAtLeast(1f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            if (name == "tab" || name == "tabs") {
+                canvas.drawRoundRect(
+                    RectF(dimension * .16f, dimension * .16f, dimension * .84f, dimension * .84f),
+                    dimension * .08f, dimension * .08f, paint
+                )
+            } else {
+                canvas.drawCircle(dimension / 2f, dimension / 2f, dimension * .34f, paint)
+            }
+        }
         return bitmap
     }
 
@@ -135,7 +194,7 @@ internal object MaterialSymbolsRounded {
     fun menuOptionsDrawable(context: Context, color: Int, sizePx: Int): Drawable =
         bitmapDrawable(context, "more_vert", color, sizePx)
 
-    /** Usa um quadrado Solar de contorno com a contagem de abas centrada. */
+    /** Usa um quadrado de contorno simples com a contagem de abas centrada. */
     fun tabsCounterDrawable(context: Context, count: Int, color: Int, sizePx: Int): Drawable {
         val dimension = sizePx.coerceAtLeast(1)
         val bitmap = solarBitmap(context, "tab", color, dimension)

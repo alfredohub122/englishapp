@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle the Solar SVGs referenced by AppSvgIcon.
+"""Bundle the Solar SVGs referenced by Flutter and native Kotlin.
 
 Primary source: the official @iconify-json/solar npm package. This avoids
 GitHub Actions runners being rate-limited/blocked by Iconify's public API
@@ -56,6 +56,16 @@ BUILTIN_SVG_FALLBACKS: dict[str, str] = {
         'stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     ),
+    # Used only by native Kotlin's more_vert button. It must be packaged even
+    # though the Flutter icon map uses menu-dots-bold for its own overflow UI.
+    "menu-dots-linear": (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" '
+        'viewBox="0 0 24 24">'
+        '<circle cx="12" cy="5" r="1.7" fill="#000000"/>'
+        '<circle cx="12" cy="12" r="1.7" fill="#000000"/>'
+        '<circle cx="12" cy="19" r="1.7" fill="#000000"/>'
+        '</svg>'
+    ),
 }
 
 
@@ -68,6 +78,27 @@ def read_solar_names(source_file: Path) -> list[str]:
     names = list(dict.fromkeys(re.findall(r"'[^']+'\s*:\s*'([a-z0-9-]+)'", solar_map)))
     if not names:
         raise RuntimeError("No Solar icon names were found in AppSvgIcon._solar")
+    return names
+
+
+def read_native_solar_names(source_file: Path) -> list[str]:
+    """Return every Solar slug used by the native Kotlin browser bridge.
+
+    Native-only names are not necessarily present in AppSvgIcon._solar, so
+    scanning only Dart silently omits assets required while OrbitBrowserActivity
+    is being created. That omission used to crash the whole native Activity.
+    """
+    source = source_file.read_text(encoding="utf-8")
+    marker = "private val solarBySymbol = mapOf("
+    if marker not in source:
+        raise RuntimeError(
+            "Could not find MaterialSymbolsRounded.solarBySymbol map in "
+            "MaterialSymbolsRounded.kt"
+        )
+    native_map = source.split(marker, 1)[1].split("\n    )", 1)[0]
+    names = list(dict.fromkeys(re.findall(r'\bto\s+"([a-z0-9-]+)"', native_map)))
+    if not names:
+        raise RuntimeError("No native Solar icon names were found in MaterialSymbolsRounded.kt")
     return names
 
 
@@ -262,10 +293,6 @@ def main() -> int:
 
     try:
         names = read_solar_names(source_file)
-        # The native OrbitBrowserActivity loads the tab counter through Flutter's
-        # asset bundle as well. Keep this asset in the APK even if a Dart map is
-        # refactored and no longer references it directly.
-        names = list(dict.fromkeys([*names, *BUILTIN_SVG_FALLBACKS.keys()]))
     except (OSError, RuntimeError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
@@ -286,7 +313,10 @@ def main() -> int:
                 print(f"WARN: Official npm icon package unavailable: {error}", file=sys.stderr)
 
     failures: list[str] = []
-    print(f"Preparing {len(names)} Solar SVG icons...")
+    print(
+        f"Preparing {len(names)} Solar SVG icons "
+        f"({len(flutter_names)} Flutter + {len(native_names)} native references, deduplicated)..."
+    )
     for index, name in enumerate(names, start=1):
         destination = output_dir / f"{name}.svg"
         svg = icon_to_svg(icon_set, name) if icon_set else None
@@ -337,7 +367,7 @@ def main() -> int:
         else:
             failures.append(f"{name}: not in npm Solar set and API fallback failed: {error}")
 
-    # Verify every icon requested by the current Dart map, not just downloaded entries.
+    # Verify every icon referenced by Flutter or Kotlin, not just downloaded entries.
     missing = [name for name in names if not is_valid_svg(output_dir / f"{name}.svg")]
     if failures or missing:
         print("Solar icon download failed:", file=sys.stderr)
