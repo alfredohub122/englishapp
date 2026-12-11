@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class NewsArticle {
   const NewsArticle({
@@ -25,6 +26,30 @@ class NewsArticle {
   final String content;
   final String? imageUrl;
   final DateTime? publishedAt;
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+        'id': id,
+        'title': title,
+        'publisher': publisher,
+        'summary': summary,
+        'url': url,
+        'content': content,
+        'imageUrl': imageUrl,
+        'publishedAt': publishedAt?.toIso8601String(),
+      };
+
+  factory NewsArticle.fromMap(Map<String, dynamic> map) => NewsArticle(
+        id: map['id']?.toString() ?? map['url']?.toString() ?? '',
+        title: map['title']?.toString() ?? '',
+        publisher: map['publisher']?.toString() ?? 'Notícias',
+        summary: map['summary']?.toString() ?? '',
+        url: map['url']?.toString() ?? '',
+        content: map['content']?.toString() ?? '',
+        imageUrl: map['imageUrl']?.toString(),
+        publishedAt: map['publishedAt'] == null
+            ? null
+            : DateTime.tryParse(map['publishedAt'].toString()),
+      );
 }
 
 class _ArticleMetadata {
@@ -54,7 +79,11 @@ class NewsService {
     'Accept': 'application/json, text/html;q=0.8, */*;q=0.5',
   };
 
+  static const String _feedCacheKey = 'browseit_news_feed_cache_v2';
+  static const String _openedArticlesKey = 'browseit_news_opened_articles_v2';
   static List<NewsArticle> _cachedArticles = const <NewsArticle>[];
+  static bool _cacheRestored = false;
+  static Future<void>? _restoreInFlight;
   static DateTime? _lastSuccessfulFetch;
   static DateTime? _lastRequestStartedAt;
   static Future<List<NewsArticle>>? _inFlight;
@@ -81,23 +110,22 @@ class NewsService {
     'abcnews.go.com', 'cbsnews.com', 'nbcnews.com', 'voanews.com', 'theatlantic.com',
   };
 
-  /// Returns up to 250 recent international articles. Calls are coalesced and
-  /// successful results are cached briefly to avoid triggering GDELT rate limits.
+  /// Loads the offline feed first, then merges only unseen/new URLs from the
+  /// next bounded update. A network failure never removes previously cached news.
   static Future<List<NewsArticle>> fetchLatest({bool forceRefresh = false}) async {
+    await _restorePersistedCache();
     final last = _lastSuccessfulFetch;
-    if (!forceRefresh && _cachedArticles.isNotEmpty && last != null &&
-        DateTime.now().difference(last) < const Duration(minutes: 2)) {
+    if (_cachedArticles.isNotEmpty && last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 15)) {
       return _cachedArticles;
     }
 
     final pending = _inFlight;
     if (pending != null) return pending;
 
-    // DOC 2.0 is a shared public service. Keep at least five seconds between
-    // completed requests, including manual pull-to-refresh gestures.
     final lastRequest = _lastRequestStartedAt;
     if (_cachedArticles.isNotEmpty && lastRequest != null &&
-        DateTime.now().difference(lastRequest) < const Duration(seconds: 5)) {
+        DateTime.now().difference(lastRequest) < const Duration(seconds: 8)) {
       return _cachedArticles;
     }
 
@@ -105,15 +133,169 @@ class NewsService {
     final request = _fetchNativeRssOrGdelt(forceRefresh: forceRefresh);
     _inFlight = request;
     try {
-      final articles = await request;
-      if (articles.isNotEmpty) {
-        _cachedArticles = List<NewsArticle>.unmodifiable(articles);
+      final fetched = await request;
+      if (fetched.isNotEmpty) {
+        _cachedArticles = List<NewsArticle>.unmodifiable(
+          _mergeArticles(fetched, _cachedArticles).take(100),
+        );
         _lastSuccessfulFetch = DateTime.now();
+        await _persistFeedCache();
       }
-      return articles.isNotEmpty ? articles : _cachedArticles;
+      return _cachedArticles;
     } finally {
       if (identical(_inFlight, request)) _inFlight = null;
     }
+  }
+
+  static Future<List<NewsArticle>> loadOfflineFeed() async {
+    await _restorePersistedCache();
+    return _cachedArticles;
+  }
+
+  static Future<void> _restorePersistedCache() async {
+    if (_cacheRestored) return;
+    final pending = _restoreInFlight;
+    if (pending != null) return pending;
+    final task = () async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_feedCacheKey);
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is List) {
+            _cachedArticles = List<NewsArticle>.unmodifiable(
+              decoded.whereType<Map>()
+                  .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
+                  .where((article) => article.url.isNotEmpty && article.title.isNotEmpty)
+                  .take(100),
+            );
+          }
+        }
+        final savedAt = prefs.getString('${_feedCacheKey}_saved_at');
+        _lastSuccessfulFetch = savedAt == null ? null : DateTime.tryParse(savedAt);
+      } catch (_) {
+        // Keep the feed usable when local preferences are corrupt or unavailable.
+      } finally {
+        _cacheRestored = true;
+      }
+    }();
+    _restoreInFlight = task;
+    try {
+      await task;
+    } finally {
+      _restoreInFlight = null;
+    }
+  }
+
+  static Future<void> _persistFeedCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _feedCacheKey,
+        jsonEncode(_cachedArticles.take(100).map((article) => article.toMap()).toList(growable: false)),
+      );
+      await prefs.setString('${_feedCacheKey}_saved_at', DateTime.now().toIso8601String());
+    } catch (_) {}
+  }
+
+  static List<NewsArticle> _mergeArticles(
+    List<NewsArticle> incoming,
+    List<NewsArticle> previous,
+  ) {
+    final byUrl = <String, NewsArticle>{};
+    for (final article in incoming) {
+      if (article.url.isEmpty) continue;
+      byUrl[article.url] = article;
+    }
+    for (final old in previous) {
+      if (old.url.isEmpty) continue;
+      final fresh = byUrl[old.url];
+      if (fresh == null) {
+        byUrl[old.url] = old;
+      } else if (fresh.content.isEmpty && old.content.isNotEmpty) {
+        byUrl[old.url] = NewsArticle(
+          id: fresh.id,
+          title: fresh.title,
+          publisher: fresh.publisher,
+          summary: fresh.summary.isEmpty ? old.summary : fresh.summary,
+          url: fresh.url,
+          content: old.content,
+          imageUrl: fresh.imageUrl ?? old.imageUrl,
+          publishedAt: fresh.publishedAt ?? old.publishedAt,
+        );
+      }
+    }
+    final merged = byUrl.values.toList(growable: false);
+    merged.sort((a, b) {
+      final ad = a.publishedAt;
+      final bd = b.publishedAt;
+      if (ad == null && bd == null) return 0;
+      if (ad == null) return 1;
+      if (bd == null) return -1;
+      return bd.compareTo(ad);
+    });
+    return merged;
+  }
+
+  /// Persists a story only after the user opens it. This makes the history
+  /// screen able to reopen the local copy without pretending unopened stories
+  /// have a full offline article body.
+  static Future<void> saveOpenedArticle(NewsArticle article) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_openedArticlesKey);
+      final decoded = raw == null || raw.isEmpty ? <dynamic>[] : jsonDecode(raw);
+      final entries = <String, NewsArticle>{};
+      if (decoded is List) {
+        for (final item in decoded.whereType<Map>()) {
+          final existing = NewsArticle.fromMap(Map<String, dynamic>.from(item));
+          if (existing.url.isNotEmpty) entries[existing.url] = existing;
+        }
+      }
+      final previous = entries[article.url];
+      entries[article.url] = NewsArticle(
+        id: article.id,
+        title: article.title,
+        publisher: article.publisher,
+        summary: article.summary.isEmpty ? (previous?.summary ?? '') : article.summary,
+        url: article.url,
+        content: article.content.isEmpty ? (previous?.content ?? '') : article.content,
+        imageUrl: article.imageUrl ?? previous?.imageUrl,
+        publishedAt: article.publishedAt ?? previous?.publishedAt,
+      );
+      final values = entries.values.toList(growable: false);
+      await prefs.setString(_openedArticlesKey, jsonEncode(values.reversed.take(100).map((item) => item.toMap()).toList()));
+    } catch (_) {}
+  }
+
+  static Future<void> saveOpenedArticleBody(NewsArticle article, String body) async {
+    if (body.trim().length < 240) return;
+    final updated = NewsArticle(
+      id: article.id,
+      title: article.title,
+      publisher: article.publisher,
+      summary: article.summary,
+      url: article.url,
+      content: body,
+      imageUrl: article.imageUrl,
+      publishedAt: article.publishedAt,
+    );
+    await saveOpenedArticle(updated);
+  }
+
+  static Future<NewsArticle?> findOpenedArticle(String url) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_openedArticlesKey);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return null;
+      for (final item in decoded.whereType<Map>()) {
+        final article = NewsArticle.fromMap(Map<String, dynamic>.from(item));
+        if (article.url == url) return article;
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Generates the feed from public news sites directly on the Android
@@ -178,14 +360,14 @@ class NewsService {
       'query': _internationalQuery,
       'mode': 'ArtList',
       'format': 'json',
-      'maxrecords': '250',
+      'maxrecords': '80',
       'timespan': '7d',
       'sort': 'DateDesc',
     });
 
     try {
       final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 22));
-      if (response.statusCode != HttpStatus.ok || response.bodyBytes.length > 12 * 1024 * 1024) {
+      if (response.statusCode != HttpStatus.ok || response.bodyBytes.length > 4 * 1024 * 1024) {
         return _cachedArticles;
       }
 
@@ -206,7 +388,7 @@ class NewsService {
 
       // Enrich the first page with publisher-provided descriptions and use
       // only images that are unlikely to be tiny thumbnails.
-      await _hydrateArticleMetadata(articles.take(8).toList(growable: false), articles);
+      await _hydrateArticleMetadata(articles.take(3).toList(growable: false), articles);
       articles.sort((a, b) {
         final ad = a.publishedAt;
         final bd = b.publishedAt;
@@ -320,13 +502,13 @@ class NewsService {
   }
 
   static Future<void> _hydrateArticleMetadata(List<NewsArticle> batch, List<NewsArticle> articles) async {
-    // Only the first eight stories are enriched, in a single bounded batch.
+    // Only the first three stories are enriched, in a single bounded batch.
     // GDELT already supplies headline, publisher, date and social image for
-    // the entire 250-result list, so enrichment must not serialize feed load.
-    final group = batch.take(8).toList(growable: false);
+    // the entire 80-result list, so enrichment must not serialize feed load.
+    final group = batch.take(3).toList(growable: false);
     final updates = await Future.wait<_ArticleMetadata?>(
       group.map((article) => _fetchArticleMetadata(article.url)),
-    ).timeout(const Duration(seconds: 6), onTimeout: () => List<_ArticleMetadata?>.filled(group.length, null));
+    ).timeout(const Duration(seconds: 4), onTimeout: () => List<_ArticleMetadata?>.filled(group.length, null));
     for (var index = 0; index < group.length; index++) {
       final metadata = updates[index];
       if (metadata == null) continue;
@@ -387,22 +569,38 @@ class NewsService {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
     try {
-      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 9));
-      if (response.statusCode < 200 || response.statusCode >= 300) return null;
-      if (response.bodyBytes.length > 2 * 1024 * 1024) return null;
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 8));
+      if (response.statusCode < 200 || response.statusCode >= 300 || response.bodyBytes.length > 2 * 1024 * 1024) return null;
       final html = utf8.decode(response.bodyBytes, allowMalformed: true);
       final articleMatch = RegExp(r'<article\b[^>]*>([\s\S]*?)</article>', caseSensitive: false).firstMatch(html);
-      final source = articleMatch?.group(1) ?? html;
+      final itempropMatch = RegExp(r"""<[^>]+itemprop=["']articleBody["'][^>]*>([\s\S]*?)</[^>]+>""", caseSensitive: false).firstMatch(html);
+      final mainMatch = RegExp(r'<main\b[^>]*>([\s\S]*?)</main>', caseSensitive: false).firstMatch(html);
+      // Never fall back to the entire page: sidebars, related stories and
+      // navigation content were being mistaken for the article itself.
+      final source = articleMatch?.group(1) ?? itempropMatch?.group(1) ?? mainMatch?.group(1);
+      if (source == null || source.isEmpty) return null;
       final cleanedSource = source
-          .replaceAll(RegExp(r'<(script|style|nav|footer|header|aside|form|noscript)\b[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'<(script|style|nav|footer|header|aside|form|noscript|figure|figcaption)\b[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
           .replaceAll(RegExp(r'<!--([\s\S]*?)-->'), ' ');
+      final articleTitle = _plainText(
+        _metaContent(html, property: 'og:title') ??
+        _metaContent(html, name: 'twitter:title') ??
+        (RegExp(r'<h1\b[^>]*>([\s\S]*?)</h1>', caseSensitive: false).firstMatch(source)?.group(1) ?? ''),
+      ).toLowerCase();
+      final titleWords = articleTitle.split(RegExp(r'[^a-z0-9áéíóúâêôãõç]+'))
+          .where((word) => word.length >= 4).toSet();
       final paragraphs = RegExp(r'<p\b[^>]*>([\s\S]*?)</p>', caseSensitive: false)
           .allMatches(cleanedSource)
           .map((match) => _plainText(match.group(1) ?? ''))
-          .where((value) => value.length >= 45 && !_looksLikeBoilerplate(value))
-          .take(36)
+          .where((value) => value.length >= 55 && !_looksLikeBoilerplate(value))
+          .take(24)
           .toList(growable: false);
       if (paragraphs.isEmpty) return null;
+      if (titleWords.isNotEmpty) {
+        final opening = paragraphs.take(3).join(' ').toLowerCase();
+        final overlap = titleWords.where(opening.contains).length;
+        if (overlap == 0) return null;
+      }
       final length = paragraphs.fold<int>(0, (sum, value) => sum + value.length);
       if (length < 240) return null;
       return paragraphs.map((value) => '<p>${const HtmlEscape().convert(value)}</p>').join();

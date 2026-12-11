@@ -27,6 +27,7 @@ class LooplyPopupMenuButton<T> extends StatefulWidget {
     this.tooltip = 'Mais opções',
     this.icon,
     this.iconColor,
+    this.svgIcon = 'more',
     this.menuWidth = 180,
   });
 
@@ -35,6 +36,7 @@ class LooplyPopupMenuButton<T> extends StatefulWidget {
   final String tooltip;
   final IconData? icon;
   final Color? iconColor;
+  final String svgIcon;
   final double menuWidth;
 
   @override
@@ -100,7 +102,7 @@ class _LooplyPopupMenuButtonState<T> extends State<LooplyPopupMenuButton<T>> {
           padding: const EdgeInsets.all(6),
           shape: const CircleBorder(),
         ),
-        icon: AppSvgIcon('more', size: 24, color: widget.iconColor ?? mainText(context)),
+        icon: AppSvgIcon(widget.svgIcon, size: 24, color: widget.iconColor ?? mainText(context)),
       ),
     );
   }
@@ -213,17 +215,19 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
                 scale: _scale,
                 child: Material(
                   color: popupSurfaceColor(context),
-                  elevation: 0,
-                  shadowColor: Colors.black.withOpacity(.16),
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 16,
+                  shadowColor: Colors.black.withOpacity(.24),
                   borderRadius: BorderRadius.circular(12),
                   clipBehavior: Clip.antiAlias,
                   child: Container(
                     decoration: BoxDecoration(
+                      color: popupSurfaceColor(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: lineColor(context).withOpacity(.45), width: .6),
+                      border: Border.all(color: lineColor(context), width: .6),
                       boxShadow: <BoxShadow>[
                         BoxShadow(
-                          color: Colors.black.withOpacity(.15),
+                          color: Colors.black.withOpacity(.22),
                           blurRadius: 24,
                           offset: const Offset(0, 8),
                         ),
@@ -286,7 +290,7 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
                                   child: Divider(
                                     height: 1,
                                     thickness: .7,
-                                    color: lineColor(context).withOpacity(.55),
+                                    color: lineColor(context),
                                   ),
                                 ),
                             ],

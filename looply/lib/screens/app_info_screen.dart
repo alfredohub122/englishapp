@@ -6,6 +6,7 @@ import '../shell/browser_navigation.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 
 class AppInfoScreen extends StatelessWidget {
   const AppInfoScreen({super.key});
@@ -69,19 +70,16 @@ class AppInfoScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     _AboutRow(
-                      icon: AppIcons.shieldCheck,
                       title: appText('privacy_policy'),
                       onTap: () => openOrbitTab(context, 'https://example.com/privacy-policy', title: appText('privacy_policy')),
                     ),
-                    Divider(height: 1, indent: 54, endIndent: 16, color: lineColor(context)),
+                    Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
                     _AboutRow(
-                      icon: AppIcons.info,
                       title: appText('terms_of_use'),
                       onTap: () => openOrbitTab(context, 'https://example.com/terms-of-use', title: appText('terms_of_use')),
                     ),
-                    Divider(height: 1, indent: 54, endIndent: 16, color: lineColor(context)),
+                    Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
                     _AboutRow(
-                      icon: AppIcons.bookmarksSimple,
                       title: appText('open_source_licenses'),
                       onTap: () => showLicensePage(
                         context: context,
@@ -110,16 +108,16 @@ class AppInfoScreen extends StatelessWidget {
 }
 
 class _AboutRow extends StatelessWidget {
-  const _AboutRow({required this.icon, required this.title, required this.onTap});
-  final IconData icon;
+  const _AboutRow({required this.title, required this.onTap});
   final String title;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => ListTile(
         onTap: onTap,
-        leading: AppMaterialIcon(icon, color: mutedText(context), size: 20),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 17),
+        minLeadingWidth: 0,
         title: Text(title, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
-        trailing: AppMaterialIcon(AppIcons.caretRight, color: mutedText(context), size: 17),
+        trailing: AppSvgIcon('chevron-right', color: mutedText(context), size: 19),
       );
 }

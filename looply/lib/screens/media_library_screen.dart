@@ -11,10 +11,13 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/media_library_service.dart';
+import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../widgets/looply_dialog.dart';
+import '../widgets/looply_popup.dart';
+import 'media_library_settings_screen.dart';
 
 class MediaLibraryScreen extends StatefulWidget {
   const MediaLibraryScreen({super.key, required this.kind, required this.title});
@@ -37,7 +40,10 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   String? _error;
   int _tab = 0;
   String _query = '';
-  bool _newestFirst = true;
+  String _sortMode = 'recent';
+  String _musicFilterMode = 'all';
+  int _gridColumns = 2;
+  bool _showVideoNames = true;
   bool _searchVisible = false;
   final FocusNode _searchFocus = FocusNode();
 
@@ -72,10 +78,14 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; _entries = const <MediaFileEntry>[]; _nextOffset = 0; _hasMore = true; });
     try {
+      final preferences = await SharedPreferences.getInstance();
+      _sortMode = preferences.getString('browseit_media_${widget.kind}_sort') ?? 'recent';
+      _musicFilterMode = preferences.getString('browseit_media_audio_filter') ?? 'all';
+      _gridColumns = preferences.getInt('browseit_media_${widget.kind}_grid_columns') ?? 2;
+      _showVideoNames = preferences.getBool('browseit_media_video_show_names') ?? true;
       if (_isAudio) await MediaLibraryService.restoreRecentTrackId();
       final loaded = await MediaLibraryService.query(widget.kind, offset: 0, limit: _pageSize);
-      final items = loaded.toList();
-      if (!_newestFirst) items.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      final items = _sortEntries(loaded);
       if (_isAudio && MediaLibraryService.currentTrack.value == null) {
         final recentId = MediaLibraryService.recentTrackId.value;
         if (recentId != null) {
@@ -106,7 +116,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       final loaded = await MediaLibraryService.query(widget.kind, offset: _nextOffset, limit: _pageSize);
       if (!mounted) return;
       setState(() {
-        _entries = <MediaFileEntry>[..._entries, ...loaded];
+        _entries = _sortEntries(<MediaFileEntry>[..._entries, ...loaded]);
         _nextOffset += loaded.length;
         _hasMore = loaded.length == _pageSize;
         _loadingMore = false;
@@ -118,7 +128,21 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
 
   List<MediaFileEntry> get _filtered => _entries.where((entry) {
     final value = '${entry.title} ${entry.artist} ${entry.album} ${entry.name}'.toLowerCase();
-    return value.contains(_query);
+    if (!value.contains(_query)) return false;
+    if (!_isAudio) return true;
+    switch (_musicFilterMode) {
+      case 'artwork':
+        return entry.artwork != null && entry.artwork!.isNotEmpty;
+      case 'no_artwork':
+        return entry.artwork == null || entry.artwork!.isEmpty;
+      case 'short':
+        return entry.duration > 0 && entry.duration < 5 * 60 * 1000;
+      case 'long':
+        return entry.duration >= 5 * 60 * 1000;
+      case 'all':
+      default:
+        return true;
+    }
   }).toList(growable: false);
 
   Future<void> _play(MediaFileEntry entry, {List<MediaFileEntry>? queue}) async {
@@ -160,7 +184,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     final bg = pageBg(context);
     final items = _filtered;
     final body = _loading
-        ? const Center(child: CircularProgressIndicator.adaptive())
+        ? const Center(child: CircularProgressIndicator())
         : _error != null
             ? _EmptyState(icon: _glyph, title: 'Não foi possível carregar', subtitle: _error!, action: 'Tentar novamente', onAction: _load)
             : items.isEmpty
@@ -169,7 +193,12 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
 
     return Scaffold(
       backgroundColor: bg,
-      bottomNavigationBar: _isAudio ? const _MusicLibraryMiniPlayer() : null,
+      bottomNavigationBar: _isAudio
+          ? ValueListenableBuilder<bool>(
+              valueListenable: MediaLibraryService.miniPlayerVisible,
+              builder: (context, visible, _) => visible ? const _MusicLibraryMiniPlayer() : const SizedBox.shrink(),
+            )
+          : null,
       body: SafeArea(
         child: Column(
           children: [
@@ -181,7 +210,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
                 Container(
                   decoration: BoxDecoration(border: Border.all(color: lineColor(context).withOpacity(.65)), borderRadius: BorderRadius.circular(24)),
                   child: Row(children: [
-                    GestureDetector(onTap: _showMusicSettings, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), child: AppSvgIcon('settings', color: text, size: 22))),
+                    GestureDetector(onTap: _openSettings, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), child: AppSvgIcon('settings', color: text, size: 22))),
                     Container(width: 1, height: 25, color: lineColor(context).withOpacity(.65)),
                     GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), child: AppSvgIcon('close', color: text, size: 22))),
                   ]),
@@ -208,7 +237,14 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
               child: Row(children: [
                 GestureDetector(onTap: _shuffleAll, child: Row(children: [AppSvgIcon('list', size: 18, color: muted), const SizedBox(width: 8), Text('Embaralhar tudo', style: TextStyle(color: muted, fontSize: 13))])),
                 const Spacer(),
-                GestureDetector(onTap: _showMusicSettings, child: Padding(padding: const EdgeInsets.all(5), child: AppSvgIcon('list-select', size: 21, color: muted))),
+                LooplyPopupMenuButton<String>(
+                  actions: _musicFilterActions,
+                  onSelected: _selectMusicFilter,
+                  tooltip: 'Filtrar músicas',
+                  svgIcon: 'list-select',
+                  iconColor: muted,
+                  menuWidth: 218,
+                ),
               ]),
             ),
             Expanded(child: RefreshIndicator.adaptive(onRefresh: _load, child: body)),
@@ -225,29 +261,48 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     await _play(shuffled.first, queue: shuffled);
   }
 
-  void _showMusicSettings() {
-    showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(.40),
-      sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
-      builder: (sheetContext) => BrowseItModalSheet(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.fromLTRB(7, 2, 7, 8), child: Align(alignment: Alignment.centerLeft, child: Text('Ordenar músicas', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)))),
-            ListTile(leading: AppSvgIcon('history', color: mainText(sheetContext), size: 24), title: const Text('Mais recentes primeiro'), trailing: _newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 24) : null, onTap: () => Navigator.of(sheetContext).pop('recent')),
-            ListTile(leading: AppSvgIcon('list-select', color: mainText(sheetContext), size: 24), title: const Text('Ordenar por nome'), trailing: !_newestFirst ? AppSvgIcon('check', color: accentColor(sheetContext), size: 24) : null, onTap: () => Navigator.of(sheetContext).pop('name')),
-          ]),
-        ),
-      ),
-    ).then((value) {
-      if (!mounted || value == null) return;
-      setState(() => _newestFirst = value == 'recent');
-      _load();
+  List<LooplyPopupAction<String>> get _musicFilterActions => const <LooplyPopupAction<String>>[
+        LooplyPopupAction(value: 'all', label: 'Todas as músicas'),
+        LooplyPopupAction(value: 'artwork', label: 'Com capa'),
+        LooplyPopupAction(value: 'no_artwork', label: 'Sem capa'),
+        LooplyPopupAction(value: 'short', label: 'Menos de 5 minutos'),
+        LooplyPopupAction(value: 'long', label: '5 minutos ou mais'),
+      ];
+
+  Future<void> _selectMusicFilter(String value) async {
+    if (value == _musicFilterMode) return;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString('browseit_media_audio_filter', value);
+    if (!mounted) return;
+    setState(() => _musicFilterMode = value);
+  }
+
+  List<MediaFileEntry> _sortEntries(Iterable<MediaFileEntry> source) {
+    final items = source.toList(growable: true);
+    int compareText(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
+    items.sort((a, b) {
+      switch (_sortMode) {
+        case 'oldest': return a.dateAdded.compareTo(b.dateAdded);
+        case 'name': return compareText(a.name, b.name);
+        case 'artist': return compareText(a.artist, b.artist);
+        case 'album': return compareText(a.album, b.album);
+        case 'duration': return b.duration.compareTo(a.duration);
+        case 'largest': return b.size.compareTo(a.size);
+        case 'smallest': return a.size.compareTo(b.size);
+        case 'recent':
+        default: return b.dateAdded.compareTo(a.dateAdded);
+      }
     });
+    return items;
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<void>(
+      BrowseItSlideUpRoute<void>(
+        builder: (_) => MediaLibrarySettingsScreen(kind: widget.kind, title: widget.title),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   Widget _buildLibraryBody(BuildContext context, List<MediaFileEntry> items) {
@@ -263,13 +318,13 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     if (!_isAudio && (widget.kind == 'video' || widget.kind == 'image')) {
       return MasonryGridView.count(
         controller: _libraryScroll,
-        crossAxisCount: 2,
+        crossAxisCount: _gridColumns.clamp(2, 3).toInt(),
         mainAxisSpacing: 9,
         crossAxisSpacing: 9,
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
         itemCount: items.length + (_loadingMore ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index >= items.length) return const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()));
+          if (index >= items.length) return const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()));
           final item = items[index];
           final aspect = item.width > 0 && item.height > 0
               ? (item.width / item.height).clamp(.58, 1.45).toDouble()
@@ -287,7 +342,8 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
                     _thumbnailFallback(context, item),
                   if (widget.kind == 'video') ...[
                     Align(alignment: Alignment.center, child: Container(width: 38, height: 38, decoration: BoxDecoration(color: Colors.black.withOpacity(.48), shape: BoxShape.circle), child: const Center(child: AppSvgIcon('play', color: Colors.white, size: 22)))),
-                    Positioned(left: 8, bottom: 7, right: 8, child: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, shadows: [Shadow(color: Colors.black87, blurRadius: 5)]))),
+                    if (_showVideoNames)
+                      Positioned(left: 8, bottom: 7, right: 8, child: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, shadows: [Shadow(color: Colors.black87, blurRadius: 5)]))),
                   ],
                 ]),
               ),
@@ -303,7 +359,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       itemCount: items.length + (_loadingMore ? 1 : 0),
       separatorBuilder: (_, __) => Divider(height: 1, indent: 66, color: lineColor(context).withOpacity(.35)),
       itemBuilder: (context, index) => index >= items.length
-          ? const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
+          ? const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()))
           : _MediaRow(
         item: items[index],
         audio: _isAudio,

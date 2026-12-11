@@ -185,6 +185,9 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
     focusColor: Colors.transparent,
     hoverColor: Colors.transparent,
     dividerColor: isDark ? (pureBlack ? looplyLineAmoled : looplyLineDark) : looplyLineLight,
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      strokeCap: StrokeCap.round,
+    ),
     dialogTheme: DialogThemeData(
       backgroundColor: isDark ? panel : Colors.white,
       surfaceTintColor: Colors.transparent,

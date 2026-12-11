@@ -49,7 +49,7 @@ class LocalAiModelsService {
 
   static const String _selectedKey = 'browseit_local_ai_selected_model';
   static const int maximumContextTokens = 10240;
-  static const double _samplingTemperature = 0.55;
+  static const double _samplingTemperature = 0.35;
   static final ValueNotifier<String?> activeModelId = ValueNotifier<String?>(null);
   static const MethodChannel _memoryChannel = MethodChannel('looply/device_memory');
 
@@ -396,12 +396,11 @@ class LocalAiModelsService {
       };
 
   static int _outputForContext(int contextSize) {
-    if (contextSize >= 10240) return 4096;
-    if (contextSize >= 8192) return 3072;
-    if (contextSize >= 6144) return 2048;
-    if (contextSize >= 4096) return 1536;
-    if (contextSize >= 2048) return 512;
-    return 256;
+    // Reserve a compact reply budget. Long generation caps were causing
+    // needlessly extended answers and slow decoding on mobile GPUs.
+    if (contextSize >= 4096) return 384;
+    if (contextSize >= 2048) return 256;
+    return 160;
   }
 
   static int _threadCount(int freeBytes) {
@@ -412,10 +411,18 @@ class LocalAiModelsService {
 
   /// Shorter output budgets reduce long waits on low-memory Android devices.
   static int _generationLimitForMemory(int freeBytes) {
-    if (freeBytes < 1100 * _mb) return 192;
-    if (freeBytes < 1600 * _mb) return 256;
-    if (freeBytes < 2400 * _mb) return 320;
-    return 512;
+    if (freeBytes < 1100 * _mb) return 64;
+    if (freeBytes < 1600 * _mb) return 80;
+    if (freeBytes < 2400 * _mb) return 96;
+    return 128;
+  }
+
+  static bool _isQuickPrompt(String prompt) {
+    final value = prompt.trim();
+    if (value.length > 180) return false;
+    final words = value.split(RegExp(r'\s+')).where((word) => word.isNotEmpty).length;
+    if (words > 26) return false;
+    return !RegExp(r'\b(explique|explica|detalhe|detalha|desenvolva|desenvolve|crie|criar|escreva|escrever|compare|comparar|analise|analisar|resuma|resumir|passo a passo|completo|completa)\b', caseSensitive: false).hasMatch(value);
   }
 
   /// Use only the Vulkan layer count recommended by the plugin's hardware
@@ -429,13 +436,15 @@ class LocalAiModelsService {
     final probedFree = gpu.freeRamBytes > 0 && gpu.freeRamBytes < freeBytes
         ? gpu.freeRamBytes
         : freeBytes;
-    if (totalBytes < 1536 * _mb || probedFree < 768 * _mb) return 0;
+    if (totalBytes < 1024 * _mb || probedFree < 512 * _mb) return 0;
 
-    final recommended = gpu.recommendedGpuLayers.clamp(0, 99).toInt();
-    // On shared-memory GPUs, cap the offload while the OS has little headroom.
-    // Let the plugin use its full recommendation only when RAM is abundant.
-    if (probedFree < 2 * 1024 * _mb) return recommended.clamp(1, 16).toInt();
-    if (probedFree < 3 * 1024 * _mb) return recommended.clamp(1, 32).toInt();
+    final recommended = gpu.recommendedGpuLayers.clamp(1, 99).toInt();
+    // Vulkan is used whenever the device reports support. On tighter devices,
+    // only a small number of layers are offloaded; a failed allocation still
+    // falls back to CPU instead of crashing the chat.
+    if (totalBytes < 2048 * _mb || probedFree < 1024 * _mb) return recommended.clamp(1, 8).toInt();
+    if (probedFree < 2 * 1024 * _mb) return recommended.clamp(1, 24).toInt();
+    if (probedFree < 3 * 1024 * _mb) return recommended.clamp(1, 48).toInt();
     return recommended;
   }
 
@@ -452,7 +461,7 @@ class LocalAiModelsService {
     final messages = <ChatMessage>[
       ChatMessage(
         role: 'system',
-        content: 'És o assistente local do BrowseIt. Responde apenas ao que o utilizador pediu, sem mudar de assunto, sem inventar contexto e sem acrescentar avisos ou explicações que não foram solicitados. Usa português como idioma padrão e acompanha o idioma do utilizador. Se receberes apenas uma saudação, responde com uma saudação breve. Se a pergunta for simples, dá uma resposta curta e direta. Se não souberes algo, admite-o claramente. Mantém o histórico da conversa em consideração e nunca confundas mensagens anteriores com a pergunta atual.',
+        content: 'És o assistente do BrowseIt. Responde exclusivamente ao pedido atual e usa o histórico apenas quando for relevante. Não inventes factos, fontes, intenções nem detalhes ausentes. Não mudes de assunto, não repitas a pergunta e não acrescentes introduções, conclusões, avisos ou sugestões que não foram pedidos. Responde no idioma da mensagem; por padrão, português. Para perguntas simples, usa uma ou duas frases curtas. Para tarefas complexas, organiza apenas os passos necessários. Quando não souberes, diz claramente que não sabes.',
       ),
     ];
     final history = <ChatMessage>[];
@@ -549,7 +558,9 @@ class LocalAiModelsService {
               : _contextForMemory(freeRam, totalRam))
           .clamp(1024, _maximumContextForModel(id))
           .toInt();
-      final generationLimit = _generationLimitForMemory(freeRam);
+      final quickRequest = _isQuickPrompt(prompt);
+      final memoryLimit = _generationLimitForMemory(freeRam);
+      final generationLimit = quickRequest ? memoryLimit.clamp(32, 48).toInt() : memoryLimit;
       if (_controller == null || _loadedModelId != id || _loadedContextSize != contextSize) {
         await _disposeController(allowDuringGeneration: true);
         if (_cancelRequested) throw StateError('Geração cancelada.');
@@ -629,7 +640,7 @@ class LocalAiModelsService {
           temperature: _samplingTemperature,
           maxTokens: pass == 0 ? generationLimit : generationLimit.clamp(128, 256).toInt(),
         );
-        await for (final token in stream.timeout(const Duration(seconds: 150), onTimeout: (sink) { sink.addError(TimeoutException('O modelo não enviou novos tokens durante 150 segundos.')); sink.close(); })) {
+        await for (final token in stream.timeout(const Duration(seconds: 24), onTimeout: (sink) { sink.addError(TimeoutException('O modelo não enviou novos tokens durante 24 segundos.')); sink.close(); })) {
           if (_cancelRequested) break;
           segment.write(token);
           answer.write(token);
@@ -646,7 +657,7 @@ class LocalAiModelsService {
         // an 8k+ context, continue once when the first pass appears capped.
         // Short answers are never delayed by this fallback.
         final likelyCapped = emittedChunks >= generationLimit - 2;
-        final canContinue = freeRam >= 4 * 1024 * _mb && contextSize >= 8192;
+        final canContinue = !quickRequest && freeRam >= 4 * 1024 * _mb && contextSize >= 8192;
         if (pass == 0 && canContinue && likelyCapped && segment.isNotEmpty) {
           messages = <ChatMessage>[
             ...messages,

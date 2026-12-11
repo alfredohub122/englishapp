@@ -41,17 +41,17 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             _ProfileGroup(children: [
-              _ProfileOption(icon: 'bookmarks', title: 'Favoritos', color: const Color(0xFFE8A11B), onTap: () => _open(context, const BookmarksScreen())),
-              _ProfileOption(icon: 'history', title: 'Histórico', color: const Color(0xFF3698D8), onTap: () => _open(context, const HistoryScreen())),
-              _ProfileOption(icon: 'activity', title: 'Atividade do navegador', color: const Color(0xFF45AA55), onTap: () => _open(context, const ActivityScreen())),
-              _ProfileOption(icon: 'downloads', title: 'Transferências', color: const Color(0xFF3E9CE8), onTap: () => _open(context, const DownloadsScreen())),
-              _ProfileOption(icon: 'extensions', title: 'Extensões', color: const Color(0xFFDC8A38), onTap: () => _open(context, const ExtensionsScreen())),
-              _ProfileOption(icon: 'games', title: 'Jogos', color: const Color(0xFF8A65C7), onTap: () => _open(context, const GamesScreen())),
-              _ProfileOption(icon: 'settings', title: 'Definições', color: const Color(0xFF6358C7), onTap: () => _open(context, const SettingsScreen())),
+              _ProfileOption(icon: 'bookmarks', title: 'Favoritos', onTap: () => _open(context, const BookmarksScreen())),
+              _ProfileOption(icon: 'history', title: 'Histórico', onTap: () => _open(context, const HistoryScreen())),
+              _ProfileOption(icon: 'activity', title: 'Atividade do navegador', onTap: () => _open(context, const ActivityScreen())),
+              _ProfileOption(icon: 'downloads', title: 'Transferências', onTap: () => _open(context, const DownloadsScreen())),
+              _ProfileOption(icon: 'extensions', title: 'Extensões', onTap: () => _open(context, const ExtensionsScreen())),
+              _ProfileOption(icon: 'games', title: 'Jogos', onTap: () => _open(context, const GamesScreen())),
+              _ProfileOption(icon: 'settings', title: 'Definições', onTap: () => _open(context, const SettingsScreen())),
             ]),
             const SizedBox(height: 12),
             _ProfileGroup(children: [
-              _ProfileOption(icon: 'warning', title: 'Relatórios de erros', color: const Color(0xFFD65A50), onTap: () => _open(context, const ErrorReportsScreen())),
+              _ProfileOption(icon: 'warning', title: 'Relatórios de erros', onTap: () => _open(context, const ErrorReportsScreen())),
             ]),
           ],
         ),
@@ -108,16 +108,15 @@ class _ProfileGroup extends StatelessWidget {
 }
 
 class _ProfileOption extends StatelessWidget {
-  const _ProfileOption({required this.icon, required this.title, required this.color, required this.onTap});
+  const _ProfileOption({required this.icon, required this.title, required this.onTap});
   final String icon, title;
-  final Color color;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(height: 62, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 15), child: Row(children: [
-          AppSvgIcon(icon, size: 27, color: color),
+          AppSvgIcon(icon, size: 27, color: mainText(context)),
           const SizedBox(width: 16),
           Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 15.5, fontWeight: FontWeight.w400))),
           AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),

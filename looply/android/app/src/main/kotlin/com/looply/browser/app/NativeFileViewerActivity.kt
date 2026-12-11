@@ -113,11 +113,16 @@ class NativeFileViewerActivity : AppCompatActivity() {
             finish()
             return
         }
-        val downloadsDirectory = sourceFile.parentFile?.canonicalFile
+        val parentDirectory = sourceFile.parentFile?.canonicalFile
         val internalRoot = File(applicationInfo.dataDir).canonicalFile
-        if (downloadsDirectory == null ||
-            !downloadsDirectory.path.startsWith(internalRoot.path + File.separator) ||
-            downloadsDirectory.name != "downloads") {
+        val viewerCacheDirectory = File(cacheDir, "browseit-viewer").canonicalFile
+        // MediaStore items are copied to cache/browseit-viewer; downloads use
+        // app_flutter/downloads. Both stay inside the private app sandbox.
+        val isPrivateDownloadsFolder = parentDirectory != null &&
+            parentDirectory.name == "downloads" &&
+            parentDirectory.path.startsWith(internalRoot.path + File.separator)
+        if (parentDirectory == null ||
+            (!isPrivateDownloadsFolder && parentDirectory != viewerCacheDirectory)) {
             finish()
             return
         }

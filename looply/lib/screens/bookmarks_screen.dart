@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,10 @@ import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../browser_library.dart';
+import '../models.dart';
+import '../services/news_service.dart';
+import 'news_article_screen.dart';
+import '../shell/slide_up_push_route.dart';
 import '../shell/browser_navigation.dart';
 import '../theme.dart';
 import '../widgets/looply_dialog.dart';
@@ -124,9 +129,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             entry.url.toLowerCase().contains(_query);
       }).toList(growable: false);
 
-  void _onEntryTap(dynamic entry) {
+  Future<void> _onEntryTap(dynamic entry) async {
     if (_isSelecting) {
       _toggle(entry);
+      return;
+    }
+    final cached = await NewsService.findOpenedArticle(entry.url);
+    if (!mounted) return;
+    if (cached != null) {
+      activityController.log(ActivityKind.site, cached.title, cached.url);
+      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => NewsArticleScreen(article: cached)));
     } else {
       openOrbitTab(context, entry.url, title: entry.title);
     }

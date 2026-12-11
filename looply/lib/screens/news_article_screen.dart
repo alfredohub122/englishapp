@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -108,12 +109,29 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     if (_loadingBody || _fetchedBody != null) return;
     _loadingBody = true;
     if (mounted) setState(() {});
+
+    // The first choice is the article body previously saved on this device.
+    // History/bookmarks can therefore reopen the complete story offline.
+    final offline = await NewsService.findOpenedArticle(widget.article.url);
+    if (!mounted) return;
+    final offlineBody = offline?.content.trim() ?? '';
+    if (offlineBody.length >= 240) {
+      setState(() {
+        _fetchedBody = offlineBody;
+        _loadingBody = false;
+      });
+      return;
+    }
+
     final body = await NewsService.fetchArticleBody(widget.article.url);
     if (!mounted) return;
     setState(() {
       _fetchedBody = body;
       _loadingBody = false;
     });
+    if (body != null && body.trim().length >= 240) {
+      unawaited(NewsService.saveOpenedArticleBody(widget.article, body));
+    }
   }
 
   Future<void> _postComment() async {

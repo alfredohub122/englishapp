@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../models.dart';
+import '../services/news_service.dart';
+import 'news_article_screen.dart';
+import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
 import '../localization.dart';
 import '../widgets/looply_dialog.dart';
@@ -132,6 +136,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }).toList(growable: false);
   }
 
+  Future<void> _openHistoryEntry(ActivityEntry entry) async {
+    final cached = await NewsService.findOpenedArticle(entry.url);
+    if (!mounted) return;
+    if (cached != null) {
+      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => NewsArticleScreen(article: cached)));
+    } else {
+      openOrbitTab(context, entry.url, title: entry.title);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
@@ -211,7 +225,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           if (_isSelecting) {
                             _toggle(entry);
                           } else if (entry.kind == ActivityKind.site) {
-                            openOrbitTab(context, entry.url, title: entry.title);
+                            unawaited(_openHistoryEntry(entry));
                           }
                         },
                         onLongPress: () => _toggle(entry),

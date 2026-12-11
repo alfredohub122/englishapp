@@ -25,7 +25,6 @@ import 'security_screen.dart';
 import 'extensions_screen.dart';
 import 'ai_models_screen.dart';
 import '../widgets/material_symbols.dart';
-import '../widgets/app_svg_icon.dart';
 
 // Cards de Settings usam o tom do inputbar no tema escuro e um
 // cinza-branco no tema claro (settingsCardColor), em vez de
@@ -522,7 +521,6 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-    final iconColor = text;
     final iconBadge = pillColor(context);
 
     return SizedBox(
@@ -543,34 +541,30 @@ class _SettingsTile extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  padding: EdgeInsets.all(rainbowRing ? 3.2 : 0.0),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: rainbowRing ? null : iconBadge,
-                    gradient: rainbowRing
-                        ? const SweepGradient(colors: <Color>[
-                            Color(0xFFFF3B30),
-                            Color(0xFFFF9500),
-                            Color(0xFFFFCC00),
-                            Color(0xFF34C759),
-                            Color(0xFF00C7BE),
-                            Color(0xFF007AFF),
-                            Color(0xFFAF52DE),
-                            Color(0xFFFF3B30),
-                          ])
-                        : null,
+                if (rainbowRing) ...[
+                  Container(
+                    width: 29,
+                    height: 29,
+                    padding: const EdgeInsets.all(2.4),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: SweepGradient(colors: <Color>[
+                        Color(0xFFFF3B30),
+                        Color(0xFFFF9500),
+                        Color(0xFFFFCC00),
+                        Color(0xFF34C759),
+                        Color(0xFF00C7BE),
+                        Color(0xFF007AFF),
+                        Color(0xFFAF52DE),
+                        Color(0xFFFF3B30),
+                      ]),
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: iconBadge),
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: Container(
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: iconBadge),
-                    alignment: Alignment.center,
-                    child: AppSvgIcon(icon, color: iconColor, size: 19),
-                  ),
-                ),
-                const SizedBox(width: 10),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,

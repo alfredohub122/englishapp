@@ -293,7 +293,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
           child: RefreshIndicator.adaptive(
             onRefresh: _refresh,
             child: _loading
-                ? const Center(child: CircularProgressIndicator.adaptive())
+                ? const Center(child: CircularProgressIndicator())
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                     children: [
@@ -479,7 +479,7 @@ class _ModelTile extends StatelessWidget {
                     child: Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)),
                   )
                 else if (busy)
-                  const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                  const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
                 else if (installed)
                   const AppSvgIcon('check', color: Color(0xFF23956F), size: 19),
                 const SizedBox(width: 6),

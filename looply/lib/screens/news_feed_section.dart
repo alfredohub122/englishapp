@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import '../shell/slide_up_push_route.dart';
 
 import '../services/news_service.dart';
+import '../browser_library.dart';
+import '../models.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/category_pill.dart';
@@ -28,7 +32,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   String _category = 'Para si';
 
   static const List<String> _categories = <String>[
-    'Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade',
+    'Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade',
   ];
 
   String get _activeCategory => widget.category ?? _category;
@@ -37,14 +41,20 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     if (_activeCategory == 'Para si') return true;
     final text = '${article.title} ${article.summary} ${article.publisher}'.toLowerCase();
     switch (_activeCategory) {
+      case 'África':
+        return RegExp(r'\b(africa|african|africanews|africa report|theafricareport|dailymaverick|afcon|caf|angola|nigeria|kenya|ghana|south africa|moçambique|mozambique)\b').hasMatch(text);
+      case 'Europa':
+        return RegExp(r'\b(europe|european|europa|european union|eu commission|euronews|france|france24|dw|germany|ukraine|britain|british)\b').hasMatch(text);
+      case 'Ásia':
+        return RegExp(r'\b(asia|asian|china|japan|india|korea|taiwan|singapore|channelnewsasia|thehindu|pakistan|bangladesh|scmp|nikkei)\b').hasMatch(text);
+      case 'Tecnologia':
+        return RegExp(r'\b(technology|tech|artificial intelligence|ai|software|hardware|smartphone|cybersecurity|startup|the verge|theverge|ars technica|arstechnica)\b').hasMatch(text);
       case 'Futebol':
-        return RegExp(r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf)\b').hasMatch(text);
+        return RegExp(r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf|cafonline|espn|premier league|la liga)\b').hasMatch(text);
       case 'Política':
         return RegExp(r'\b(política|politica|eleição|eleicoes|presidente|governo|parlamento|partido|election|minister)\b').hasMatch(text);
       case 'Sociedade':
         return RegExp(r'\b(sociedade|community|educação|saúde|hospital|crime|justiça|society|school|people)\b').hasMatch(text);
-      case 'Vídeo curto':
-        return article.imageUrl != null && RegExp(r'\b(video|vídeo|watch|footage|clip)\b').hasMatch(text);
       default:
         return true;
     }
@@ -58,6 +68,15 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
 
   Future<void> _load() async {
     try {
+      final offline = await NewsService.loadOfflineFeed();
+      if (!mounted) return;
+      if (offline.isNotEmpty) {
+        setState(() {
+          _articles = offline;
+          _loading = false;
+          _failed = false;
+        });
+      }
       final articles = await NewsService.fetchLatest();
       if (!mounted) return;
       setState(() {
@@ -118,7 +137,18 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   void _open(NewsArticle article) {
+    activityController.log(ActivityKind.site, article.title, article.url);
+    unawaited(NewsService.saveOpenedArticle(article));
     Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => NewsArticleScreen(article: article)));
+  }
+
+  void _toggleBookmark(NewsArticle article) {
+    final current = bookmarksController.entries.where((entry) => entry.url == article.url).toList(growable: false);
+    if (current.isNotEmpty) {
+      bookmarksController.remove(current.first.id);
+    } else {
+      bookmarksController.add(article.title, article.url);
+    }
   }
 
   @override
@@ -217,11 +247,16 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
             )
           else
             for (var index = 0; index < visibleArticles.length.clamp(0, _visibleCount); index++) ...[
-              _NewsTile(
-                article: visibleArticles[index],
-                relativeDate: _relativeDate(visibleArticles[index].publishedAt),
-                expanded: widget.isScrolled,
-                onTap: () => _open(visibleArticles[index]),
+              AnimatedBuilder(
+                animation: bookmarksController,
+                builder: (context, _) => _NewsTile(
+                  article: visibleArticles[index],
+                  relativeDate: _relativeDate(visibleArticles[index].publishedAt),
+                  expanded: widget.isScrolled,
+                  isBookmarked: bookmarksController.contains(visibleArticles[index].url),
+                  onTap: () => _open(visibleArticles[index]),
+                  onBookmark: () => _toggleBookmark(visibleArticles[index]),
+                ),
               ),
               if (index < visibleArticles.length.clamp(0, _visibleCount) - 1)
                 Divider(height: 1, indent: 2, endIndent: 2, color: lineColor(context)),
@@ -238,12 +273,16 @@ class _NewsTile extends StatelessWidget {
     required this.relativeDate,
     required this.expanded,
     required this.onTap,
+    required this.isBookmarked,
+    required this.onBookmark,
   });
 
   final NewsArticle article;
   final String relativeDate;
   final bool expanded;
   final VoidCallback onTap;
+  final bool isBookmarked;
+  final VoidCallback onBookmark;
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +305,21 @@ class _NewsTile extends StatelessWidget {
             children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .1)),
+                  Row(children: [
+                    Expanded(child: Text(article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: .1))),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onBookmark,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 2, 2, 2),
+                        child: AppSvgIcon(
+                          isBookmarked ? 'heart-filled' : 'heart',
+                          size: 21,
+                          color: isBookmarked ? const Color(0xFFE85D93) : muted,
+                        ),
+                      ),
+                    ),
+                  ]),
                   const SizedBox(height: 5),
                   Text(article.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w600)),
                   if (article.summary.isNotEmpty) ...[

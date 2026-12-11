@@ -529,7 +529,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         title: 'Instaladas',
                         trailing: '${_installed.length}',
                         children: _loadingInstalled
-                            ? [const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator.adaptive()))]
+                            ? [const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))]
                             : _installed.isEmpty
                                 ? [_EmptyExtensionsRow(onImport: _promptImportByUrl)]
                                 : [for (final item in _installed) _InstalledRow(item: item, onTap: () => _showInstalledDetails(item), onToggle: (value) => _toggleInstalled(item, value), onRemove: () => _removeInstalled(item))],
@@ -547,7 +547,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                       if (_searchError != null)
                         Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: mutedText(context), fontSize: 12)))
                       else if (_searching)
-                        const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
+                        const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()))
                       else if (_results.isEmpty)
                         Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Pesquisa UserScripts na loja Greasy Fork.', style: TextStyle(color: mutedText(context), fontSize: 12.5))))
                       else
@@ -810,7 +810,7 @@ class _BuiltinRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (working)
-                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               else
                 TextButton(
                   onPressed: installed ? null : onInstall,
@@ -858,7 +858,7 @@ class _ListingRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (working)
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               else
                 AppSvgIcon(installed ? 'check' : 'chevron-right', color: installed ? const Color(0xFF23956F) : muted, size: 18),
             ]),
