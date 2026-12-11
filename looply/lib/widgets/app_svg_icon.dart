@@ -43,7 +43,7 @@ class AppSvgIcon extends StatelessWidget {
     'weather': 'cloud-sun-linear',
     'image-error': 'gallery-remove-linear',
     'broken-image': 'gallery-minimalistic-linear',
-    'tabs-counter': 'copy-linear',
+    'tabs-counter': 'square-linear',
     'arrow-right': 'alt-arrow-right-linear',
     'arrow-up': 'alt-arrow-up-linear',
     'calendar': 'calendar-linear',

@@ -262,6 +262,10 @@ def main() -> int:
 
     try:
         names = read_solar_names(source_file)
+        # The native OrbitBrowserActivity loads the tab counter through Flutter's
+        # asset bundle as well. Keep this asset in the APK even if a Dart map is
+        # refactored and no longer references it directly.
+        names = list(dict.fromkeys([*names, *BUILTIN_SVG_FALLBACKS.keys()]))
     except (OSError, RuntimeError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
