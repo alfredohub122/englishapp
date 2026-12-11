@@ -545,11 +545,11 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                     if (_searchActive) ...[
                       const SizedBox(height: 4),
                       if (_searchError != null)
-                        Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: muted, fontSize: 12)))
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: mutedText(context), fontSize: 12)))
                       else if (_searching)
                         const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator.adaptive()))
                       else if (_results.isEmpty)
-                        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Pesquisa UserScripts na loja Greasy Fork.', style: TextStyle(color: muted, fontSize: 12.5))))
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Pesquisa UserScripts na loja Greasy Fork.', style: TextStyle(color: mutedText(context), fontSize: 12.5))))
                       else
                         _ExtensionsSection(
                           title: 'Resultados da loja',
