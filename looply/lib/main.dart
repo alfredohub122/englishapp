@@ -229,6 +229,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   final Map<String, Completer<void>> _browserPlatformReady = {};
   final GlobalKey _repaintKey = GlobalKey();
   final GlobalKey _newTabButtonKey = GlobalKey();
+  final GlobalKey<HomeScreenState> _homeScreenKey = GlobalKey<HomeScreenState>();
   final Map<String, GlobalKey> _previewKeys = {};
   final Map<String, GlobalKey> _cardKeys = {};
   final Map<String, GlobalKey> _homePreviewKeys = {};
@@ -1234,9 +1235,9 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
       return;
     }
 
-    // The browser tab has already received its new thumbnail from
-    // OrbitBrowserScreen. Reveal Home underneath the same snapshot, then morph
-    // into that exact recent-tab card rather than merely fading to Home.
+    // Reveal the Home tab underneath the browser snapshot, even when this
+    // site was opened from Tools, then morph into its tab counter icon.
+    _homeScreenKey.currentState?.showHomeSection();
     _browserFadeController.stop();
     _browserFadeController.value = 1;
     setState(() {
@@ -1263,9 +1264,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     }
 
     if (imageProvider != null && sourceRect != null) {
-      final destination = _homePreviewKeys[tabId] == null
-          ? null
-          : _rectInOverlay(_homePreviewKeys[tabId]!);
+      final destination = _rectInOverlay(_newTabButtonKey);
       if (destination != null && destination.width > 0 && destination.height > 0) {
         await _animateSnapshot(to: destination);
       } else {
@@ -1383,6 +1382,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     // continua independente e inalterado.
     final shellPages = <Widget>[
       HomeScreen(
+        key: _homeScreenKey,
         recentTabPreviewKeys: _homePreviewKeys,
         newTabButtonKey: _newTabButtonKey,
         onOpenTabs: () => unawaited(_openTabsGrid()),

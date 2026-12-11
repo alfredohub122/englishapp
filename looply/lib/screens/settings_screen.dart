@@ -25,6 +25,7 @@ import 'security_screen.dart';
 import 'extensions_screen.dart';
 import 'ai_models_screen.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/app_svg_icon.dart';
 
 // Cards de Settings usam o tom do inputbar no tema escuro e um
 // cinza-branco no tema claro (settingsCardColor), em vez de
@@ -86,7 +87,7 @@ class SettingsScreen extends StatelessWidget {
               title: appText('general'),
               children: [
                 _SettingsTile(
-                  icon: AppIcons.moon,
+                  icon: 'settings-theme',
                   label: appText('theme'),
                   trailing: ValueListenableBuilder<ThemeMode>(
                     valueListenable: themeController,
@@ -100,14 +101,14 @@ class SettingsScreen extends StatelessWidget {
                 ValueListenableBuilder<SearchEngine>(
                   valueListenable: activeSearchEngine,
                   builder: (context, engine, _) => _SettingsTile(
-                    icon: AppIcons.compass,
+                    icon: 'settings-search-engine',
                     label: appText('search_engine'),
                     trailing: _SettingsValue(engine.name),
                     onTap: () => showSearchEnginePicker(context),
                   ),
                 ),
                 _SettingsTile(
-                  icon: AppIcons.language,
+                  icon: 'settings-language',
                   label: appText('language'),
                   trailing: ValueListenableBuilder<AppLanguage>(
                     valueListenable: appLanguageController,
@@ -120,7 +121,7 @@ class SettingsScreen extends StatelessWidget {
                 FutureBuilder<bool>(
                   future: BrowseItNotifications.hasPermission,
                   builder: (context, snapshot) => _SettingsTile(
-                    icon: AppIcons.notifications,
+                    icon: 'settings-notifications',
                     label: 'Notificações',
                     subtitle: 'Player, respostas da IA e transferências',
                     trailing: _SettingsValue(snapshot.data == true ? 'Ativas' : 'Ativar'),
@@ -142,7 +143,7 @@ class SettingsScreen extends StatelessWidget {
               title: 'Inteligência artificial',
               children: [
                 _SettingsTile(
-                  icon: AppIcons.aiModels,
+                  icon: 'settings-ai-models',
                   label: 'Modelos de IA',
                   subtitle: 'Descarregar e usar modelos locais com llama.cpp',
                   onTap: () => Navigator.of(context).push(
@@ -156,7 +157,7 @@ class SettingsScreen extends StatelessWidget {
               title: 'Navegador',
               children: [
                 _SettingsTile(
-                  icon: AppIcons.browser,
+                  icon: 'settings-extensions',
                   label: 'Extensões',
                   subtitle: 'Explorar, instalar e gerir scripts',
                   onTap: () => Navigator.of(context).push(
@@ -172,7 +173,7 @@ class SettingsScreen extends StatelessWidget {
                 ValueListenableBuilder<bool>(
                   valueListenable: adBlockEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
-                    icon: AppIcons.shield,
+                    icon: 'settings-adblock',
                     label: appText('ad_blocker'),
                     subtitle: enabled ? appText('enabled') : appText('disabled'),
                     trailing: M3ExpressiveSwitch(
@@ -186,7 +187,7 @@ class SettingsScreen extends StatelessWidget {
                 ValueListenableBuilder<bool>(
                   valueListenable: navigationAcceleratorEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
-                    icon: AppIcons.gauge,
+                    icon: 'settings-accelerator',
                     label: appText('navigation_accelerator'),
                     subtitle: enabled ? appText('acceleration_on') : appText('acceleration_off'),
                     trailing: M3ExpressiveSwitch(
@@ -200,7 +201,7 @@ class SettingsScreen extends StatelessWidget {
                 ValueListenableBuilder<bool>(
                   valueListenable: forceDarkWebsitesEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
-                    icon: AppIcons.moon,
+                    icon: 'settings-force-dark',
                     label: appText('force_dark'),
                     subtitle: appText('force_dark_subtitle'),
                     trailing: M3ExpressiveSwitch(
@@ -214,7 +215,8 @@ class SettingsScreen extends StatelessWidget {
                 ValueListenableBuilder<bool>(
                   valueListenable: adaptiveToolbarColorEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
-                    icon: AppIcons.palette,
+                    icon: 'settings-adaptive-toolbar',
+                    rainbowRing: true,
                     label: appText('adaptive_toolbar'),
                     subtitle: appText('adaptive_toolbar_subtitle'),
                     trailing: M3ExpressiveSwitch(
@@ -232,7 +234,7 @@ class SettingsScreen extends StatelessWidget {
               title: 'Segurança',
               children: [
                 _SettingsTile(
-                  icon: AppIcons.shieldCheck,
+                  icon: 'settings-security',
                   label: 'Segurança e privacidade',
                   subtitle: 'Sites bloqueados, PIN e palavras-passe',
                   onTap: () => Navigator.of(context).push(
@@ -248,7 +250,7 @@ class SettingsScreen extends StatelessWidget {
                 AnimatedBuilder(
                   animation: activityController,
                   builder: (context, _) => _SettingsTile(
-                    icon: AppIcons.clockCounterClockwise,
+                    icon: 'settings-history',
                     label: appText('history'),
                     subtitle: appText('history_entries_count').replaceAll('{count}', activityController.entries.length.toString()),
                     onTap: () => _openLibraryPage(context, const HistoryScreen()),
@@ -257,7 +259,7 @@ class SettingsScreen extends StatelessWidget {
                 AnimatedBuilder(
                   animation: downloadsController,
                   builder: (context, _) => _SettingsTile(
-                    icon: AppIcons.downloadSimple,
+                    icon: 'settings-downloads',
                     label: appText('downloads'),
                     subtitle: appText('downloads_count').replaceAll('{count}', downloadsController.entries.length.toString()),
                     onTap: () => _openLibraryPage(context, const DownloadsScreen()),
@@ -266,7 +268,7 @@ class SettingsScreen extends StatelessWidget {
                 AnimatedBuilder(
                   animation: bookmarksController,
                   builder: (context, _) => _SettingsTile(
-                    icon: AppIcons.bookmarksSimple,
+                    icon: 'settings-bookmarks',
                     label: appText('bookmarks'),
                     subtitle: appText('bookmarks_count').replaceAll('{count}', bookmarksController.entries.length.toString()),
                     onTap: () => _openLibraryPage(context, const BookmarksScreen()),
@@ -279,13 +281,13 @@ class SettingsScreen extends StatelessWidget {
               title: appText('data'),
               children: [
                 _SettingsTile(
-                  icon: AppIcons.uploadSimple,
+                  icon: 'settings-export',
                   label: appText('export_data'),
                   subtitle: appText('export_description'),
                   onTap: () => _exportData(context),
                 ),
                 _SettingsTile(
-                  icon: AppIcons.downloadSimple,
+                  icon: 'settings-import',
                   label: appText('import_data'),
                   subtitle: appText('import_description'),
                   onTap: () => _importData(context),
@@ -297,7 +299,7 @@ class SettingsScreen extends StatelessWidget {
               title: appText('app_info'),
               children: [
                 _SettingsTile(
-                  icon: AppIcons.info,
+                  icon: 'settings-info',
                   label: appText('app_info'),
                   subtitle: 'BrowseIt',
                   onTap: () => Navigator.of(context).push(
@@ -505,9 +507,11 @@ class _SettingsTile extends StatelessWidget {
     this.trailing,
     this.subtitle,
     this.showChevron = true,
+    this.rainbowRing = false,
   });
 
-  final IconData icon;
+  final String icon;
+  final bool rainbowRing;
   final String label;
   final VoidCallback? onTap;
   final Widget? trailing;
@@ -542,12 +546,29 @@ class _SettingsTile extends StatelessWidget {
                 Container(
                   width: 36,
                   height: 36,
+                  padding: EdgeInsets.all(rainbowRing ? 3.2 : 0.0),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: iconBadge,
+                    color: rainbowRing ? null : iconBadge,
+                    gradient: rainbowRing
+                        ? const SweepGradient(colors: <Color>[
+                            Color(0xFFFF3B30),
+                            Color(0xFFFF9500),
+                            Color(0xFFFFCC00),
+                            Color(0xFF34C759),
+                            Color(0xFF00C7BE),
+                            Color(0xFF007AFF),
+                            Color(0xFFAF52DE),
+                            Color(0xFFFF3B30),
+                          ])
+                        : null,
                   ),
                   alignment: Alignment.center,
-                  child: AppMaterialIcon(icon, color: iconColor, size: 19),
+                  child: Container(
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: iconBadge),
+                    alignment: Alignment.center,
+                    child: AppSvgIcon(icon, color: iconColor, size: 19),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -666,7 +687,7 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
     return FutureBuilder<bool>(
       future: _status,
       builder: (context, snapshot) => _SettingsTile(
-        icon: AppIcons.browser,
+        icon: 'settings-default-browser',
         label: appText('default_browser'),
         subtitle: snapshot.data == true ? appText('browser_default_yes') : appText('browser_default_no'),
         trailing: snapshot.data == true

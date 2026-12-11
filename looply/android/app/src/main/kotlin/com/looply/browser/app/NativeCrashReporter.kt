@@ -16,6 +16,7 @@ import kotlin.system.exitProcess
 internal object NativeCrashReporter {
     private const val PREFS_NAME = "FlutterSharedPreferences"
     private const val ACTIVE_AREA = "flutter.browseit_active_area"
+    private const val ACTIVE_AI_PHASE = "flutter.browseit_active_ai_phase"
     private const val PENDING_CRASH = "flutter.browseit_pending_crash_report"
     private const val PENDING_ISSUE = "flutter.browseit_pending_native_issue_report"
     private const val LAST_CAPTURED_EXIT = "browseit_last_captured_exit_timestamp"
@@ -53,7 +54,7 @@ internal object NativeCrashReporter {
         runCatching {
             val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (preferences.getString(ACTIVE_AREA, null) == expectedArea) {
-                preferences.edit().remove(ACTIVE_AREA).apply()
+                preferences.edit().remove(ACTIVE_AREA).remove(ACTIVE_AI_PHASE).apply()
             }
         }
     }
@@ -90,7 +91,7 @@ internal object NativeCrashReporter {
         runCatching {
             val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!preferences.getString(PENDING_CRASH, null).isNullOrBlank()) {
-                preferences.edit().remove(ACTIVE_AREA).apply()
+                preferences.edit().remove(ACTIVE_AREA).remove(ACTIVE_AI_PHASE).apply()
                 return
             }
 
@@ -99,24 +100,27 @@ internal object NativeCrashReporter {
             val latest = manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
                 .maxByOrNull { it.timestamp }
                 ?: run {
-                    preferences.edit().remove(ACTIVE_AREA).apply()
+                    preferences.edit().remove(ACTIVE_AREA).remove(ACTIVE_AI_PHASE).apply()
                     return
                 }
             val lastCaptured = preferences.getLong(LAST_CAPTURED_EXIT, 0L)
             if (latest.timestamp <= lastCaptured) {
-                preferences.edit().remove(ACTIVE_AREA).apply()
+                preferences.edit().remove(ACTIVE_AREA).remove(ACTIVE_AI_PHASE).apply()
                 return
             }
             val activeArea = preferences.getString(ACTIVE_AREA, null)
+            val activeAiPhase = preferences.getString(ACTIVE_AI_PHASE, null)
             preferences.edit()
                 .putLong(LAST_CAPTURED_EXIT, latest.timestamp)
                 .remove(ACTIVE_AREA)
+                .remove(ACTIVE_AI_PHASE)
                 .apply()
 
             val fatalReason = latest.reason == ApplicationExitInfo.REASON_CRASH ||
                 latest.reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
                 latest.reason == ApplicationExitInfo.REASON_ANR ||
-                latest.reason == ApplicationExitInfo.REASON_LOW_MEMORY
+                latest.reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
+                (latest.reason == ApplicationExitInfo.REASON_SIGNALED && activeArea == "ai")
             if (!fatalReason) return
 
             val trace = readTrace(latest)
@@ -125,7 +129,7 @@ internal object NativeCrashReporter {
                 area = area,
                 title = titleFor(area),
                 message = latest.description?.takeIf { it.isNotBlank() }
-                    ?: reasonLabel(latest.reason),
+                    ?: exitMessage(latest.reason, latest.status, activeArea),
                 errorType = reasonLabel(latest.reason),
                 stackTrace = trace,
                 metadata = JSONObject()
@@ -133,6 +137,9 @@ internal object NativeCrashReporter {
                     .put("processName", latest.processName ?: context.packageName)
                     .put("pid", latest.pid)
                     .put("exitStatus", latest.status)
+                    .put("activeArea", activeArea ?: "unknown")
+                    .put("aiPhase", activeAiPhase ?: "unknown")
+                    .put("signalNumber", if (latest.reason == ApplicationExitInfo.REASON_SIGNALED) latest.status else JSONObject.NULL)
                     .put("importance", latest.importance)
                     .put("pssKb", latest.pss)
                     .put("rssKb", latest.rss)
@@ -145,6 +152,7 @@ internal object NativeCrashReporter {
                 .putString(PENDING_CRASH, report.toString())
                 .putString("flutter.browseit_last_native_crash_report", report.toString())
                 .remove(ACTIVE_AREA)
+                .remove(ACTIVE_AI_PHASE)
                 .commit()
         }
     }
@@ -155,6 +163,7 @@ internal object NativeCrashReporter {
             throwable.printStackTrace(PrintWriter(writer))
         }.toString().take(30000)
         val activeArea = preferences.getString(ACTIVE_AREA, null)
+        val activeAiPhase = preferences.getString(ACTIVE_AI_PHASE, null)
         val area = classifyArea(activeArea, stack, thread.name)
         val report = buildReport(
             area = area,
@@ -165,12 +174,16 @@ internal object NativeCrashReporter {
             metadata = JSONObject()
                 .put("thread", thread.name)
                 .put("fatal", true)
-                .put("process", context.packageName),
+                .put("process", context.packageName)
+                .put("activeArea", activeArea ?: "unknown")
+                .put("aiPhase", activeAiPhase ?: "unknown"),
             isCrash = true,
         )
         preferences.edit()
             .putString(PENDING_CRASH, report.toString())
             .putString("flutter.browseit_last_native_crash_report", report.toString())
+            .remove(ACTIVE_AREA)
+            .remove(ACTIVE_AI_PHASE)
             .commit()
     }
 
@@ -195,7 +208,17 @@ internal object NativeCrashReporter {
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
         ApplicationExitInfo.REASON_ANR -> "APP_NOT_RESPONDING"
         ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY_TERMINATION"
+        ApplicationExitInfo.REASON_SIGNALED -> "PROCESS_SIGNALED"
         else -> "ANDROID_PROCESS_EXIT_$reason"
+    }
+
+    private fun exitMessage(reason: Int, status: Int, activeArea: String?): String = when (reason) {
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "O Android encerrou o processo por falta de memória durante ${activeArea ?: "a aplicação"}. Reduz o tamanho do modelo ou fecha outras aplicações."
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "O motor nativo terminou inesperadamente (crash JNI/llama.cpp). Consulta a tombstone nativa e a fase registada."
+        ApplicationExitInfo.REASON_ANR -> "O Android detetou que a aplicação deixou de responder (ANR). Código de saída: $status."
+        ApplicationExitInfo.REASON_SIGNALED -> "O processo foi terminado por um sinal do sistema (signal $status) durante ${activeArea ?: "a aplicação"}."
+        ApplicationExitInfo.REASON_CRASH -> "A aplicação terminou devido a uma exceção fatal. Código de saída: $status."
+        else -> reasonLabel(reason)
     }
 
     private fun readTrace(exitInfo: ApplicationExitInfo): String {

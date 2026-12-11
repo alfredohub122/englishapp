@@ -323,25 +323,33 @@ class LocalAiModelsService {
     }
   }
 
+  // These thresholds include the GGUF weights plus native runtime/KV-cache
+  // headroom. A threshold below the file size can let Android kill the process
+  // while llama.cpp is mapping or allocating the model.
   static int _minimumFreeRamBytes(String id) => switch (id) {
-        'smollm2_360m' => 320 * _mb,
-        'qwen2_5_05b' => 450 * _mb,
-        'qwen3_06b' => 560 * _mb,
-        'tinyllama_11b' => 680 * _mb,
-        'smollm2_17b' => 950 * _mb,
-        'qwen25_15b' => 950 * _mb,
-        'gemma2_2b' => 1500 * _mb,
-        'mistral_7b' => 3800 * _mb,
-        _ => 600 * _mb,
+        'smollm2_360m' => 500 * _mb,
+        'qwen2_5_05b' => 720 * _mb,
+        'qwen3_06b' => 820 * _mb,
+        'tinyllama_11b' => 1050 * _mb,
+        'smollm2_17b' => 1450 * _mb,
+        'qwen25_15b' => 1400 * _mb,
+        'gemma2_2b' => 2300 * _mb,
+        'mistral_7b' => 5200 * _mb,
+        _ => 700 * _mb,
       };
 
   static int _minimumTotalRamBytes(String id) => switch (id) {
-        'smollm2_360m' || 'qwen2_5_05b' => 1536 * _mb,
-        'qwen3_06b' || 'tinyllama_11b' => 2 * 1024 * _mb,
-        'smollm2_17b' || 'qwen25_15b' => 3584 * _mb,
-        'gemma2_2b' => 4 * 1024 * _mb,
-        'mistral_7b' => 7 * 1024 * _mb,
-        _ => 2 * 1024 * _mb,
+        // MemTotal do Android é inferior à RAM comercial anunciada. Estes
+        // limites deixam os modelos compactos disponíveis em aparelhos de 2 GB,
+        // sem permitir que modelos grandes tentem carregar em hardware fraco.
+        'smollm2_360m' => 1400 * _mb,
+        'qwen2_5_05b' => 1500 * _mb,
+        'qwen3_06b' => 1600 * _mb,
+        'tinyllama_11b' => 2300 * _mb,
+        'smollm2_17b' || 'qwen25_15b' => 3200 * _mb,
+        'gemma2_2b' => 4300 * _mb,
+        'mistral_7b' => 6500 * _mb,
+        _ => 1500 * _mb,
       };
 
   static Future<String?> _findCompatibleDownloadedModel({
@@ -446,6 +454,7 @@ class LocalAiModelsService {
     String prompt, {
     required void Function(String token) onToken,
     List<Map<String, String>> conversation = const <Map<String, String>>[],
+    Future<void> Function(String phase)? onPhase,
   }) async {
     // Reserve the generation slot synchronously, before the first await.
     // Without this ordering two rapid taps can both pass the _generating check
@@ -461,6 +470,7 @@ class LocalAiModelsService {
       final pendingDispose = _disposeInFlight;
       if (pendingDispose != null) await pendingDispose;
       if (_cancelRequested) throw StateError('Geração cancelada.');
+      await onPhase?.call('platform-and-model-selection');
       if (!Platform.isAndroid) throw UnsupportedError('A execução local de modelos está disponível apenas no Android.');
       await restoreSelected();
       var id = activeModelId.value;
@@ -472,6 +482,7 @@ class LocalAiModelsService {
       var model = selectedModel;
       if (_cancelRequested) throw StateError('Geração cancelada.');
 
+      await onPhase?.call('android-memory-check');
       var memory = await _readAndroidMemory();
       var freeRam = memory['availableBytes'] as int;
       var totalRam = memory['totalBytes'] as int;
@@ -526,6 +537,7 @@ class LocalAiModelsService {
         if (_cancelRequested) throw StateError('Geração cancelada.');
         final file = await modelFile(model);
         if (!await _isValidGguf(file)) throw StateError('O ficheiro do modelo está incompleto ou inválido. Apaga-o e descarrega-o novamente.');
+        await onPhase?.call('gguf-model-load');
         final controller = LlamaController();
         try {
           await controller.loadModel(
@@ -547,7 +559,9 @@ class LocalAiModelsService {
           if (diagnostic.contains('out of memory') ||
               diagnostic.contains('allocation failed') ||
               diagnostic.contains('cannot allocate memory')) {
-            throw StateError('O modelo não conseguiu iniciar neste momento. Seleciona um modelo mais leve em Modelos de IA.');
+            throw StateError(
+              'O modelo não conseguiu iniciar por falta de memória. Seleciona um modelo mais leve em Modelos de IA. Detalhe técnico: $error',
+            );
           }
           rethrow;
         }
@@ -556,6 +570,7 @@ class LocalAiModelsService {
       if (_cancelRequested) throw StateError('Geração cancelada.');
       final controller = _controller;
       if (controller == null) throw StateError('Não foi possível iniciar o motor local. Tenta novamente.');
+      await onPhase?.call('llama-cpp-inference');
       final answer = StringBuffer();
       var messages = _makeMessages(prompt: prompt, conversation: conversation, contextSize: contextSize);
       var pass = 0;

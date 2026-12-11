@@ -1531,21 +1531,47 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
         menuScroll.addView(menuItems, android.widget.FrameLayout.LayoutParams(-1, -2))
 
-        // Itens textuais, sem ícones, como o menu popup HTML de referência.
-        fun menuRow(label: String, action: () -> Unit) {
-            val row = TextView(this).apply {
-                text = label
-                setTextColor(primaryText)
-                textSize = 15f
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+        // Mantém a composição compacta do menu nativo: ícone Solar à esquerda,
+        // rótulo alinhado, separadores discretos e linhas de 44 dp.
+        fun menuRow(iconName: String, label: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                includeFontPadding = false
                 setPadding(dp(16), 0, dp(16), 0)
-                minimumHeight = dp(44)
                 background = selectableBackground()
                 isClickable = true
                 isFocusable = true
+                contentDescription = label
+                addView(
+                    ImageView(this@OrbitBrowserActivity).apply {
+                        setImageDrawable(
+                            MaterialSymbolsRounded.bitmapDrawable(
+                                this@OrbitBrowserActivity,
+                                iconName,
+                                secondaryText,
+                                dp(20),
+                            ),
+                        )
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        contentDescription = null
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                        marginEnd = dp(12)
+                    },
+                )
+                addView(
+                    TextView(this@OrbitBrowserActivity).apply {
+                        text = label
+                        setTextColor(primaryText)
+                        textSize = 15f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER_VERTICAL
+                        includeFontPadding = false
+                    },
+                    LinearLayout.LayoutParams(0, -1, 1f),
+                )
                 setOnClickListener {
                     popupWindowRef?.dismiss()
                     action()
@@ -1564,53 +1590,56 @@ class OrbitBrowserActivity : AppCompatActivity() {
             )
         }
 
-        menuRow(menuText("newTab", "New tab")) { finishToFlutter("newTab") }
-        menuRow(menuText("tabs", "Manage tabs")) { finishToFlutter("tabs") }
+        menuRow("add", menuText("newTab", "New tab")) { finishToFlutter("newTab") }
+        menuRow("tabs", menuText("tabs", "Manage tabs")) { finishToFlutter("tabs") }
         if (!incognito) {
-            menuRow(menuText("bookmarks", "Bookmarks")) { finishToFlutter("bookmarks") }
-            menuRow(menuText("history", "History")) { finishToFlutter("history") }
+            menuRow("bookmarks", menuText("bookmarks", "Bookmarks")) { finishToFlutter("bookmarks") }
+            menuRow("history", menuText("history", "History")) { finishToFlutter("history") }
             menuDivider()
-            menuRow(menuText("downloads", "Downloads")) { finishToFlutter("downloads") }
+            menuRow("downloads", menuText("downloads", "Downloads")) { finishToFlutter("downloads") }
         }
-        if (!incognito) menuRow(localizedBrowserText("Extensões", "Extensions")) { finishToFlutter("extensions") }
-        menuRow(menuText("find", "Find in page")) { openFindBar() }
+        if (!incognito) menuRow("extension", localizedBrowserText("Extensões", "Extensions")) { finishToFlutter("extensions") }
+        menuRow("find", menuText("find", "Find in page")) { openFindBar() }
         menuRow(
+            "desktop_windows",
             menuText(if (desktopMode) "desktopOff" else "desktop", if (desktopMode) "Turn off desktop site" else "Desktop site"),
         ) { toggleDesktopMode() }
-        menuRow(menuText("translate", "Translate")) { translatePage() }
+        menuRow("translate", menuText("translate", "Translate")) { translatePage() }
         menuDivider()
-        menuRow(menuText("fontSize", "Font size")) { showScaleCard(pageScale = false) }
-        menuRow(menuText("pageZoom", "Page zoom")) { showScaleCard(pageScale = true) }
-        menuRow(menuText("print", "Print page")) { printPage() }
-        menuRow(menuText("share", "Share page")) { shareAddress() }
-        menuRow(localizedBrowserText("Abrir no navegador externo", "Open in external browser")) {
+        menuRow("text_fields", menuText("fontSize", "Font size")) { showScaleCard(pageScale = false) }
+        menuRow("zoom_in", menuText("pageZoom", "Page zoom")) { showScaleCard(pageScale = true) }
+        menuRow("print", menuText("print", "Print page")) { printPage() }
+        menuRow("share", menuText("share", "Share page")) { shareAddress() }
+        menuRow("open_in_new", localizedBrowserText("Abrir no navegador externo", "Open in external browser")) {
             openCurrentPageExternally()
         }
-        menuRow(localizedBrowserText("Copiar ligação limpa", "Copy clean link")) {
+        menuRow("link", localizedBrowserText("Copiar ligação limpa", "Copy clean link")) {
             copyCleanCurrentUrl()
         }
-        menuRow(localizedBrowserText("Copiar título e endereço", "Copy title and address")) {
+        menuRow("content_copy", localizedBrowserText("Copiar título e endereço", "Copy title and address")) {
             copyText("$currentTitle\n$currentUrl")
         }
         menuDivider()
-        menuRow(localizedBrowserText("Modo de leitura", "Reader mode")) { showReaderMode() }
-        menuRow(localizedBrowserText("Recarregar sem cache", "Hard reload")) {
+        menuRow("description", localizedBrowserText("Modo de leitura", "Reader mode")) { showReaderMode() }
+        menuRow("refresh", localizedBrowserText("Recarregar sem cache", "Hard reload")) {
             webView.clearCache(false)
             reloadCurrentPage()
         }
-        menuRow(localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
+        menuRow("archive", localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
         menuRow(
+            "image",
             if (webView.settings.loadsImagesAutomatically)
                 localizedBrowserText("Desativar imagens", "Disable images")
             else localizedBrowserText("Ativar imagens", "Enable images"),
         ) { togglePageImages() }
         menuRow(
+            "code",
             if (webView.settings.javaScriptEnabled)
                 localizedBrowserText("Desativar JavaScript", "Disable JavaScript")
             else localizedBrowserText("Ativar JavaScript", "Enable JavaScript"),
         ) { togglePageJavaScript() }
-        menuRow(localizedBrowserText("Ver código-fonte", "View page source")) { showPageSource() }
-        menuRow(menuText("settings", "Browser settings")) { finishToFlutter("settings") }
+        menuRow("code", localizedBrowserText("Ver código-fonte", "View page source")) { showPageSource() }
+        menuRow("settings", menuText("settings", "Browser settings")) { finishToFlutter("settings") }
 
         val menuHeight = minOf(dp(570), maxPopupHeight).coerceAtLeast(dp(180))
         content.addView(menuScroll, LinearLayout.LayoutParams(-1, menuHeight))

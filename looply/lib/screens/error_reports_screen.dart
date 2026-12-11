@@ -60,7 +60,7 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
       description:
           'Regista falhas ao restaurar o modelo selecionado, consultar a memória disponível, carregar o ficheiro GGUF e receber tokens da inferência llama.cpp.',
       diagnosticNote:
-          'O relatório não inclui o texto das perguntas. Regista o modelo ativo, a fase da execução e a exceção técnica disponível.',
+          'O relatório não inclui o texto das perguntas. Regista o modelo ativo, a fase (memória, carregamento GGUF ou inferência), o motivo de saída do Android, a memória PSS/RSS e a exceção técnica disponível.',
     ),
     _ReportArea(
       id: 'browser',

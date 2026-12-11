@@ -15,6 +15,7 @@ import '../widgets/search_engine_picker.dart';
 import '../localization.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/brand_svg_icon.dart';
+import '../widgets/app_svg_icon.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
@@ -637,7 +638,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                 headline: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
                 trailing: IconButton(
                   tooltip: appText('fill_search'),
-                  icon: AppMaterialIcon(AppIcons.arrowUpLeft, color: muted, size: 20),
+                  icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
                   onPressed: () => _fillText(query),
                 ),
               ),
@@ -663,7 +664,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
             headline: Text(suggestion, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
             trailing: _suggestionTrailingPhoto(suggestion) ?? IconButton(
               tooltip: appText('fill_search'),
-              icon: AppMaterialIcon(AppIcons.arrowUpLeft, color: muted, size: 20),
+              icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
               onPressed: () => _fillText(suggestion),
             ),
           ),

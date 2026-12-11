@@ -153,6 +153,20 @@ class DiagnosticsService {
     } catch (_) {}
   }
 
+  static Future<void> setActivePhase(String phase) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString('browseit_active_ai_phase', phase);
+    } catch (_) {}
+  }
+
+  static Future<void> clearActivePhase() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.remove('browseit_active_ai_phase');
+    } catch (_) {}
+  }
+
   static Future<void> record({
     required String area,
     required String title,

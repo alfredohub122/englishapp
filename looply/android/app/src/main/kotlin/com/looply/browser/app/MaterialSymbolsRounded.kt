@@ -25,7 +25,7 @@ import io.flutter.FlutterInjector
 internal object MaterialSymbolsRounded {
     private val solarBySymbol = mapOf(
         "home" to "home-smile-linear",
-        "more_vert" to "menu-dots-linear",
+        "more_vert" to "menu-dots-vertical-bold-duotone",
         "menu" to "menu-2-linear",
         "arrow_upward" to "alt-arrow-up-linear",
         "arrow_downward" to "download-minimalistic-bold-duotone",
@@ -89,6 +89,13 @@ internal object MaterialSymbolsRounded {
         "square-linear" -> """
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
               <rect x="3.5" y="3.5" width="17" height="17" rx="2.2" fill="none" stroke="#000000" stroke-width="1.7"/>
+            </svg>
+        """.trimIndent()
+        "menu-dots-vertical-bold-duotone" -> """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+              <circle cx="12" cy="5" r="2" fill="#000000"/>
+              <circle cx="12" cy="12" r="2" fill="#000000"/>
+              <circle cx="12" cy="19" r="2" fill="#000000"/>
             </svg>
         """.trimIndent()
         "menu-dots-linear" -> """

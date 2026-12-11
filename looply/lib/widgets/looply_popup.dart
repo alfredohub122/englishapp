@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'app_svg_icon.dart';
+import 'material_symbols.dart';
 
 class LooplyPopupAction<T> {
   const LooplyPopupAction({
@@ -141,7 +142,7 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
     );
     final curve = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutBack,
+      curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
     _fade = CurvedAnimation(
@@ -174,15 +175,21 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
     final screenWidth = media.size.width;
     final screenHeight = media.size.height;
     final width = math.min(widget.width, screenWidth - 32).toDouble();
-    final menuHeight = math.min(widget.actions.length * 48.0, screenHeight - 32);
-    final right = (screenWidth - widget.anchor.right).clamp(16.0, screenWidth - width - 16).toDouble();
-    final bottomLimit = screenHeight - media.padding.bottom - 8;
-    final topLimit = media.padding.top + 8;
-    final showBelow = widget.anchor.bottom + 8 + menuHeight <= bottomLimit;
-    final top = showBelow
-        ? widget.anchor.bottom + 8
-        : math.max(topLimit, widget.anchor.top - menuHeight - 8).toDouble();
-    final origin = showBelow ? Alignment.topRight : Alignment.bottomRight;
+    // O PopupWindow do Browser Kotlin alinha a margem superior do menu com
+    // o topo do botão e mantém a margem direita coincidente com a âncora.
+    // A transformação cresce a partir desse canto superior direito.
+    final top = math.max(media.padding.top + 8, widget.anchor.top).toDouble();
+    final right = (screenWidth - widget.anchor.right)
+        .clamp(16.0, screenWidth - width - 16)
+        .toDouble();
+    final naturalHeight = widget.actions.length * 44.0 +
+        math.max(0, widget.actions.length - 1).toDouble();
+    final availableHeight = math.max(
+      120.0,
+      screenHeight - top - media.padding.bottom - 8,
+    ).toDouble();
+    final menuHeight = math.min(naturalHeight, availableHeight).toDouble();
+    const origin = Alignment.topRight;
 
     return Material(
       type: MaterialType.transparency,
@@ -222,42 +229,70 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
                         ),
                       ],
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var index = 0; index < widget.actions.length; index++) ...[
-                          SizedBox(
-                            height: 48,
-                            width: double.infinity,
-                            child: InkWell(
-                              onTap: () => _dismiss(
-                                selected: widget.actions[index].value,
-                                hasSelection: true,
-                              ),
-                              hoverColor: pillColor(context),
-                              splashColor: pillColor(context).withOpacity(.55),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    widget.actions[index].label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: mainText(context),
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w500,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: menuHeight),
+                      child: SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var index = 0; index < widget.actions.length; index++) ...[
+                              SizedBox(
+                                height: 44,
+                                width: double.infinity,
+                                child: InkWell(
+                                  onTap: () => _dismiss(
+                                    selected: widget.actions[index].value,
+                                    hasSelection: true,
+                                  ),
+                                  hoverColor: pillColor(context),
+                                  splashColor: pillColor(context).withOpacity(.55),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                                    child: Row(
+                                      children: [
+                                        if (widget.actions[index].icon != null) ...[
+                                          SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: AppMaterialIcon(
+                                              widget.actions[index].icon!,
+                                              size: 19,
+                                              color: mutedText(context),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                        ],
+                                        Expanded(
+                                          child: Text(
+                                            widget.actions[index].label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: mainText(context),
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                          if (index != widget.actions.length - 1)
-                            Divider(height: 1, thickness: .7, color: lineColor(context).withOpacity(.55)),
-                        ],
-                      ],
+                              if (index != widget.actions.length - 1)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  child: Divider(
+                                    height: 1,
+                                    thickness: .7,
+                                    color: lineColor(context).withOpacity(.55),
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

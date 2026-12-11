@@ -1,510 +1,582 @@
 import 'dart:async';
-
-import 'package:flutter/services.dart';
-import 'package:m3e_segmented_list/m3e_segmented_list.dart';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/local_ai_models_service.dart';
-import '../services/browseit_notifications.dart';
+
+import '../localization.dart';
+import '../models.dart';
 import '../theme.dart';
-import '../widgets/app_svg_icon.dart';
-import '../widgets/brand_svg_icon.dart';
-import '../widgets/looply_dialog.dart';
+import '../services/local_ai_models_service.dart';
+import '../services/diagnostics_service.dart';
 import '../widgets/material_symbols.dart';
+import '../widgets/rich_ai_text.dart';
+import '../widgets/app_svg_icon.dart';
+import '../widgets/looply_loader.dart';
+import '../shell/slide_up_push_route.dart';
+import 'error_reports_screen.dart';
 
-class AiModelsScreen extends StatefulWidget {
-  const AiModelsScreen({super.key});
+enum _AiChatRole { user, assistant }
 
-  @override
-  State<AiModelsScreen> createState() => _AiModelsScreenState();
+class _AiChatMessage {
+  _AiChatMessage({
+    required this.role,
+    required this.text,
+    this.isStreaming = false,
+  });
+
+  final _AiChatRole role;
+  String text;
+  bool isStreaming;
 }
 
-class _AiModelsScreenState extends State<AiModelsScreen> {
-  Map<String, bool> _installed = <String, bool>{};
-  final Set<String> _busy = <String>{};
-  final Map<String, double> _progress = <String, double>{};
-  bool _loading = true;
+/// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
+/// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
+class BrowseItAiScreen extends StatefulWidget {
+  const BrowseItAiScreen({super.key, this.initialQuery = ''});
+
+  final String initialQuery;
+
+  @override
+  State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
+}
+
+class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
+  late final TextEditingController _controller;
+  final List<_AiChatMessage> _messages = <_AiChatMessage>[];
+  final ScrollController _scrollController = ScrollController();
+  bool _isLoading = false;
+  int _requestId = 0;
+  final StringBuffer _streamBuffer = StringBuffer();
+  Timer? _streamUpdateTimer;
+  static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _controller = TextEditingController();
+
+    final initial = widget.initialQuery.trim();
+    if (initial.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_runSearch(initial));
+      });
+    }
+
   }
 
-  Future<void> _refresh() async {
+  @override
+  void didUpdateWidget(covariant BrowseItAiScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialQuery != widget.initialQuery) {
+      final query = widget.initialQuery.trim();
+      if (query.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_runSearch(query));
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(LocalAiModelsService.stopGeneration(unload: true));
+    _requestId++;
+    _streamUpdateTimer?.cancel();
+    _streamBuffer.clear();
+    _controller.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom({bool animate = true}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (!animate) {
+        _scrollController.jumpTo(target);
+      } else {
+        _scrollController.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+      }
+    });
+  }
+
+  void _submit(String raw) {
+    if (_isLoading) return;
+    final query = raw.trim();
+    if (query.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    _controller.clear();
+    setState(() {});
+    unawaited(_runSearch(query));
+  }
+
+  Future<void> _startNewConversation() async {
+    if (_messages.isNotEmpty) await _saveConversation();
+    if (_isLoading) {
+      await LocalAiModelsService.stopGeneration();
+      if (LocalAiModelsService.isGenerating) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A IA ainda está a parar a resposta anterior. Tenta novamente dentro de alguns segundos.')));
+        return;
+      }
+    }
+    _requestId++;
+    _streamUpdateTimer?.cancel();
+    _streamUpdateTimer = null;
+    _streamBuffer.clear();
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    _controller.clear();
+    setState(() {
+      _messages.clear();
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _saveConversation() async {
+    final entries = _messages.where((m) => !m.isStreaming && m.text.trim().isNotEmpty).toList(growable: false);
+    if (entries.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_historyKey) ?? <String>[];
+      final snapshot = <String, Object>{
+        'id': DateTime.now().microsecondsSinceEpoch.toString(),
+        'title': (entries.firstWhere((m) => m.role == _AiChatRole.user, orElse: () => entries.first).text).trim(),
+        'updatedAt': DateTime.now().toIso8601String(),
+        'messages': entries.map((m) => <String, String>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList(growable: false),
+      };
+      list.insert(0, jsonEncode(snapshot));
+      await prefs.setStringList(_historyKey, list.take(60).toList(growable: false));
+    } catch (_) {}
+  }
+
+  Future<void> _showChatHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_historyKey) ?? <String>[];
+      final items = <Map<String, dynamic>>[];
+      for (final value in raw) {
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is Map<String, dynamic>) items.add(decoded);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      final selected = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        enableDrag: true,
+        showDragHandle: false,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withOpacity(.38),
+        sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
+        builder: (sheetContext) => DraggableScrollableSheet(
+          expand: false, initialChildSize: .58, minChildSize: .32, maxChildSize: .94,
+          builder: (context, scrollController) => Material(
+            color: popupSurfaceColor(context),
+            shape: RoundedRectangleBorder(side: BorderSide(color: lineColor(context).withOpacity(.65)), borderRadius: const BorderRadius.vertical(top: Radius.circular(13))),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              const SizedBox(height: 10), Container(width: 34, height: 4, decoration: BoxDecoration(color: mutedText(context).withOpacity(.45), borderRadius: BorderRadius.circular(4))),
+              Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 10), child: Row(children: [Expanded(child: Text('Histórico de conversas', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), Text('${items.length}', style: TextStyle(color: mutedText(context), fontSize: 12))])),
+              Expanded(child: items.isEmpty
+                ? Center(child: Text('Ainda não existem conversas guardadas.', style: TextStyle(color: mutedText(context), fontSize: 13)))
+                : ListView.separated(controller: scrollController, itemCount: items.length, separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(context).withOpacity(.25)), itemBuilder: (context, index) {
+                    final item = items[index];
+                    final title = item['title']?.toString().replaceAll(RegExp(r'\s+'), ' ').trim() ?? 'Conversa';
+                    final date = DateTime.tryParse(item['updatedAt']?.toString() ?? '');
+                    final subtitle = date == null ? 'Conversa guardada' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+                    return ListTile(dense: true, leading: AppSvgIcon('history', size: 21, color: mutedText(context)), title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13, fontWeight: FontWeight.w600)), subtitle: Text(subtitle, style: TextStyle(color: mutedText(context), fontSize: 11)), onTap: () => Navigator.of(sheetContext).pop(item));
+                  })),
+            ]),
+          ),
+        ),
+      );
+      if (!mounted || selected == null) return;
+      final rawMessages = selected['messages'];
+      if (rawMessages is! List) return;
+      await LocalAiModelsService.stopGeneration();
+      if (!mounted) return;
+      if (LocalAiModelsService.isGenerating) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('A IA ainda está a terminar a resposta anterior. Tenta novamente dentro de alguns segundos.')),
+        );
+        return;
+      }
+      _requestId++;
+      _streamUpdateTimer?.cancel();
+      _streamUpdateTimer = null;
+      _streamBuffer.clear();
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(rawMessages.whereType<Map>().map((m) => _AiChatMessage(role: m['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user, text: m['text']?.toString() ?? '')));
+        _isLoading = false;
+        });
+      _scrollToBottom();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível abrir o histórico: $error')));
+    }
+  }
+
+  void _queueStreamToken(String token, int request) {
+    if (!mounted || request != _requestId || token.isEmpty) return;
+    _streamBuffer.write(token);
+    _streamUpdateTimer ??= Timer(const Duration(milliseconds: 110), () {
+      _streamUpdateTimer = null;
+      if (!mounted || request != _requestId) {
+        _streamBuffer.clear();
+        return;
+      }
+      final chunk = _streamBuffer.toString();
+      _streamBuffer.clear();
+      if (chunk.isNotEmpty && _messages.isNotEmpty) {
+        setState(() => _messages.last.text += chunk);
+        // Keep the list anchored without launching a new animation for every
+        // stream batch; this reduces layout work on low-memory Android phones.
+        _scrollToBottom(animate: false);
+      }
+    });
+  }
+
+  void _flushStreamTokens(int request) {
+    _streamUpdateTimer?.cancel();
+    _streamUpdateTimer = null;
+    if (!mounted || request != _requestId) {
+      _streamBuffer.clear();
+      return;
+    }
+    final chunk = _streamBuffer.toString();
+    _streamBuffer.clear();
+    if (chunk.isNotEmpty && _messages.isNotEmpty) {
+      setState(() => _messages.last.text += chunk);
+    }
+  }
+
+  Future<void> _runSearch(String query) async {
+    if (_isLoading || !mounted) return;
+    final clean = query.trim();
+    if (clean.isEmpty || !mounted) return;
+    final request = ++_requestId;
+    _streamUpdateTimer?.cancel();
+    _streamUpdateTimer = null;
+    _streamBuffer.clear();
+
+    setState(() {
+      _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
+      _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
+      _isLoading = true;
+    });
+    _scrollToBottom();
+
+    await DiagnosticsService.setActiveArea('ai');
+    var aiPhase = 'conversation-setup';
+    await DiagnosticsService.setActivePhase(aiPhase);
     try {
       await LocalAiModelsService.restoreSelected();
-      final installed = await LocalAiModelsService.installedModels();
-      if (!mounted) return;
-      setState(() { _installed = installed; _loading = false; });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _download(LocalAiModelDefinition model) async {
-    if (_busy.contains(model.id)) return;
-    setState(() { _busy.add(model.id); _progress[model.id] = 0; });
-    unawaited(BrowseItNotifications.downloadStarted('ai-${model.id}', model.name));
-    try {
-      await LocalAiModelsService.download(model.id, onProgress: (value) {
-        if (mounted) setState(() => _progress[model.id] = value);
-        unawaited(BrowseItNotifications.downloadProgress('ai-${model.id}', model.name, value));
+      final localModelId = LocalAiModelsService.activeModelId.value;
+      if (localModelId == null) {
+        throw StateError('Para usar a IA, abre Definições > Modelos de IA, descarrega um modelo e seleciona-o. As perguntas ficam no dispositivo.');
+      }
+      final previousMessages = _messages.length > 2
+          ? _messages.sublist(0, _messages.length - 2)
+          : const <_AiChatMessage>[];
+      final conversation = previousMessages
+          .where((message) => !message.isStreaming && message.text.trim().isNotEmpty)
+          .map((message) => <String, String>{
+                'role': message.role == _AiChatRole.assistant ? 'assistant' : 'user',
+                'content': message.text,
+              })
+          .toList(growable: false);
+      final answer = await LocalAiModelsService.generate(
+        clean,
+        conversation: conversation,
+        onToken: (token) => _queueStreamToken(token, request),
+        onPhase: (phase) async {
+          aiPhase = phase;
+          await DiagnosticsService.setActivePhase(phase);
+        },
+      );
+      if (!mounted || request != _requestId) return;
+      _flushStreamTokens(request);
+      setState(() {
+        _messages.last.text = answer;
+        _messages.last.isStreaming = false;
+        _isLoading = false;
       });
-      await _refresh();
-      unawaited(BrowseItNotifications.downloadCompleted('ai-${model.id}', model.name));
-      _message('${model.name} descarregado.');
-    } catch (error) {
-      unawaited(BrowseItNotifications.downloadFailed('ai-${model.id}', model.name));
-      _message('Não foi possível descarregar o modelo: $error');
+      unawaited(_saveConversation());
+    } catch (error, stackTrace) {
+      await DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha na geração de resposta',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{
+          'activeModelId': LocalAiModelsService.activeModelId.value ?? 'none',
+          'generationInProgress': LocalAiModelsService.isGenerating,
+          'phase': aiPhase,
+        },
+      );
+      if (!mounted || request != _requestId) return;
+      _flushStreamTokens(request);
+      final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
+      setState(() {
+        final partial = _messages.last.text.trim();
+        if (partial.isNotEmpty) {
+          _messages.last.text = '$partial\n\n[Resposta interrompida: ${message.isEmpty ? appText('answer_failed') : message}]';
+        } else {
+          _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
+        }
+        _messages.last.isStreaming = false;
+        _isLoading = false;
+      });
+      unawaited(_saveConversation());
     } finally {
-      if (mounted) setState(() { _busy.remove(model.id); _progress.remove(model.id); });
+      await DiagnosticsService.clearActivePhase();
+      await DiagnosticsService.clearActiveArea('ai');
     }
+    _scrollToBottom();
   }
 
-  Future<void> _activate(LocalAiModelDefinition model) async {
-    try {
-      await LocalAiModelsService.setActiveModel(model.id);
-      if (mounted) setState(() {});
-      _message('${model.name} selecionado.');
-    } catch (error) {
-      _message(error.toString());
-    }
-  }
-
-  Future<void> _delete(LocalAiModelDefinition model) async {
-    final accepted = await showLooplyDialog<bool>(
-      context: context,
-      title: 'Apagar modelo?',
-      content: Text('O ficheiro local de ${model.name} será removido.'),
-      actions: const <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
-        LooplyDialogAction<bool>(label: 'Apagar', value: true, isPrimary: true, isDestructive: true),
-      ],
-    );
-    if (accepted != true) return;
-    await LocalAiModelsService.delete(model.id);
-    await _refresh();
-    if (mounted) setState(() {});
-  }
-
-  void _message(String value) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
-  }
-
-  void _showDetails(LocalAiModelDefinition model) {
-    final installed = _installed[model.id] == true;
-    final selected = LocalAiModelsService.activeModelId.value == model.id;
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      showDragHandle: false,
-      barrierColor: Colors.black.withOpacity(.40),
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 330),
-        reverseDuration: Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
+  Widget _buildEmptyState(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ringColor = isDark ? const Color(0xFFA8A8A8) : const Color(0xFFD4D7DB);
+    return Center(
+      key: const ValueKey<String>('browseit-ai-empty'),
+      child: SizedBox(
+        width: 212,
+        height: 212,
+        child: CustomPaint(
+          painter: _LooplySplashRingPainter(ringColor),
+          isComplex: false,
+          willChange: false,
+        ),
       ),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final busy = _busy.contains(model.id);
-          return BrowseItModalSheet(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 22),
-              child: Column(
+    );
+  }
+
+  Widget _buildUserBubble(BuildContext context, _AiChatMessage message) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 420),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: pillColor(context),
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(24),
+            topRight: Radius.circular(24),
+            bottomLeft: Radius.circular(24),
+            bottomRight: Radius.circular(7),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message.text,
+              style: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.4, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAssistantMessage(BuildContext context, _AiChatMessage message) {
+    final muted = mutedText(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: message.text.isEmpty && message.isStreaming
+            ? Row(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: pillColor(context),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        alignment: Alignment.center,
-                        child: BrandSvgIcon(
-                          folder: 'ai-models',
-                          name: _modelOrigin(model),
-                          size: 28,
-                          fallback: 'ai-models',
-                        ),
-                      ),
-                      const SizedBox(width: 13),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              model.name,
-                              style: TextStyle(
-                                color: mainText(context),
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              '${model.parameters} parâmetros · ${model.quantization}',
-                              style: TextStyle(
-                                color: mutedText(context),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 15),
-                  Text(
-                    model.description,
-                    style: TextStyle(
-                      color: mainText(context),
-                      fontSize: 14,
-                      height: 1.5,
+                  const BrowseItLoader(size: 23, strokeWidth: 2.4),
+                  const SizedBox(width: 10),
+                  Text(appText('searching_answer'), style: TextStyle(color: muted, fontSize: 13)),
+                ],
+              )
+            : RichAiText(
+                text: message.text,
+                bodyTextStyle: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.5),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(BuildContext context) {
+    final topInset = MediaQuery.of(context).padding.top;
+    final iconColor = mainText(context);
+    Widget iconButton(String icon, String label, VoidCallback action) => Semantics(
+      button: true, label: label,
+      child: Material(color: Colors.transparent, shape: const CircleBorder(), clipBehavior: Clip.antiAlias,
+        child: InkWell(customBorder: const CircleBorder(), onTap: action, child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon(icon, color: iconColor, size: 23))))),
+    );
+    return Container(
+      padding: EdgeInsets.only(top: topInset),
+      decoration: BoxDecoration(color: pageBg(context)),
+      child: SizedBox(height: 62, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+        child: Row(children: [
+          iconButton('new-chat', 'Nova conversa', () => unawaited(_startNewConversation())),
+          const SizedBox(width: 8),
+          Expanded(child: Text('BrowseIt AI', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))),
+          iconButton('history', 'Histórico de conversas', () => unawaited(_showChatHistory())),
+          const SizedBox(width: 2),
+          iconButton('warning', 'Diagnóstico e erros da IA', () {
+            Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(
+              builder: (_) => const ErrorReportDetailScreen(area: 'ai'),
+            ));
+          }),
+          const SizedBox(width: 3),
+          iconButton('close', 'Fechar', () => Navigator.of(context).maybePop()),
+        ]),
+      )),
+    );
+  }
+
+  Widget _buildComposer(BuildContext context) {
+    final canSubmit = _controller.text.trim().isNotEmpty;
+    final enabled = canSubmit && !_isLoading;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    return Padding(
+      // Mantém a barra ligeiramente acima da navegação Android, com margem
+      // consistente em dispositivos com e sem gesture navigation.
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 21 + (bottomInset > 0 ? 2 : 0)),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+        decoration: BoxDecoration(
+          color: inputBarTone(context),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.transparent, width: 0),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.send,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: _submit,
+                style: TextStyle(color: mainText(context), fontSize: 16, height: 1.35),
+                cursorColor: accentColor(context),
+                decoration: InputDecoration(
+                  hintText: 'Message',
+                  hintStyle: TextStyle(color: mutedText(context).withOpacity(.95), fontSize: 16),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 2),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Material(
+              color: enabled ? accentColor(context) : pillColor(context),
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: enabled ? () => _submit(_controller.text) : null,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: AppMaterialIcon(
+                      AppIcons.arrowUp,
+                      size: 25,
+                      color: enabled ? Colors.white : mutedText(context),
                     ),
                   ),
-                  const SizedBox(height: 13),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 7,
-                    children: [
-                      _ModelTag(model.sizeLabel),
-                      _ModelTag(model.publisher),
-                      if (selected) const _ModelTag('Ativo'),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  if (busy) ...[
-                    LinearProgressIndicator(
-                      value: (_progress[model.id] ?? 0) > 0
-                          ? _progress[model.id]
-                          : null,
-                      minHeight: 5,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'A transferir ${((_progress[model.id] ?? 0) * 100).round()}%',
-                      style: TextStyle(color: mutedText(context), fontSize: 12),
-                    ),
-                  ] else if (!installed)
-                    _ActionButton(
-                      label: 'Descarregar · ${model.sizeLabel}',
-                      icon: 'downloads',
-                      onTap: () async {
-                        await _download(model);
-                        if (mounted) setSheetState(() {});
-                      },
-                    )
-                  else if (selected)
-                    const _ActionButton(
-                      label: 'Modelo selecionado',
-                      icon: 'check',
-                      enabled: false,
-                    )
-                  else
-                    _ActionButton(
-                      label: 'Usar este modelo',
-                      icon: 'play',
-                      onTap: () async {
-                        await _activate(model);
-                        if (mounted) setSheetState(() {});
-                      },
-                    ),
-                  if (installed) ...[
-                    const SizedBox(height: 7),
-                    GestureDetector(
-                      onTap: () async {
-                        Navigator.pop(sheetContext);
-                        await _delete(model);
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Center(
-                          child: Text(
-                            'Apagar modelo',
-                            style: TextStyle(
-                              color: Color(0xFFE34B4B),
-                              fontWeight: FontWeight.w600,
-                            ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: pageBg(context),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  const SizedBox(height: 64),
+                  Expanded(
+                    child: _messages.isEmpty
+                        ? _buildEmptyState(context)
+                        : ListView.separated(
+                            controller: _scrollController,
+                            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                            padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+                            itemCount: _messages.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 22),
+                            itemBuilder: (context, index) {
+                              final message = _messages[index];
+                              return message.role == _AiChatRole.user
+                                  ? _buildUserBubble(context, message)
+                                  : _buildAssistantMessage(context, message);
+                            },
                           ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                  _buildComposer(context),
                 ],
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = pageBg(context);
-    final text = mainText(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sections = _groupByOrigin(LocalAiModelsService.catalog);
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: bg,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: bg,
-        systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: Scaffold(
-        backgroundColor: bg,
-        appBar: AppBar(
-          toolbarHeight: 64,
-          automaticallyImplyLeading: false,
-          leadingWidth: 56,
-          backgroundColor: bg,
-          foregroundColor: text,
-          surfaceTintColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leading: AppBackButton(
-            tooltip: 'Voltar',
-            color: text,
-            onPressed: () => Navigator.of(context).maybePop(),
           ),
-          title: Text(
-            'Modelos de IA',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: _buildTopBar(context),
           ),
-        ),
-        body: SafeArea(
-          top: false,
-          bottom: true,
-          child: RefreshIndicator.adaptive(
-            onRefresh: _refresh,
-            child: _loading
-                ? const Center(child: CircularProgressIndicator.adaptive())
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                    children: [
-                      for (final section in sections) ...[
-                        _ModelSection(
-                          title: section.title,
-                          children: [
-                            for (final model in section.models)
-                              _ModelTile(
-                                model: model,
-                                installed: _installed[model.id] == true,
-                                selected: LocalAiModelsService.activeModelId.value == model.id,
-                                busy: _busy.contains(model.id),
-                                onTap: () => _showDetails(model),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                      ],
-                    ],
-                  ),
-          ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _OriginSection {
-  const _OriginSection(this.title, this.models);
-  final String title;
-  final List<LocalAiModelDefinition> models;
-}
 
-List<_OriginSection> _groupByOrigin(List<LocalAiModelDefinition> catalog) {
-  final order = <String>[];
-  final grouped = <String, List<LocalAiModelDefinition>>{};
-  for (final model in catalog) {
-    final key = model.publisher;
-    if (!grouped.containsKey(key)) {
-      grouped[key] = <LocalAiModelDefinition>[];
-      order.add(key);
-    }
-    grouped[key]!.add(model);
-  }
-  return [for (final key in order) _OriginSection(key, grouped[key]!)];
-}
+/// The same neutral circular ring used by the native splash in both themes.
+/// Geometry mirrors the Android VectorDrawable viewport (1000 x 1000).
+class _LooplySplashRingPainter extends CustomPainter {
+  const _LooplySplashRingPainter(this.color);
 
-/// Icon of the inference *engine*/model family, shown in the list row.
-/// llama/tinyllama-style checkpoints are served through Ollama's runtime
-/// naming conventions in BrowseIt's UI, so they use the 'ollama' icon here.
-String _modelBrand(LocalAiModelDefinition model) {
-  if (model.id.startsWith('qwen')) return 'qwen';
-  if (model.id.startsWith('smollm')) return 'smollm';
-  if (model.id.startsWith('tinyllama') || model.id.contains('llama')) return 'ollama';
-  if (model.id.startsWith('gemma')) return 'gemma';
-  if (model.id.startsWith('mistral')) return 'mistral';
-  return 'ai-models';
-}
-
-/// Icon of the model's *origin/publisher*, shown in the details modal.
-/// Falls back to the publisher string itself when the id doesn't match a
-/// known family, and finally to 'huggingface' since every catalog model is
-/// currently hosted there.
-String _modelOrigin(LocalAiModelDefinition model) {
-  final origin = model.origin.trim().toLowerCase();
-  if (origin.isNotEmpty) return origin;
-  final publisher = model.publisher.trim().toLowerCase();
-  if (publisher.contains('google')) return 'google';
-  if (publisher.contains('qwen')) return 'qwen';
-  if (publisher.contains('mistral')) return 'mistral';
-  if (publisher.contains('hugging')) return 'huggingface';
-  return 'huggingface';
-}
-
-class _ModelSection extends StatelessWidget {
-  const _ModelSection({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
-          child: Text(
-            title,
-            style: TextStyle(
-              color: mutedText(context),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: .15,
-            ),
-          ),
-        ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: SizedBox(
-            width: double.infinity,
-            child: ExcludeFocus(
-              child: M3ESegmentedColumn(
-                children: children,
-                color: settingsCardColor(context),
-                outerRadius: 22,
-                innerRadius: 8,
-                gap: 2,
-                padding: EdgeInsets.zero,
-              ),
-            ),
-          ),
-        ),
-      ],
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = side * .082
+      ..isAntiAlias = true;
+    canvas.drawCircle(
+      Offset(size.width / 2, size.height / 2),
+      side * .25,
+      paint,
     );
   }
-}
-
-class _ModelTile extends StatelessWidget {
-  const _ModelTile({required this.model, required this.installed, required this.selected, required this.busy, required this.onTap});
-  final LocalAiModelDefinition model;
-  final bool installed, selected, busy;
-  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-
-    return SizedBox(
-      width: double.infinity,
-      child: InkWell(
-        onTap: onTap,
-        canRequestFocus: false,
-        focusColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        overlayColor: WidgetStateProperty.resolveWith<Color?>((states) {
-          if (states.contains(WidgetState.focused)) return Colors.transparent;
-          return null;
-        }),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: pillColor(context)),
-                  alignment: Alignment.center,
-                  child: BrandSvgIcon(folder: 'ai-models', name: _modelBrand(model), size: 20, fallback: 'ai-models'),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        model.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: text, fontSize: 14, height: 1.15, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${model.parameters} · ${model.sizeLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: muted, fontSize: 11.5, height: 1.1),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (selected)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 2),
-                    child: Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)),
-                  )
-                else if (busy)
-                  const SizedBox(width: 15, height: 15, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                else if (installed)
-                  const AppSvgIcon('check', color: Color(0xFF23956F), size: 19),
-                const SizedBox(width: 6),
-                AppSvgIcon('chevron-right', color: muted, size: 18),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ModelTag extends StatelessWidget {
-  const _ModelTag(this.label);
-  final String label;
-  @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(9)), child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 11)));
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.label, required this.icon, this.onTap, this.enabled = true});
-  final String label, icon;
-  final VoidCallback? onTap;
-  final bool enabled;
-  @override
-  Widget build(BuildContext context) => GestureDetector(onTap: enabled ? onTap : null, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: enabled ? mainText(context) : pillColor(context), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, color: enabled ? pageBg(context) : mutedText(context), size: 19), const SizedBox(width: 8), Text(label, style: TextStyle(color: enabled ? pageBg(context) : mutedText(context), fontSize: 13, fontWeight: FontWeight.w600))])));
+  bool shouldRepaint(covariant _LooplySplashRingPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

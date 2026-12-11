@@ -7,6 +7,7 @@ import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
+import '../widgets/recent_tab_previews_card.dart';
 import 'downloads_screen.dart';
 import 'media_library_screen.dart';
 import 'documents_screen.dart';
@@ -14,7 +15,12 @@ import 'status_saver_screen.dart';
 import 'native_utilities_screen.dart';
 
 class ToolsScreen extends StatefulWidget {
-  const ToolsScreen({super.key});
+  const ToolsScreen({
+    super.key,
+    this.previewKeys = const <String, GlobalKey>{},
+  });
+
+  final Map<String, GlobalKey> previewKeys;
   @override
   State<ToolsScreen> createState() => _ToolsScreenState();
 }
@@ -28,9 +34,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
   MediaFileEntry? _recentTrack;
   bool _filesExpanded = false;
 
-  // Quantos atalhos cabem na primeira linha, agora que os cartões de
-  // Ficheiros são retangulares (2 por linha) em vez de quadrados (4 por linha).
-  static const int _filesCollapsedRowSize = 2;
+  // Mostra uma linha de quatro atalhos antes de expandir a grelha.
+  static const int _filesCollapsedRowSize = 4;
 
   @override
   void dispose() {
@@ -115,13 +120,22 @@ class _ToolsScreenState extends State<ToolsScreen> {
             },
           ),
         ),
-        Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 26), children: [
-          if (show('Música')) _musicCard(context),
-          if (show('Ficheiros Downloads Música Vídeos Documentos Galeria Leitor de documentos Leitor de vídeos')) ...[
-            const SizedBox(height: 16),
-            _filesCard(context),
-          ],
-        ])),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
+            children: [
+              if (show('Recentes')) ...[
+                RecentTabPreviewsCard(previewKeys: widget.previewKeys),
+                const SizedBox(height: 16),
+              ],
+              if (show('Música')) _musicCard(context),
+              if (show('Ficheiros Downloads Música Vídeos Documentos Galeria Status Saver Calculadora Conversor Cronómetro')) ...[
+                const SizedBox(height: 16),
+                _filesCard(context),
+              ],
+            ],
+          ),
+        ),
       ])),
     );
   }
@@ -149,16 +163,27 @@ class _ToolsScreenState extends State<ToolsScreen> {
       trailing: 'Recentes',
       onTrailing: () => _open(const DownloadsScreen()),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(13, 4, 13, 14),
+        padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
         child: Column(children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [for (final shortcut in visible) _FileToolTile(data: shortcut)],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 460),
+            curve: Curves.easeInOutCubicEmphasized,
+            alignment: Alignment.topCenter,
+            clipBehavior: Clip.hardEdge,
+            child: GridView.count(
+              crossAxisCount: 4,
+              crossAxisSpacing: 4,
+              mainAxisSpacing: 8,
+              mainAxisExtent: 80,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [for (final shortcut in visible) _FileToolTile(data: shortcut)],
+            ),
           ),
           if (hasMore) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _filesExpanded = !_filesExpanded),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -167,7 +192,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
                   const SizedBox(width: 4),
                   AnimatedRotation(
                     turns: _filesExpanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 180),
+                    duration: const Duration(milliseconds: 380),
+                    curve: Curves.easeInOutCubicEmphasized,
                     child: AppSvgIcon('chevron-down', color: muted, size: 18),
                   ),
                 ]),
@@ -229,43 +255,47 @@ class _ToolShortcutData {
   final VoidCallback onTap;
 }
 
-/// Atalho retangular e totalmente arredondado (pill), dois por linha, usado
-/// na secção Ficheiros. Substitui o antigo cartão quadrado de ícone + label
-/// empilhados, que ficava com 4 por linha.
+/// Atalho circular em grelha 4-colunas, no formato de ícone de aplicação.
 class _FileToolTile extends StatelessWidget {
   const _FileToolTile({required this.data});
   final _ToolShortcutData data;
 
   @override
-  Widget build(BuildContext context) {
-    final width = (MediaQuery.sizeOf(context).width - 36 - 26 - 10) / 2;
-    return SizedBox(
-      width: width,
-      child: GestureDetector(
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: data.onTap,
-        child: Container(
-          height: 64,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(color: data.color, borderRadius: BorderRadius.circular(32)),
-          child: Row(children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(color: Colors.white.withOpacity(.18), shape: BoxShape.circle),
-              child: Center(child: AppSvgIcon(data.icon, size: 20, color: Colors.white)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                data.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+        child: SizedBox(
+          height: 80,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: data.color,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: AppSvgIcon(data.icon, size: 23, color: Colors.white),
               ),
-            ),
-          ]),
+              const SizedBox(height: 5),
+              Expanded(
+                child: Text(
+                  data.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: mainText(context),
+                    fontSize: 10.5,
+                    height: 1.1,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
 }

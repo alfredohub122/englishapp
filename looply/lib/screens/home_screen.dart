@@ -1,7 +1,4 @@
-import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show Rect;
-import 'dart:convert';
 
 import '../shell/slide_up_push_route.dart';
 
@@ -25,7 +22,6 @@ import 'media_library_screen.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/search_engine_picker.dart';
 import '../widgets/category_pill.dart';
-import '../widgets/looply_loader.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -47,11 +43,18 @@ class HomeScreen extends StatefulWidget {
   final Map<String, GlobalKey> recentTabPreviewKeys;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  HomeScreenState createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> {
   int _section = 0;
+
+  /// Used by the shell when closing an active site: the morph target must be
+  /// visible on Home even when the browser was opened from the Tools tab.
+  void showHomeSection() {
+    if (_section == 0 || !mounted) return;
+    setState(() => _section = 0);
+  }
 
   void _selectSection(int index) {
     if (_section == index) return;
@@ -67,11 +70,10 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _section,
         children: [
           _HomeLanding(
-            previewKeys: widget.recentTabPreviewKeys,
             tabCounterKey: widget.newTabButtonKey,
             onOpenTabs: widget.onOpenTabs,
           ),
-          const ToolsScreen(),
+          ToolsScreen(previewKeys: widget.recentTabPreviewKeys),
           const ProfileScreen(),
         ],
       ),
@@ -85,11 +87,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _HomeLanding extends StatefulWidget {
   const _HomeLanding({
-    required this.previewKeys,
     this.tabCounterKey,
     this.onOpenTabs,
   });
-  final Map<String, GlobalKey> previewKeys;
   final GlobalKey? tabCounterKey;
   final VoidCallback? onOpenTabs;
 
@@ -102,9 +102,6 @@ class _HomeLandingState extends State<_HomeLanding> {
   final ScrollController _homeScroll = ScrollController();
   final GlobalKey<NewsFeedSectionState> _newsFeedKey = GlobalKey<NewsFeedSectionState>();
   bool _hasScrolled = false;
-  bool _refreshing = false;
-  bool _pullStartedAtTop = false;
-  double _pullDistance = 0;
   String _newsCategory = 'Para si';
   static const List<String> _newsCategories = <String>['Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade'];
 
@@ -120,70 +117,6 @@ class _HomeLandingState extends State<_HomeLanding> {
     if (next != _hasScrolled && mounted) setState(() => _hasScrolled = next);
     if (_homeScroll.position.extentAfter < 620) {
       _newsFeedKey.currentState?.loadMoreIfNeeded();
-    }
-  }
-
-  bool _handleHomeScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-
-    if (notification is ScrollStartNotification) {
-      _pullStartedAtTop =
-          notification.metrics.pixels <= notification.metrics.minScrollExtent + .5;
-      _pullDistance = 0;
-    }
-
-    if (!_refreshing && notification is ScrollUpdateNotification &&
-        notification.dragDetails != null &&
-        notification.metrics.axisDirection == AxisDirection.down) {
-      final distance = notification.metrics.minScrollExtent -
-          notification.metrics.pixels;
-      if (distance > 0) {
-        _pullStartedAtTop = true;
-        _setPullDistance(distance);
-      }
-    }
-
-    if (!_refreshing && notification is OverscrollNotification &&
-        notification.dragDetails != null &&
-        notification.metrics.axisDirection == AxisDirection.down &&
-        notification.overscroll < 0) {
-      _pullStartedAtTop = true;
-      _setPullDistance(_pullDistance + notification.overscroll.abs());
-    }
-
-    if (notification is ScrollEndNotification && _pullStartedAtTop) {
-      final shouldRefresh = _pullDistance >= 68 && !_refreshing;
-      _pullStartedAtTop = false;
-      if (shouldRefresh) {
-        unawaited(_refreshHomeFeed());
-      } else if (_pullDistance > 0 && mounted) {
-        setState(() => _pullDistance = 0);
-      }
-    }
-    return false;
-  }
-
-  void _setPullDistance(double value) {
-    final next = value.clamp(0.0, 120.0).toDouble();
-    if ((next - _pullDistance).abs() < 1 || !mounted) return;
-    setState(() => _pullDistance = next);
-  }
-
-  Future<void> _refreshHomeFeed() async {
-    if (_refreshing) return;
-    setState(() {
-      _refreshing = true;
-      _pullDistance = 0;
-    });
-    try {
-      await _newsFeedKey.currentState?.refresh();
-    } finally {
-      if (mounted) {
-        setState(() {
-          _refreshing = false;
-          _pullDistance = 0;
-        });
-      }
     }
   }
 
@@ -318,13 +251,9 @@ class _HomeLandingState extends State<_HomeLanding> {
             ),
           ),
           Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _handleHomeScrollNotification,
-              child: CustomScrollView(
+            child: CustomScrollView(
                 controller: _homeScroll,
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
+                physics: const ClampingScrollPhysics(),
                 slivers: [
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
@@ -353,22 +282,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                       ),
                     ),
                   ),
-                  SliverToBoxAdapter(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 170),
-                      curve: Curves.easeOutCubic,
-                      height: _refreshing || _pullDistance > 1 ? 58 : 0,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 140),
-                        opacity: _refreshing
-                            ? 1.0
-                            : (_pullDistance / 68).clamp(0.0, 1.0).toDouble(),
-                        child: const Center(
-                          child: BrowseItLoader(size: 48, strokeWidth: 5),
-                        ),
-                      ),
-                    ),
-                  ),
                   SliverPersistentHeader(
                     pinned: true,
                     delegate: _NewsCategoryHeaderDelegate(
@@ -392,14 +305,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 15, 18, 0),
-                      child: RecentTabPreviewsCard(
-                        previewKeys: widget.previewKeys,
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
                     child: AnimatedPadding(
                       duration: const Duration(milliseconds: 420),
                       curve: Curves.easeInOutCubic,
@@ -420,7 +325,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                   const SliverToBoxAdapter(child: SizedBox(height: 30)),
                 ],
               ),
-            ),
           ),
         ],
       ),
@@ -530,24 +434,80 @@ class _PrimaryBottomBar extends StatelessWidget {
       ('tools', 'tools-bold'),
       ('profile', 'profile-bold'),
     ];
-    return SafeArea(top: false, child: Container(
-      decoration: BoxDecoration(color: bg, border: Border(top: BorderSide(color: line.withOpacity(.7), width: .7))),
-      padding: const EdgeInsets.fromLTRB(13, 5, 13, 4),
-      child: Row(children: [
-        for (var i = 0; i < items.length; i++) Expanded(child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onSelected(i),
-          child: SizedBox(height: 48, child: Center(child: AnimatedContainer(
-            duration: const Duration(milliseconds: 230),
-            curve: Curves.easeOutCubic,
-            width: i == selectedIndex ? 68 : 48,
-            height: 40,
-            decoration: BoxDecoration(color: i == selectedIndex ? pillColor(context) : Colors.transparent, borderRadius: BorderRadius.circular(22)),
-            child: Center(child: AppSvgIcon(i == selectedIndex ? items[i].$2 : items[i].$1, size: 25, color: text)),
-          ))),
-        )),
-      ]),
-    ));
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: bg,
+          border: Border(top: BorderSide(color: line.withOpacity(.7), width: .7)),
+        ),
+        padding: const EdgeInsets.fromLTRB(13, 5, 13, 4),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final slotWidth = constraints.maxWidth / items.length;
+            final safeIndex = selectedIndex.clamp(0, items.length - 1);
+            return SizedBox(
+              height: 48,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeInOutCubicEmphasized,
+                    left: slotWidth * safeIndex + (slotWidth - 68) / 2,
+                    top: 4,
+                    width: 68,
+                    height: 40,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: pillColor(context),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < items.length; i++)
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onSelected(i),
+                            child: SizedBox(
+                              height: 48,
+                              child: Center(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 300),
+                                  reverseDuration: const Duration(milliseconds: 240),
+                                  switchInCurve: Curves.easeInOutCubic,
+                                  switchOutCurve: Curves.easeInOutCubic,
+                                  transitionBuilder: (child, animation) => FadeTransition(
+                                    opacity: animation,
+                                    child: ScaleTransition(
+                                      scale: Tween<double>(begin: .86, end: 1).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                                  child: AppSvgIcon(
+                                    key: ValueKey<String>(i == safeIndex ? items[i].$2 : items[i].$1),
+                                    i == safeIndex ? items[i].$2 : items[i].$1,
+                                    size: 25,
+                                    color: text,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 }
 
@@ -655,112 +615,3 @@ class _HomeActionTile extends StatelessWidget {
         ]),
       );
 }
-
-class RecentTabPreviewsCard extends StatefulWidget {
-  const RecentTabPreviewsCard({
-    super.key,
-    required this.previewKeys,
-  });
-
-  final Map<String, GlobalKey> previewKeys;
-
-  @override
-  State<RecentTabPreviewsCard> createState() => _RecentTabPreviewsCardState();
-}
-
-class _RecentTabPreviewsCardState extends State<RecentTabPreviewsCard> {
-
-  Rect? _rectFor(String id) {
-    try {
-      final box = widget.previewKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached || !box.hasSize) return null;
-      final origin = box.localToGlobal(Offset.zero);
-      return origin & box.size;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  void _open(BrowserTab tab) {
-    final image = tab.thumbnail;
-    if (image == null || image.isEmpty) return;
-    tabsController.activate(tab.id);
-    ShellTabRequest.instance.requestBrowserFromPreview(
-      tabId: tab.id,
-      screenshot: image,
-      sourceRect: _rectFor(tab.id),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: tabsController,
-        builder: (context, _) {
-          final visible = tabsController.tabs
-              .where((tab) =>
-                  tab.kind != TabKind.appScreen &&
-                  !tab.isIncognito &&
-                  tab.thumbnail != null &&
-                  tab.thumbnail!.isNotEmpty)
-              .toList()
-            ..sort((a, b) => b.lastActivity.compareTo(a.lastActivity));
-          final tabs = visible.take(10).toList(growable: false);
-          widget.previewKeys.removeWhere((id, _) => !tabs.any((tab) => tab.id == id));
-          if (tabs.isEmpty) return const SizedBox.shrink();
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(5, 1, 5, 9),
-                child: Text(
-                  'Recentes',
-                  style: TextStyle(
-                    color: mainText(context),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: settingsCardColor(context),
-                  borderRadius: BorderRadius.circular(29),
-                ),
-                child: SizedBox(
-                  height: 122,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: tabs.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 11),
-                    itemBuilder: (context, index) {
-                      final tab = tabs[index];
-                      final key = widget.previewKeys.putIfAbsent(tab.id, GlobalKey.new);
-                      return GestureDetector(
-                        key: key,
-                        onTap: () => _open(tab),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: SizedBox(
-                            width: 92,
-                            child: Image.memory(
-                              tab.thumbnail!,
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              filterQuality: FilterQuality.medium,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-}
-
