@@ -49,7 +49,7 @@ class LocalAiModelsService {
 
   static const String _selectedKey = 'browseit_local_ai_selected_model';
   static const int maximumContextTokens = 10240;
-  static const double _samplingTemperature = 0.7;
+  static const double _samplingTemperature = 0.55;
   static final ValueNotifier<String?> activeModelId = ValueNotifier<String?>(null);
   static const MethodChannel _memoryChannel = MethodChannel('looply/device_memory');
 
@@ -323,33 +323,25 @@ class LocalAiModelsService {
     }
   }
 
-  // These thresholds include the GGUF weights plus native runtime/KV-cache
-  // headroom. A threshold below the file size can let Android kill the process
-  // while llama.cpp is mapping or allocating the model.
   static int _minimumFreeRamBytes(String id) => switch (id) {
-        'smollm2_360m' => 500 * _mb,
-        'qwen2_5_05b' => 720 * _mb,
-        'qwen3_06b' => 820 * _mb,
-        'tinyllama_11b' => 1050 * _mb,
-        'smollm2_17b' => 1450 * _mb,
-        'qwen25_15b' => 1400 * _mb,
-        'gemma2_2b' => 2300 * _mb,
-        'mistral_7b' => 5200 * _mb,
-        _ => 700 * _mb,
+        'smollm2_360m' => 320 * _mb,
+        'qwen2_5_05b' => 450 * _mb,
+        'qwen3_06b' => 560 * _mb,
+        'tinyllama_11b' => 680 * _mb,
+        'smollm2_17b' => 950 * _mb,
+        'qwen25_15b' => 950 * _mb,
+        'gemma2_2b' => 1500 * _mb,
+        'mistral_7b' => 3800 * _mb,
+        _ => 600 * _mb,
       };
 
   static int _minimumTotalRamBytes(String id) => switch (id) {
-        // MemTotal do Android é inferior à RAM comercial anunciada. Estes
-        // limites deixam os modelos compactos disponíveis em aparelhos de 2 GB,
-        // sem permitir que modelos grandes tentem carregar em hardware fraco.
-        'smollm2_360m' => 1400 * _mb,
-        'qwen2_5_05b' => 1500 * _mb,
-        'qwen3_06b' => 1600 * _mb,
-        'tinyllama_11b' => 2300 * _mb,
-        'smollm2_17b' || 'qwen25_15b' => 3200 * _mb,
-        'gemma2_2b' => 4300 * _mb,
-        'mistral_7b' => 6500 * _mb,
-        _ => 1500 * _mb,
+        'smollm2_360m' || 'qwen2_5_05b' => 1536 * _mb,
+        'qwen3_06b' || 'tinyllama_11b' => 2 * 1024 * _mb,
+        'smollm2_17b' || 'qwen25_15b' => 3584 * _mb,
+        'gemma2_2b' => 4 * 1024 * _mb,
+        'mistral_7b' => 7 * 1024 * _mb,
+        _ => 2 * 1024 * _mb,
       };
 
   static Future<String?> _findCompatibleDownloadedModel({
@@ -418,6 +410,35 @@ class LocalAiModelsService {
     return desired.clamp(1, cores).toInt();
   }
 
+  /// Shorter output budgets reduce long waits on low-memory Android devices.
+  static int _generationLimitForMemory(int freeBytes) {
+    if (freeBytes < 1100 * _mb) return 192;
+    if (freeBytes < 1600 * _mb) return 256;
+    if (freeBytes < 2400 * _mb) return 320;
+    return 512;
+  }
+
+  /// Use only the Vulkan layer count recommended by the plugin's hardware
+  /// probe. This avoids forcing unsupported GPUs or unstable driver paths.
+  static int _gpuLayersForMemory(
+    GpuInfo gpu, {
+    required int freeBytes,
+    required int totalBytes,
+  }) {
+    if (!gpu.vulkanSupported || gpu.recommendedGpuLayers <= 0) return 0;
+    final probedFree = gpu.freeRamBytes > 0 && gpu.freeRamBytes < freeBytes
+        ? gpu.freeRamBytes
+        : freeBytes;
+    if (totalBytes < 1536 * _mb || probedFree < 768 * _mb) return 0;
+
+    final recommended = gpu.recommendedGpuLayers.clamp(0, 99).toInt();
+    // On shared-memory GPUs, cap the offload while the OS has little headroom.
+    // Let the plugin use its full recommendation only when RAM is abundant.
+    if (probedFree < 2 * 1024 * _mb) return recommended.clamp(1, 16).toInt();
+    if (probedFree < 3 * 1024 * _mb) return recommended.clamp(1, 32).toInt();
+    return recommended;
+  }
+
   static List<ChatMessage> _makeMessages({
     required String prompt,
     required List<Map<String, String>> conversation,
@@ -431,7 +452,7 @@ class LocalAiModelsService {
     final messages = <ChatMessage>[
       ChatMessage(
         role: 'system',
-        content: 'És o assistente de inteligência artificial do BrowseIt. Responde diretamente ao pedido do utilizador, com informação útil, clara e rigorosa. Usa português por omissão e muda de idioma quando o utilizador o fizer. Não inventes fontes nem factos. Não exponhas detalhes internos da aplicação, verificações de memória RAM ou mensagens de infraestrutura, salvo quando o utilizador perguntar especificamente por isso.',
+        content: 'És o assistente local do BrowseIt. Responde apenas ao que o utilizador pediu, sem mudar de assunto, sem inventar contexto e sem acrescentar avisos ou explicações que não foram solicitados. Usa português como idioma padrão e acompanha o idioma do utilizador. Se receberes apenas uma saudação, responde com uma saudação breve. Se a pergunta for simples, dá uma resposta curta e direta. Se não souberes algo, admite-o claramente. Mantém o histórico da conversa em consideração e nunca confundas mensagens anteriores com a pergunta atual.',
       ),
     ];
     final history = <ChatMessage>[];
@@ -454,7 +475,6 @@ class LocalAiModelsService {
     String prompt, {
     required void Function(String token) onToken,
     List<Map<String, String>> conversation = const <Map<String, String>>[],
-    Future<void> Function(String phase)? onPhase,
   }) async {
     // Reserve the generation slot synchronously, before the first await.
     // Without this ordering two rapid taps can both pass the _generating check
@@ -470,7 +490,6 @@ class LocalAiModelsService {
       final pendingDispose = _disposeInFlight;
       if (pendingDispose != null) await pendingDispose;
       if (_cancelRequested) throw StateError('Geração cancelada.');
-      await onPhase?.call('platform-and-model-selection');
       if (!Platform.isAndroid) throw UnsupportedError('A execução local de modelos está disponível apenas no Android.');
       await restoreSelected();
       var id = activeModelId.value;
@@ -482,7 +501,6 @@ class LocalAiModelsService {
       var model = selectedModel;
       if (_cancelRequested) throw StateError('Geração cancelada.');
 
-      await onPhase?.call('android-memory-check');
       var memory = await _readAndroidMemory();
       var freeRam = memory['availableBytes'] as int;
       var totalRam = memory['totalBytes'] as int;
@@ -531,21 +549,52 @@ class LocalAiModelsService {
               : _contextForMemory(freeRam, totalRam))
           .clamp(1024, _maximumContextForModel(id))
           .toInt();
-      final outputTokens = _outputForContext(contextSize);
+      final generationLimit = _generationLimitForMemory(freeRam);
       if (_controller == null || _loadedModelId != id || _loadedContextSize != contextSize) {
         await _disposeController(allowDuringGeneration: true);
         if (_cancelRequested) throw StateError('Geração cancelada.');
         final file = await modelFile(model);
         if (!await _isValidGguf(file)) throw StateError('O ficheiro do modelo está incompleto ou inválido. Apaga-o e descarrega-o novamente.');
-        await onPhase?.call('gguf-model-load');
-        final controller = LlamaController();
+        var controller = LlamaController();
+        GpuInfo? gpuInfo;
         try {
-          await controller.loadModel(
-            modelPath: file.path,
-            threads: _threadCount(freeRam),
-            contextSize: contextSize,
-            gpuLayers: 0,
-          );
+          gpuInfo = await controller.detectGpu();
+        } catch (_) {
+          // A falha de deteção Vulkan não impede a execução por CPU.
+        }
+        final gpuLayers = gpuInfo == null
+            ? 0
+            : _gpuLayersForMemory(
+                gpuInfo,
+                freeBytes: freeRam,
+                totalBytes: totalRam,
+              );
+        try {
+          try {
+            await controller.loadModel(
+              modelPath: file.path,
+              threads: _threadCount(freeRam),
+              contextSize: contextSize,
+              gpuLayers: gpuLayers,
+            );
+          } catch (gpuError) {
+            if (gpuLayers == 0) rethrow;
+            // Alguns drivers suportam Vulkan, mas falham ao alocar um modelo.
+            // Recria o controlador em CPU para manter a IA funcional.
+            try { await controller.dispose(); } catch (_) {}
+            controller = LlamaController();
+            try {
+              await controller.loadModel(
+                modelPath: file.path,
+                threads: _threadCount(freeRam),
+                contextSize: contextSize,
+                gpuLayers: 0,
+              );
+            } catch (cpuError) {
+              try { await controller.dispose(); } catch (_) {}
+              throw StateError('A GPU falhou ($gpuError) e o fallback de CPU também falhou ($cpuError).');
+            }
+          }
           if (_cancelRequested) {
             await controller.dispose();
             throw StateError('Geração cancelada.');
@@ -559,9 +608,7 @@ class LocalAiModelsService {
           if (diagnostic.contains('out of memory') ||
               diagnostic.contains('allocation failed') ||
               diagnostic.contains('cannot allocate memory')) {
-            throw StateError(
-              'O modelo não conseguiu iniciar por falta de memória. Seleciona um modelo mais leve em Modelos de IA. Detalhe técnico: $error',
-            );
+            throw StateError('O modelo não conseguiu iniciar neste momento. Seleciona um modelo mais leve em Modelos de IA.');
           }
           rethrow;
         }
@@ -570,7 +617,6 @@ class LocalAiModelsService {
       if (_cancelRequested) throw StateError('Geração cancelada.');
       final controller = _controller;
       if (controller == null) throw StateError('Não foi possível iniciar o motor local. Tenta novamente.');
-      await onPhase?.call('llama-cpp-inference');
       final answer = StringBuffer();
       var messages = _makeMessages(prompt: prompt, conversation: conversation, contextSize: contextSize);
       var pass = 0;
@@ -581,7 +627,7 @@ class LocalAiModelsService {
           messages: messages,
           template: model.chatTemplate,
           temperature: _samplingTemperature,
-          maxTokens: pass == 0 ? outputTokens : (contextSize >= 8192 ? 1024 : 512),
+          maxTokens: pass == 0 ? generationLimit : generationLimit.clamp(128, 256).toInt(),
         );
         await for (final token in stream.timeout(const Duration(seconds: 150), onTimeout: (sink) { sink.addError(TimeoutException('O modelo não enviou novos tokens durante 150 segundos.')); sink.close(); })) {
           if (_cancelRequested) break;
@@ -599,8 +645,8 @@ class LocalAiModelsService {
         // llama.cpp ends a stream when maxTokens is reached. On devices with
         // an 8k+ context, continue once when the first pass appears capped.
         // Short answers are never delayed by this fallback.
-        final likelyCapped = emittedChunks >= outputTokens - 2;
-        final canContinue = contextSize >= 3072;
+        final likelyCapped = emittedChunks >= generationLimit - 2;
+        final canContinue = freeRam >= 4 * 1024 * _mb && contextSize >= 8192;
         if (pass == 0 && canContinue && likelyCapped && segment.isNotEmpty) {
           messages = <ChatMessage>[
             ...messages,

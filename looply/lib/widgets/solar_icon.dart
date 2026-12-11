@@ -33,9 +33,22 @@ class SolarIcon extends StatefulWidget {
 
 class _SolarIconState extends State<SolarIcon> {
   static final Map<String, Future<File?>> _requests = <String, Future<File?>>{};
-  File? _file;
+  String? _svgMarkup;
   bool _failed = false;
-  bool _bundled = false;
+
+  static String _forceLightStroke(String source) => source
+      .replaceAll(
+        RegExp(r"stroke-width\s*=\s*'[^']+'", caseSensitive: false),
+        'stroke-width="1.25"',
+      )
+      .replaceAll(
+        RegExp(r'stroke-width\s*=\s*"[^"]+"', caseSensitive: false),
+        'stroke-width="1.25"',
+      )
+      .replaceAll(
+        RegExp(r'stroke-width\s*:\s*[\d.]+', caseSensitive: false),
+        'stroke-width:1.25',
+      );
 
   @override
   void initState() {
@@ -47,9 +60,8 @@ class _SolarIconState extends State<SolarIcon> {
   void didUpdateWidget(covariant SolarIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.name != widget.name) {
-      _file = null;
+      _svgMarkup = null;
       _failed = false;
-      _bundled = false;
       _load();
     }
   }
@@ -61,11 +73,10 @@ class _SolarIconState extends State<SolarIcon> {
     // Prefer the SVG bundled by GitHub Actions. This keeps the primary icon
     // set available immediately and fully offline after installation.
     try {
-      await rootBundle.load(assetPath);
+      final svg = await rootBundle.loadString(assetPath);
       if (!mounted) return;
       setState(() {
-        _bundled = true;
-        _file = null;
+        _svgMarkup = _forceLightStroke(svg);
         _failed = false;
       });
       return;
@@ -77,10 +88,10 @@ class _SolarIconState extends State<SolarIcon> {
       final pending = _requests.putIfAbsent(widget.name, () => _resolve(widget.name));
       final file = await pending;
       if (file == null) _requests.remove(widget.name);
+      final svg = file == null ? null : _forceLightStroke(await file.readAsString());
       if (!mounted) return;
       setState(() {
-        _bundled = false;
-        _file = file;
+        _svgMarkup = svg;
         _failed = file == null;
       });
     } catch (_) {
@@ -108,23 +119,10 @@ class _SolarIconState extends State<SolarIcon> {
 
   @override
   Widget build(BuildContext context) {
-    final assetPath = 'assets/icons/solar/${widget.name.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '')}.svg';
-    if (_bundled) {
-      return SvgPicture.asset(
-        assetPath,
-        width: widget.size,
-        height: widget.size,
-        fit: widget.fit,
-        semanticsLabel: widget.semanticLabel,
-        colorFilter: widget.color == null ? null : ColorFilter.mode(widget.color!, BlendMode.srcIn),
-        placeholderBuilder: (_) => SizedBox(width: widget.size, height: widget.size),
-        errorBuilder: (_, __, ___) => _fallback(),
-      );
-    }
-    final file = _file;
-    if (file == null || _failed) return _fallback();
-    return SvgPicture.file(
-      file,
+    final svg = _svgMarkup;
+    if (svg == null || _failed) return _fallback();
+    return SvgPicture.string(
+      svg,
       width: widget.size,
       height: widget.size,
       fit: widget.fit,

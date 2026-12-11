@@ -50,6 +50,7 @@ class AppSvgIcon extends StatelessWidget {
     'circle': 'circle-linear',
     'radio-dot': 'record-circle-linear',
     'microphone': 'microphone-linear',
+    'voice': 'soundwave-linear',
     'open-in-new': 'square-top-down-linear',
     'star': 'star-linear',
     'lock': 'lock-keyhole-linear',
@@ -95,15 +96,15 @@ class AppSvgIcon extends StatelessWidget {
     'status-saver': 'chat-round-video-bold-duotone',
 
     // Definições com símbolos específicos (sem reutilizar o globo).
-    'settings': 'settings-bold',
-    'settings-bold': 'settings-bold-duotone',
+    'settings': 'settings-minimalistic-outline',
+    'settings-bold': 'settings-minimalistic-bold-duotone',
     'appearance': 'pallete-2-bold-duotone',
     'security': 'shield-check-bold-duotone',
     'language': 'translation-bold-duotone',
     'browser': 'monitor-smartphone-bold-duotone',
     'activity': 'chart-2-bold-duotone',
-    'tools': 'widget-2-bold-duotone',
-    'tools-bold': 'widget-2-bold',
+    'tools': 'widget-2-linear',
+    'tools-bold': 'widget-2-bold-duotone',
     'search': 'magnifer-linear',
     'search-engine': 'magnifer-linear',
     'global': 'global-linear',
@@ -117,6 +118,7 @@ class AppSvgIcon extends StatelessWidget {
     'previous': 'skip-previous-bold',
     'next': 'skip-next-bold',
     'more': 'menu-dots-bold',
+    'pin': 'pin-linear',
     'menu': 'menu-2-linear',
     'plus': 'add-circle-linear',
     'check': 'check-circle-bold',
@@ -153,38 +155,27 @@ class AppSvgIcon extends StatelessWidget {
     'football': 'football-linear',
     'code': 'code-square-linear',
     'default-browser': 'monitor-smartphone-linear',
-    'settings-theme': 'moon-outline',
-    'settings-search-engine': 'globe-outline',
-    'settings-language': 'translate-outline',
-    'settings-notifications': 'bell-outline',
-    'settings-default-browser': 'smartphone-outline',
-    'settings-ai-models': 'face-scan-circle-outline',
-    'settings-extensions': 'puzzle-outline',
-    'settings-adblock': 'forbidden-circle-outline',
-    'settings-accelerator': 'speedometer-middle-outline',
-    'settings-force-dark': 'moon-bold-duotone',
-    'settings-adaptive-toolbar': 'pallete-2-bold-duotone',
-    'settings-security': 'shield-keyhole-outline',
-    'settings-history': 'history-outline',
-    'settings-downloads': 'download-minimalistic-outline',
-    'settings-bookmarks': 'bookmark-outline',
-    'settings-export': 'upload-minimalistic-outline',
-    'settings-import': 'download-minimalistic-outline',
-    'settings-info': 'info-circle-outline',
-    'settings-help': 'help-outline',
-    'suggestion-arrow': 'arrow-left-up-outline',
   };
 
   @override
   Widget build(BuildContext context) {
-    final iconSize = size.isFinite && size > 0 ? size : 24.0;
+    final requestedSize = size.isFinite && size > 0 ? size : 24.0;
+    final iconSize = requestedSize < 24 ? 24.0 : requestedSize;
     final solarName = _solar[name];
+    var iconColor = color;
+    if (iconColor != null &&
+        Theme.of(context).brightness == Brightness.light &&
+        iconColor.red < 75 &&
+        iconColor.green < 75 &&
+        iconColor.blue < 75) {
+      iconColor = Color.lerp(iconColor, const Color(0xFF555B61), .20);
+    }
     if (solarName != null) {
       return SolarIcon(
         name: solarName,
         fallbackAsset: 'none',
         size: iconSize,
-        color: color,
+        color: iconColor,
         fit: fit,
         semanticLabel: semanticLabel,
       );

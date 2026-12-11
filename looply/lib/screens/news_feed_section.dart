@@ -147,7 +147,19 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
           const SizedBox(height: 9),
           Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text('As notícias voltam a ser carregadas quando abrires novamente esta página.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
+          Text('Verifica a ligação ou tenta atualizar o feed.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: () {
+              setState(() {
+                _loading = true;
+                _failed = false;
+              });
+              refresh();
+            },
+            icon: AppSvgIcon('refresh', size: 24, color: muted),
+            label: Text('Tentar novamente', style: TextStyle(color: text, fontWeight: FontWeight.w500)),
+          ),
         ]),
       );
     }
@@ -186,8 +198,22 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
           Divider(height: 1, color: lineColor(context)),
           if (visibleArticles.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _loading = true;
+                      _failed = false;
+                    });
+                    refresh();
+                  },
+                  icon: AppSvgIcon('refresh', size: 24, color: muted),
+                  label: Text('Atualizar notícias', style: TextStyle(color: text, fontWeight: FontWeight.w500)),
+                ),
+              ]),
             )
           else
             for (var index = 0; index < visibleArticles.length.clamp(0, _visibleCount); index++) ...[

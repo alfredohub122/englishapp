@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 class NewsArticle {
@@ -37,6 +38,9 @@ class _ArticleMetadata {
 /// hosted by the publisher and is never copied into the feed.
 class NewsService {
   NewsService._();
+
+  /// Bridge to the native on-device RSS generator (OkHttp + Jsoup).
+  static const MethodChannel _nativeRssChannel = MethodChannel('browseit/news_rss');
 
   static const String _gdeltEndpoint = 'https://api.gdeltproject.org/api/v2/doc/doc';
   static const String _internationalQuery =
@@ -98,7 +102,7 @@ class NewsService {
     }
 
     _lastRequestStartedAt = DateTime.now();
-    final request = _fetchGdelt();
+    final request = _fetchNativeRssOrGdelt(forceRefresh: forceRefresh);
     _inFlight = request;
     try {
       final articles = await request;
@@ -110,6 +114,63 @@ class NewsService {
     } finally {
       if (identical(_inFlight, request)) _inFlight = null;
     }
+  }
+
+  /// Generates the feed from public news sites directly on the Android
+  /// device. GDELT is kept only as a fallback for unsupported/non-Android
+  /// platforms or when the native crawler cannot extract usable articles.
+  static Future<List<NewsArticle>> _fetchNativeRssOrGdelt({required bool forceRefresh}) async {
+    if (Platform.isAndroid) {
+      try {
+        final response = await _nativeRssChannel.invokeMapMethod<String, dynamic>(
+          'generate',
+          <String, Object>{
+            'forceRefresh': forceRefresh,
+            'maxArticles': 120,
+          },
+        );
+
+        final rawArticles = response?['articles'];
+        if (rawArticles is List) {
+          final articles = <NewsArticle>[];
+          for (final raw in rawArticles) {
+            if (raw is! Map) continue;
+            final item = Map<String, dynamic>.from(raw);
+            final title = item['title']?.toString().trim() ?? '';
+            final url = item['url']?.toString().trim() ?? '';
+            if (title.isEmpty || url.isEmpty) continue;
+
+            final image = item['imageUrl']?.toString().trim();
+            final published = item['publishedAt']?.toString().trim();
+            articles.add(NewsArticle(
+              id: item['id']?.toString() ?? url,
+              title: title,
+              publisher: item['publisher']?.toString().trim().isNotEmpty == true
+                  ? item['publisher'].toString().trim()
+                  : 'Notícias',
+              summary: item['summary']?.toString() ?? '',
+              url: url,
+              imageUrl: image == null || image.isEmpty ? null : image,
+              publishedAt: published == null || published.isEmpty
+                  ? null
+                  : DateTime.tryParse(published),
+            ));
+          }
+
+          if (articles.isNotEmpty) {
+            return List<NewsArticle>.unmodifiable(articles);
+          }
+        }
+      } on PlatformException {
+        // If the native bridge reports an error, keep the existing fallback.
+      } on MissingPluginException {
+        // Tests and non-native runtimes may not register the Android channel.
+      } catch (_) {
+        // A blocked publisher must not break the whole news screen.
+      }
+    }
+
+    return _fetchGdelt();
   }
 
   static Future<List<NewsArticle>> _fetchGdelt() async {

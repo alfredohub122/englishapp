@@ -11,6 +11,7 @@ import 'bookmarks_screen.dart';
 import 'downloads_screen.dart';
 import 'extensions_screen.dart';
 import 'history_screen.dart';
+import 'games_screen.dart';
 import 'settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -45,6 +46,7 @@ class ProfileScreen extends StatelessWidget {
               _ProfileOption(icon: 'activity', title: 'Atividade do navegador', color: const Color(0xFF45AA55), onTap: () => _open(context, const ActivityScreen())),
               _ProfileOption(icon: 'downloads', title: 'Transferências', color: const Color(0xFF3E9CE8), onTap: () => _open(context, const DownloadsScreen())),
               _ProfileOption(icon: 'extensions', title: 'Extensões', color: const Color(0xFFDC8A38), onTap: () => _open(context, const ExtensionsScreen())),
+              _ProfileOption(icon: 'games', title: 'Jogos', color: const Color(0xFF8A65C7), onTap: () => _open(context, const GamesScreen())),
               _ProfileOption(icon: 'settings', title: 'Definições', color: const Color(0xFF6358C7), onTap: () => _open(context, const SettingsScreen())),
             ]),
             const SizedBox(height: 12),

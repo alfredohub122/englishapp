@@ -16,6 +16,9 @@ dependencies:
   animations: any
   package_info_plus: ^10.2.2
   http: ^1.2.0
+  rss_feed_parser: ^2.0.0
+  share_plus: ^13.3.1
+  speech_to_text: ^7.5.0
   cached_network_image: any
   shared_preferences: ^2.3.3
   flutter_secure_storage: ^10.2.0

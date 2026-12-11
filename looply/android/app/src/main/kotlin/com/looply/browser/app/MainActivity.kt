@@ -86,10 +86,8 @@ class MainActivity : FlutterFragmentActivity() {
         private const val PREFS_NAME = "FlutterSharedPreferences"
         private const val PREF_THEME_MODE = "flutter.looply_theme_mode"
         private const val ORBIT_BROWSER_REQUEST_CODE = 7418
-        private const val STATUS_TREE_REQUEST_CODE = 7621
         private const val DOCUMENTS_TREE_REQUEST_CODE = 7622
         private const val STORAGE_ACCESS_PREFS = "browseit_storage_access_v1"
-        private const val PREF_STATUS_TREE_URI = "whatsapp_status_tree_uri"
         private const val PREF_DOCUMENTS_TREE_URI = "documents_tree_uri"
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7403
         private const val ORBIT_TAB_STATE_PREFS = "looply_orbit_native_tab_state_v1"
@@ -136,7 +134,6 @@ class MainActivity : FlutterFragmentActivity() {
     }
     private val runtimePermissionRequestCode = 7401
     private var pendingOrbitBrowserResult: MethodChannel.Result? = null
-    private var pendingStatusTreeResult: MethodChannel.Result? = null
     private var pendingDocumentsTreeResult: MethodChannel.Result? = null
     private var pendingDocumentsOffset: Int = 0
     private var pendingDocumentsLimit: Int = 80
@@ -195,6 +192,37 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // RSS generation runs on-device. The crawler uses OkHttp + Jsoup and
+        // writes an RSS 2.0 file inside the app's private files directory.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "browseit/news_rss")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "generate") {
+                    result.notImplemented()
+                } else {
+                    val forceRefresh = call.argument<Boolean>("forceRefresh") ?: false
+                    val maxArticles = (call.argument<Int>("maxArticles") ?: 120).coerceIn(20, 180)
+                    nativeMediaScope.launch {
+                        try {
+                            val feed = NewsRssGenerator.generate(
+                                applicationContext,
+                                forceRefresh = forceRefresh,
+                                maxArticles = maxArticles,
+                            )
+                            runOnUiThread { result.success(feed) }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                result.error(
+                                    "news_rss_generation_failed",
+                                    error.message ?: "Não foi possível gerar o feed RSS local.",
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
         nativeDownloadBridgeReady = false
         nativeDownloadChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "looply/native_downloads").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -956,27 +984,6 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode == STATUS_TREE_REQUEST_CODE) {
-            val callback = pendingStatusTreeResult
-            pendingStatusTreeResult = null
-            val treeUri = data?.data
-            if (resultCode == android.app.Activity.RESULT_OK && treeUri != null) {
-                persistTreePermission(treeUri, data?.flags ?: 0)
-                storageAccessPreferences().edit().putString(PREF_STATUS_TREE_URI, treeUri.toString()).apply()
-                nativeMediaScope.launch {
-                    val statuses = runCatching { readAvailableStatuses(treeUri) }.getOrDefault(emptyList())
-                    runOnUiThread { callback?.success(statuses) }
-                }
-            } else {
-                callback?.error(
-                    "status_folder_not_selected",
-                    "Seleciona a pasta .Statuses do WhatsApp (ou a pasta Media que a contém) para consultar os estados já carregados.",
-                    null,
-                )
-            }
-            return
-        }
-
         if (requestCode == DOCUMENTS_TREE_REQUEST_CODE) {
             val callback = pendingDocumentsTreeResult
             pendingDocumentsTreeResult = null
@@ -1119,30 +1126,147 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun getAvailableStatuses(result: MethodChannel.Result) {
-        val rawTree = storageAccessPreferences().getString(PREF_STATUS_TREE_URI, null)
-        if (rawTree.isNullOrBlank()) {
-            if (pendingStatusTreeResult != null) {
-                result.error("status_picker_busy", "O seletor de pastas já está aberto.", null)
-                return
-            }
-            pendingStatusTreeResult = result
-            if (!launchTreePicker(STATUS_TREE_REQUEST_CODE, result)) pendingStatusTreeResult = null
-            return
+        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
-        val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull()
-        if (treeUri == null) {
-            storageAccessPreferences().edit().remove(PREF_STATUS_TREE_URI).apply()
-            getAvailableStatuses(result)
+
+        requestRuntimePermissions(permissions) { granted ->
+            if (!granted) {
+                result.error(
+                    "status_media_permission_denied",
+                    "Permite o acesso a fotografias e vídeos para procurar os estados do WhatsApp.",
+                    null,
+                )
+                return@requestRuntimePermissions
+            }
+
+            nativeMediaScope.launch {
+                try {
+                    val rows = scanWhatsAppStatusFiles()
+                    runOnUiThread { result.success(rows) }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        result.error(
+                            "status_query_failed",
+                            error.message ?: "Não foi possível ler a cache de estados do WhatsApp.",
+                            null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * WhatsApp stores statuses that have already been opened in a hidden
+     * .Statuses directory. The folder is not indexed by MediaStore because it
+     * is hidden from gallery apps, so scan the known shared-storage locations
+     * directly after the user grants photo/video access.
+     */
+    private fun scanWhatsAppStatusFiles(): List<Map<String, Any?>> {
+        val storageRoot = Environment.getExternalStorageDirectory()
+        val statusDirectories = listOf(
+            File(storageRoot, "Android/media/com.whatsapp/WhatsApp/Media/.Statuses") to "WhatsApp",
+            File(storageRoot, "WhatsApp/Media/.Statuses") to "WhatsApp",
+            File(storageRoot, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses") to "WhatsApp Business",
+            File(storageRoot, "WhatsApp Business/Media/.Statuses") to "WhatsApp Business",
+        )
+        val extensions = setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "3gp", "mkv", "webm")
+        val found = LinkedHashMap<String, Pair<File, String>>()
+        for ((directory, source) in statusDirectories) {
+            if (!directory.exists() || !directory.isDirectory) continue
+            val children = directory.listFiles()
+                ?: throw SecurityException("O Android bloqueou o acesso à cache de estados em ${directory.absolutePath}. Confirma a permissão de fotografias e vídeos.")
+            for (file in children) {
+                if (!file.isFile || !file.canRead()) continue
+                if (file.extension.lowercase(Locale.ROOT) !in extensions) continue
+                found[file.canonicalPath] = file to source
+            }
+        }
+
+        return found.values
+            .mapNotNull { (file, source) ->
+                val extension = file.extension.lowercase(Locale.ROOT)
+                val mime = android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(extension)
+                    ?: when (extension) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "gif" -> "image/gif"
+                        "mp4" -> "video/mp4"
+                        "3gp" -> "video/3gpp"
+                        "mkv" -> "video/x-matroska"
+                        "webm" -> "video/webm"
+                        else -> return@mapNotNull null
+                    }
+                if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@mapNotNull null
+                hashMapOf<String, Any?>(
+                    "id" to file.absolutePath,
+                    "uri" to Uri.fromFile(file).toString(),
+                    "path" to file.absolutePath,
+                    "name" to file.name,
+                    "mimeType" to mime,
+                    "size" to file.length(),
+                    "modifiedAt" to file.lastModified(),
+                    "source" to source,
+                )
+            }
+            .sortedByDescending { it["modifiedAt"] as? Long ?: 0L }
+    }
+
+    private fun readSavedStatuses(): List<Map<String, Any?>> {
+        val directory = File(filesDir, "browseit-statuses")
+        if (!directory.exists()) return emptyList()
+        return directory.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }?.map { file ->
+            val mime = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)).orEmpty()
+            hashMapOf<String, Any?>(
+                "id" to file.absolutePath,
+                "uri" to Uri.fromFile(file).toString(),
+                "path" to file.absolutePath,
+                "name" to file.name,
+                "mimeType" to mime,
+                "size" to file.length(),
+            )
+        } ?: emptyList()
+    }
+
+    private fun saveCachedStatus(call: MethodCall, result: MethodChannel.Result) {
+        val rawUri = call.argument<String>("uri")?.takeIf { it.isNotBlank() }
+        if (rawUri == null) {
+            result.error("invalid_status_uri", "O estado não contém um endereço válido.", null)
             return
         }
         nativeMediaScope.launch {
             try {
-                val rows = readAvailableStatuses(treeUri)
-                runOnUiThread { result.success(rows) }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    result.error("status_query_failed", error.message ?: "Não foi possível ler a pasta de estados selecionada.", null)
+                val sourceUri = Uri.parse(rawUri)
+                val requestedName = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: "whatsapp-status"
+                val safeName = requestedName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "whatsapp-status" }
+                val directory = File(filesDir, "browseit-statuses").apply { mkdirs() }
+                val target = File(directory, "${System.currentTimeMillis()}-$safeName")
+                val input = if (sourceUri.scheme == "file" && !sourceUri.path.isNullOrBlank()) {
+                    FileInputStream(File(sourceUri.path!!))
+                } else {
+                    contentResolver.openInputStream(sourceUri)
+                        ?: throw IllegalStateException("O Android não conseguiu ler o estado em cache.")
                 }
+                input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
+                val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+                    ?: contentResolver.getType(sourceUri).orEmpty()
+                val payload = hashMapOf<String, Any?>(
+                    "id" to target.absolutePath,
+                    "uri" to Uri.fromFile(target).toString(),
+                    "path" to target.absolutePath,
+                    "name" to target.name,
+                    "mimeType" to mime,
+                    "size" to target.length(),
+                )
+                runOnUiThread { result.success(payload) }
+            } catch (error: Exception) {
+                runOnUiThread { result.error("status_save_failed", error.message ?: "Não foi possível copiar o estado.", null) }
             }
         }
     }
@@ -1176,107 +1300,6 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         return rows
-    }
-
-    private fun readAvailableStatuses(treeUri: Uri): List<Map<String, Any?>> {
-        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
-        var statusFolderId = rootId
-        if (!rootId.substringAfterLast('/').equals(".Statuses", ignoreCase = true)) {
-            val queue = ArrayDeque<Pair<String, Int>>()
-            val visited = HashSet<String>()
-            queue.add(rootId to 0)
-            var found: String? = null
-            var scanned = 0
-            while (queue.isNotEmpty() && scanned < 500 && found == null) {
-                val (parentId, depth) = queue.removeFirst()
-                if (!visited.add(parentId) || depth > 4) continue
-                val children = readDocumentChildren(treeUri, parentId)
-                scanned += children.size
-                for (child in children) {
-                    val childId = child["id"]?.toString().orEmpty()
-                    val childName = child["name"]?.toString().orEmpty()
-                    val childMime = child["mimeType"]?.toString().orEmpty()
-                    if (childName.equals(".Statuses", true) || childName.equals("Statuses", true)) {
-                        found = childId
-                        break
-                    }
-                    if (childMime == DocumentsContract.Document.MIME_TYPE_DIR && depth < 4) {
-                        queue.add(childId to (depth + 1))
-                    }
-                }
-            }
-            statusFolderId = found ?: rootId
-        }
-
-        return readDocumentChildren(treeUri, statusFolderId).mapNotNull { row ->
-            val name = row["name"]?.toString().orEmpty()
-            val rawMime = row["mimeType"]?.toString().orEmpty()
-            val mime = rawMime.ifBlank {
-                android.webkit.MimeTypeMap.getSingleton()
-                    .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase(Locale.ROOT)).orEmpty()
-            }
-            if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@mapNotNull null
-            val documentId = row["id"]?.toString().orEmpty()
-            val contentUri = runCatching { DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId) }.getOrNull()
-                ?: return@mapNotNull null
-            hashMapOf<String, Any?>(
-                "id" to documentId,
-                "uri" to contentUri.toString(),
-                "name" to name,
-                "mimeType" to mime,
-                "size" to (row["size"] as? Long ?: 0L),
-            )
-        }.sortedByDescending { it["name"]?.toString().orEmpty() }
-    }
-
-    private fun readSavedStatuses(): List<Map<String, Any?>> {
-        val directory = File(filesDir, "browseit-statuses")
-        if (!directory.exists()) return emptyList()
-        return directory.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }?.map { file ->
-            val mime = android.webkit.MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)).orEmpty()
-            hashMapOf<String, Any?>(
-                "id" to file.absolutePath,
-                "uri" to Uri.fromFile(file).toString(),
-                "path" to file.absolutePath,
-                "name" to file.name,
-                "mimeType" to mime,
-                "size" to file.length(),
-            )
-        } ?: emptyList()
-    }
-
-    private fun saveCachedStatus(call: MethodCall, result: MethodChannel.Result) {
-        val rawUri = call.argument<String>("uri")?.takeIf { it.isNotBlank() }
-        if (rawUri == null) {
-            result.error("invalid_status_uri", "O estado não contém um endereço válido.", null)
-            return
-        }
-        nativeMediaScope.launch {
-            try {
-                val sourceUri = Uri.parse(rawUri)
-                val requestedName = call.argument<String>("name")?.takeIf { it.isNotBlank() } ?: "whatsapp-status"
-                val safeName = requestedName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "whatsapp-status" }
-                val directory = File(filesDir, "browseit-statuses").apply { mkdirs() }
-                val target = File(directory, "${System.currentTimeMillis()}-$safeName")
-                val input = contentResolver.openInputStream(sourceUri)
-                    ?: throw IllegalStateException("O Android não conseguiu ler o estado em cache.")
-                input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
-                val mime = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
-                    ?: contentResolver.getType(sourceUri).orEmpty()
-                val payload = hashMapOf<String, Any?>(
-                    "id" to target.absolutePath,
-                    "uri" to Uri.fromFile(target).toString(),
-                    "path" to target.absolutePath,
-                    "name" to target.name,
-                    "mimeType" to mime,
-                    "size" to target.length(),
-                )
-                runOnUiThread { result.success(payload) }
-            } catch (error: Exception) {
-                runOnUiThread { result.error("status_save_failed", error.message ?: "Não foi possível copiar o estado.", null) }
-            }
-        }
     }
 
     private fun queryDocumentLibrary(offset: Int, limit: Int, result: MethodChannel.Result) {

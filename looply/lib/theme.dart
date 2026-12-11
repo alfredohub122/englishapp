@@ -175,7 +175,7 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
-    iconTheme: const IconThemeData(size: 24, weight: 400, opticalSize: 24),
+    iconTheme: const IconThemeData(size: 24, weight: 300, opticalSize: 24),
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
     canvasColor: panel,
@@ -195,6 +195,8 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: isDark ? (pureBlack ? looplyPanelAmoled : looplyPanelDark) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.black.withOpacity(.16),
       elevation: 20,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
@@ -248,7 +250,7 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
         color: states.contains(WidgetState.selected) ? text : muted,
         size: 24,
-        weight: 400,
+        weight: 300,
         opticalSize: 24,
       )),
     ),

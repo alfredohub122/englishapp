@@ -25,6 +25,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   static const MethodChannel _native = MethodChannel('looply/native_extensions');
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  final GlobalKey _infoButtonKey = GlobalKey();
   final List<_UserScriptListing> _results = <_UserScriptListing>[];
   List<Map<String, dynamic>> _installed = <Map<String, dynamic>>[];
   bool _searching = false;
@@ -319,6 +320,66 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     }
   }
 
+  Future<void> _showExtensionsInfo() async {
+    final anchorContext = _infoButtonKey.currentContext;
+    if (anchorContext == null || !mounted) return;
+    final anchor = anchorContext.findRenderObject();
+    final overlay = Overlay.of(context).context.findRenderObject();
+    if (anchor is! RenderBox || overlay is! RenderBox) return;
+
+    final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
+    final bottomRight = anchor.localToGlobal(anchor.size.bottomRight(Offset.zero), ancestor: overlay);
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(topLeft, bottomRight),
+      Offset.zero & overlay.size,
+    );
+
+    await showMenu<void>(
+      context: context,
+      position: position,
+      color: popupSurfaceColor(context),
+      elevation: 12,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: lineColor(context).withOpacity(.55)),
+      ),
+      items: <PopupMenuEntry<void>>[
+        PopupMenuItem<void>(
+          enabled: false,
+          padding: EdgeInsets.zero,
+          height: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    AppSvgIcon('info', size: 24, color: mutedText(context)),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        'Sobre as extensões',
+                        style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e a Chrome Web Store não são suportadas nesta versão.',
+                    style: TextStyle(color: mutedText(context), fontSize: 12, height: 1.45),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -421,8 +482,6 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   @override
   Widget build(BuildContext context) {
     final bg = pageBg(context);
-    final text = mainText(context);
-    final muted = mutedText(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
 
     return PopScope<void>(
@@ -458,26 +517,14 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                   onCloseSearch: _closeSearch,
                   onSubmitSearch: _search,
                   onAddByUrl: _promptImportByUrl,
+                  infoButtonKey: _infoButtonKey,
+                  onShowInfo: _showExtensionsInfo,
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                   sliver: SliverList.list(children: [
                     if (!_searchActive) ...[
-                      Container(
-                        padding: const EdgeInsets.all(13),
-                        decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(16)),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          AppSvgIcon('info', size: 19, color: muted),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e a Chrome Web Store não são suportadas nesta versão.',
-                              style: TextStyle(color: muted, fontSize: 11, height: 1.35),
-                            ),
-                          ),
-                        ]),
-                      ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 8),
                       _ExtensionsSection(
                         title: 'Instaladas',
                         trailing: '${_installed.length}',
@@ -536,6 +583,8 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
     required this.onCloseSearch,
     required this.onSubmitSearch,
     required this.onAddByUrl,
+    required this.infoButtonKey,
+    required this.onShowInfo,
   });
 
   final bool searchActive;
@@ -547,6 +596,8 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
   final VoidCallback onCloseSearch;
   final ValueChanged<String> onSubmitSearch;
   final VoidCallback onAddByUrl;
+  final GlobalKey infoButtonKey;
+  final VoidCallback onShowInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -606,6 +657,7 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
               const SizedBox(width: 4),
             ]
           : [
+              _ExtensionsIconButton(key: infoButtonKey, tooltip: 'Informações sobre extensões', icon: 'info', onTap: onShowInfo),
               _ExtensionsIconButton(tooltip: 'Pesquisar UserScripts', icon: 'search', onTap: onOpenSearch),
               const SizedBox(width: 4),
             ],
@@ -614,7 +666,7 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
 }
 
 class _ExtensionsIconButton extends StatelessWidget {
-  const _ExtensionsIconButton({required this.tooltip, required this.icon, required this.onTap});
+  const _ExtensionsIconButton({super.key, required this.tooltip, required this.icon, required this.onTap});
   final String tooltip;
   final String icon;
   final VoidCallback onTap;
@@ -678,9 +730,8 @@ class _ExtensionsSection extends StatelessWidget {
   }
 }
 
-// Linha compacta e neutra (sem badge de ícone) para scripts instalados:
-// o nome e a descrição já identificam o script, o switch liga/desliga,
-// e remover fica atrás de um ícone discreto só visível ao lado.
+// Linha compacta de scripts instalados: o nome abre os detalhes, enquanto
+// switch e remover ficam acessíveis sem repetir a descrição no cartão.
 class _InstalledRow extends StatelessWidget {
   const _InstalledRow({required this.item, required this.onTap, required this.onToggle, required this.onRemove});
   final Map<String, dynamic> item;
@@ -691,10 +742,8 @@ class _InstalledRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = item['name']?.toString() ?? 'Script';
-    final description = item['description']?.toString() ?? '';
     final enabled = item['enabled'] == true;
     final text = mainText(context);
-    final muted = mutedText(context);
 
     return SizedBox(
       width: double.infinity,
@@ -709,10 +758,6 @@ class _InstalledRow extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  if (description.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11)),
-                  ],
                 ]),
               ),
               const SizedBox(width: 6),
@@ -740,7 +785,6 @@ class _BuiltinRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
-    final muted = mutedText(context);
 
     return SizedBox(
       width: double.infinity,
@@ -762,8 +806,6 @@ class _BuiltinRow extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(extension.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 3),
-                  Text(extension.siteLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11)),
                 ]),
               ),
               const SizedBox(width: 8),
