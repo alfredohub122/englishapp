@@ -147,7 +147,7 @@ class SettingsScreen extends StatelessWidget {
                   label: 'Modelos de IA',
                   subtitle: 'Descarregar e usar modelos locais com llama.cpp',
                   onTap: () => Navigator.of(context).push(
-                    BrowseItSlideUpRoute<void>(builder: (_) => const AiModelsScreen()),
+                    BrowseItSlideUpRoute<void>(builder: (_) => AiModelsScreen()),
                   ),
                 ),
               ],
