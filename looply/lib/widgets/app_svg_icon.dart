@@ -86,6 +86,8 @@ class AppSvgIcon extends StatelessWidget {
     'music': 'music-library-2-bold-duotone',
     'queue': 'playlist-bold-duotone',
     'bookmarks': 'bookmark-bold-duotone',
+    'bookmark': 'bookmark-linear',
+    'bookmark-filled': 'bookmark-bold-duotone',
     'games': 'gamepad-bold-duotone',
     'calculator': 'calculator-bold-duotone',
     'extensions': 'puzzle-bold-duotone',
@@ -118,6 +120,7 @@ class AppSvgIcon extends StatelessWidget {
     'previous': 'skip-previous-bold',
     'next': 'skip-next-bold',
     'more': 'menu-dots-bold',
+    'more-vertical': 'menu-dots-vertical-bold-duotone',
     'pin': 'pin-linear',
     'menu': 'menu-2-linear',
     'plus': 'add-linear',
@@ -130,9 +133,12 @@ class AppSvgIcon extends StatelessWidget {
     'list-select': 'checklist-minimalistic-linear',
     'lyrics': 'document-text-linear',
     'heart': 'heart-linear',
+    'heart-bold': 'heart-bold',
+    'repost': 'repeat-linear',
     'heart-filled': 'heart-bold-duotone',
     'refresh': 'refresh-linear',
     'share': 'share-linear',
+    'redo': 'redo-linear',
     'theme': 'palette-linear',
     'moon': 'moon-stars-linear',
     'speed': 'speedometer-linear',
@@ -160,7 +166,7 @@ class AppSvgIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final requestedSize = size.isFinite && size > 0 ? size : 24.0;
-    final iconSize = requestedSize < 24 ? 24.0 : requestedSize;
+    final iconSize = requestedSize;
     final solarName = _solar[name];
     var iconColor = color;
     if (iconColor != null &&

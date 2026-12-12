@@ -14,6 +14,7 @@ import '../localization.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/material_symbols.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import '../widgets/looply_loader.dart';
 
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key});
@@ -868,7 +869,7 @@ class _DownloadCard extends StatelessWidget {
                     SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                      child: BrowseItLoader(size: 18, strokeWidth: 2, color: accent),
                     ),
                 ],
               ),

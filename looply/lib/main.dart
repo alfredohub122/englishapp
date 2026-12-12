@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'models.dart';
 import 'auth_service.dart';
@@ -159,6 +160,17 @@ class LooplyApp extends StatelessWidget {
             ),
             locale: language.locale,
             supportedLocales: supportedAppLanguages.map((item) => item.locale).toList(growable: false),
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            localeResolutionCallback: (deviceLocale, supportedLocales) {
+              for (final supported in supportedLocales) {
+                if (supported.languageCode == language.code) return supported;
+              }
+              return const Locale('en');
+            },
             themeMode: mode,
             themeAnimationDuration: Duration.zero,
             theme: buildLooplyTheme(Brightness.light),

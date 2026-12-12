@@ -410,10 +410,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             Text('Compatibilidade: ${extension.siteLabel}', style: TextStyle(color: mutedText(context), fontSize: 11.5)),
             const SizedBox(height: 18),
             if (installed)
-              Row(children: [
-                Expanded(child: Text('Esta extensão já está instalada.', style: TextStyle(color: mutedText(context), fontSize: 12))),
-                GestureDetector(onTap: () async { Navigator.pop(sheetContext); await _removeInstalled(_installed.firstWhere((item) => item['id']?.toString() == extension.id)); }, child: const Text('Remover', style: TextStyle(color: Color(0xFFE34B4B), fontWeight: FontWeight.w600))),
-              ])
+              _extensionDangerAction('Remover extensão', () async { Navigator.pop(sheetContext); await _removeInstalled(_installed.firstWhere((item) => item['id']?.toString() == extension.id)); })
             else
               _extensionAction('Instalar extensão', 'downloads', () { Navigator.pop(sheetContext); _installBuiltin(extension); }),
           ]),
@@ -422,6 +419,11 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       ),
     );
   }
+
+  Widget _extensionDangerAction(String label, VoidCallback onTap) => GestureDetector(
+    onTap: onTap,
+    child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 14), decoration: BoxDecoration(color: const Color(0xFFFFDCE5), borderRadius: BorderRadius.circular(999)), child: Center(child: Text(label, style: const TextStyle(color: Color(0xFFB4234D), fontSize: 13, fontWeight: FontWeight.w700)))),
+  );
 
   Widget _extensionAction(String label, String icon, VoidCallback onTap) => GestureDetector(
     onTap: onTap,
@@ -434,7 +436,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       const SizedBox(height: 10),
       Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.45)),
       const SizedBox(height: 18),
-      GestureDetector(onTap: () { Navigator.pop(sheetContext); _removeInstalled(item); }, child: const Center(child: Text('Remover extensão', style: TextStyle(color: Color(0xFFE44848), fontWeight: FontWeight.w600)))),
+      _extensionDangerAction('Remover extensão', () { Navigator.pop(sheetContext); _removeInstalled(item); }),
     ])))));
   }
 
@@ -529,7 +531,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         title: 'Instaladas',
                         trailing: '${_installed.length}',
                         children: _loadingInstalled
-                            ? [const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))]
+                            ? [const Padding(padding: EdgeInsets.all(16), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)))]
                             : _installed.isEmpty
                                 ? [_EmptyExtensionsRow(onImport: _promptImportByUrl)]
                                 : [for (final item in _installed) _InstalledRow(item: item, onTap: () => _showInstalledDetails(item), onToggle: (value) => _toggleInstalled(item, value), onRemove: () => _removeInstalled(item))],
@@ -547,7 +549,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                       if (_searchError != null)
                         Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_searchError!, style: TextStyle(color: mutedText(context), fontSize: 12)))
                       else if (_searching)
-                        const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()))
+                        const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)))
                       else if (_results.isEmpty)
                         Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Pesquisa UserScripts na loja Greasy Fork.', style: TextStyle(color: mutedText(context), fontSize: 12.5))))
                       else
@@ -810,7 +812,7 @@ class _BuiltinRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (working)
-                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                const BrowseItLoader(size: 18, strokeWidth: 2)
               else
                 TextButton(
                   onPressed: installed ? null : onInstall,
@@ -858,7 +860,7 @@ class _ListingRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (working)
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                const BrowseItLoader(size: 16, strokeWidth: 2)
               else
                 AppSvgIcon(installed ? 'check' : 'chevron-right', color: installed ? const Color(0xFF23956F) : muted, size: 18),
             ]),

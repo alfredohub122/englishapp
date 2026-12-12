@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'l10n/translations.dart';
 import 'l10n/extra_translations.dart';
+import 'l10n/ai_chat_translations.dart';
 
 class AppLanguage {
   const AppLanguage({required this.code, required this.name, required this.nativeName});
@@ -63,6 +64,8 @@ final AppLanguageController appLanguageController = AppLanguageController();
 
 String appText(String key) {
   final languageCode = appLanguageController.value.code;
+  final ai = aiChatTranslations[languageCode]?[key];
+  if (ai != null && ai.trim().isNotEmpty) return ai;
   final extra = appExtraTranslations[languageCode]?[key];
   if (extra != null && extra.trim().isNotEmpty) return extra;
   final language = appTranslations[languageCode] ?? appTranslations['pt']!;

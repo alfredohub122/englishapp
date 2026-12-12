@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/material_symbols.dart';
 import 'activity_screen.dart' show SiteFaviconAvatar;
+import '../widgets/looply_loader.dart';
 
 class BlockedSitesScreen extends StatefulWidget {
   const BlockedSitesScreen({super.key});
@@ -322,7 +323,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
             ),
             Expanded(
               child: _loading
-                  ? Center(child: CircularProgressIndicator(color: accentColor(context), strokeWidth: 2.2))
+                  ? Center(child: BrowseItLoader(size: 32, strokeWidth: 2.2, color: accentColor(context)))
                   : filtered.isEmpty
                       ? _buildEmptyState(context, noMatches: _sites.isNotEmpty && _query.isNotEmpty)
                       : ListView.separated(

@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/browseit_notifications.dart';
+import '../theme.dart';
+import '../widgets/app_svg_icon.dart';
+import '../widgets/m3_switch.dart';
+import '../widgets/looply_loader.dart';
+
+class NotificationSettingsScreen extends StatefulWidget {
+  const NotificationSettingsScreen({super.key});
+  @override
+  State<NotificationSettingsScreen> createState() => _NotificationSettingsScreenState();
+}
+
+class _NotificationSettingsScreenState extends State<NotificationSettingsScreen> {
+  static const _keys = <String, String>{
+    'Respostas da IA': 'browseit_notification_ai',
+    'Transferências': 'browseit_notification_downloads',
+    'Avisos do navegador': 'browseit_notification_browser',
+  };
+  late Future<Map<String, bool>> _settings;
+  bool? _permission;
+
+  @override
+  void initState() {
+    super.initState();
+    _settings = _load();
+    _refreshPermission();
+  }
+
+  Future<Map<String, bool>> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {for (final entry in _keys.entries) entry.value: prefs.getBool(entry.value) ?? true};
+  }
+
+  Future<void> _refreshPermission() async {
+    final allowed = await BrowseItNotifications.hasPermission;
+    if (mounted) setState(() => _permission = allowed);
+  }
+
+  Future<void> _setEnabled(String key, bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(key, enabled);
+    final values = await _load();
+    if (mounted) setState(() => _settings = Future.value(values));
+    if (enabled && _permission != true) {
+      final granted = await BrowseItNotifications.requestPermission();
+      if (!granted) await BrowseItNotifications.openSettings();
+      await _refreshPermission();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: pageBg(context),
+    appBar: AppBar(
+      backgroundColor: pageBg(context), surfaceTintColor: Colors.transparent, elevation: 0,
+      leading: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('back', color: mainText(context))),
+      title: Text('Notificações', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
+    ),
+    body: FutureBuilder<Map<String, bool>>(
+      future: _settings,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 32, strokeWidth: 3));
+        final values = snapshot.data!;
+        return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 30), children: [
+          Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(24), child: Column(children: [
+            for (final entry in _keys.entries) ...[
+              if (entry.key != _keys.keys.first) Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12), child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(entry.key, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text(_description(entry.value), style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+                ])),
+                const SizedBox(width: 8),
+                M3ExpressiveSwitch(value: values[entry.value] ?? true, onChanged: (value) => _setEnabled(entry.value, value)),
+              ])),
+            ],
+          ])),
+          const SizedBox(height: 16),
+          Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22), child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Permissão do Android', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 5),
+            Text(_permission == true ? 'O BrowseIt pode apresentar notificações.' : 'O Android ainda não autorizou as notificações.', style: TextStyle(color: mutedText(context), fontSize: 12)),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: FilledButton(onPressed: () async { final granted = await BrowseItNotifications.requestPermission(); if (!granted) await BrowseItNotifications.openSettings(); await _refreshPermission(); }, child: Text(_permission == true ? 'Ver permissões' : 'Ativar notificações'))),
+          ]))),
+        ]);
+      },
+    ),
+  );
+
+  String _description(String key) => switch (key) {
+    'browseit_notification_ai' => 'Quando uma resposta local da IA estiver pronta.',
+    'browseit_notification_downloads' => 'Início, progresso, conclusão e falhas.',
+    _ => 'Avisos de segurança e estado do navegador, quando disponíveis.',
+  };
+}

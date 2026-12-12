@@ -81,6 +81,8 @@ class NewsService {
 
   static const String _feedCacheKey = 'browseit_news_feed_cache_v2';
   static const String _openedArticlesKey = 'browseit_news_opened_articles_v2';
+  static const String _localArticlesKey = 'browseit_news_local_articles_v1';
+  static List<NewsArticle> _localArticles = const <NewsArticle>[];
   static List<NewsArticle> _cachedArticles = const <NewsArticle>[];
   static bool _cacheRestored = false;
   static Future<void>? _restoreInFlight;
@@ -110,12 +112,79 @@ class NewsService {
     'abcnews.go.com', 'cbsnews.com', 'nbcnews.com', 'voanews.com', 'theatlantic.com',
   };
 
+  /// Cria uma publicação local. Sem backend de utilizadores configurado,
+  /// esta ação mantém o artigo no dispositivo em vez de simular publicação pública.
+  static Future<NewsArticle> publishLocalArticle({
+    required String title,
+    required String summary,
+    required String content,
+    String? imageUrl,
+  }) async {
+    await _restorePersistedCache();
+    final id = 'local-${DateTime.now().microsecondsSinceEpoch}';
+    final safeContent = content.trim().split(RegExp(r'\n\s*\n'))
+        .map((part) => '<p>${const HtmlEscape().convert(part.trim())}</p>')
+        .join();
+    final article = NewsArticle(
+      id: id,
+      title: title.trim(),
+      publisher: 'Publicado por ti',
+      summary: summary.trim(),
+      url: 'browseit://local-news/$id',
+      content: safeContent,
+      imageUrl: imageUrl?.trim().isEmpty == true ? null : imageUrl?.trim(),
+      publishedAt: DateTime.now(),
+    );
+    _localArticles = List<NewsArticle>.unmodifiable(<NewsArticle>[article, ..._localArticles.where((item) => item.id != id)].take(100));
+    _cachedArticles = List<NewsArticle>.unmodifiable(_mergeArticles(_localArticles, _cachedArticles).take(120));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_localArticlesKey, jsonEncode(_localArticles.map((item) => item.toMap()).toList(growable: false)));
+      await _persistFeedCache();
+    } catch (_) {}
+    return article;
+  }
+
+  static Future<NewsArticle> repostLocally(NewsArticle article) async {
+    return publishLocalArticle(
+      title: article.title,
+      summary: 'Republicação de ${article.publisher}. ${article.summary}'.trim(),
+      content: article.content.trim().isNotEmpty ? article.content : article.summary,
+      imageUrl: article.imageUrl,
+    );
+  }
+
+  static Future<int> recordArticleView(NewsArticle article) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'browseit_news_views_${_stableArticleKey(article.id)}';
+      final count = (prefs.getInt(key) ?? 0) + 1;
+      await prefs.setInt(key, count);
+      return count;
+    } catch (_) { return 1; }
+  }
+
+  static Future<int> articleViews(NewsArticle article) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getInt('browseit_news_views_${_stableArticleKey(article.id)}') ?? 0;
+    } catch (_) { return 0; }
+  }
+
+  static String _stableArticleKey(String value) {
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
+
   /// Loads the offline feed first, then merges only unseen/new URLs from the
   /// next bounded update. A network failure never removes previously cached news.
   static Future<List<NewsArticle>> fetchLatest({bool forceRefresh = false}) async {
     await _restorePersistedCache();
     final last = _lastSuccessfulFetch;
-    if (_cachedArticles.isNotEmpty && last != null &&
+    if (!forceRefresh && _cachedArticles.isNotEmpty && last != null &&
         DateTime.now().difference(last) < const Duration(minutes: 15)) {
       return _cachedArticles;
     }
@@ -124,7 +193,7 @@ class NewsService {
     if (pending != null) return pending;
 
     final lastRequest = _lastRequestStartedAt;
-    if (_cachedArticles.isNotEmpty && lastRequest != null &&
+    if (!forceRefresh && _cachedArticles.isNotEmpty && lastRequest != null &&
         DateTime.now().difference(lastRequest) < const Duration(seconds: 8)) {
       return _cachedArticles;
     }
@@ -136,7 +205,7 @@ class NewsService {
       final fetched = await request;
       if (fetched.isNotEmpty) {
         _cachedArticles = List<NewsArticle>.unmodifiable(
-          _mergeArticles(fetched, _cachedArticles).take(100),
+          _mergeArticles(<NewsArticle>[..._localArticles, ...fetched], _cachedArticles).take(100),
         );
         _lastSuccessfulFetch = DateTime.now();
         await _persistFeedCache();
@@ -171,6 +240,17 @@ class NewsService {
             );
           }
         }
+        final localRaw = prefs.getString(_localArticlesKey);
+        if (localRaw != null && localRaw.isNotEmpty) {
+          final localDecoded = jsonDecode(localRaw);
+          if (localDecoded is List) {
+            _localArticles = localDecoded.whereType<Map>()
+                .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
+                .where((article) => article.url.startsWith('browseit://local-news/'))
+                .toList(growable: false);
+          }
+        }
+        _cachedArticles = List<NewsArticle>.unmodifiable(_mergeArticles(_localArticles, _cachedArticles));
         final savedAt = prefs.getString('${_feedCacheKey}_saved_at');
         _lastSuccessfulFetch = savedAt == null ? null : DateTime.tryParse(savedAt);
       } catch (_) {

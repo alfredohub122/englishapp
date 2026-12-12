@@ -5,8 +5,8 @@ import '../shell/browser_navigation.dart';
 
 import '../localization.dart';
 import '../theme.dart';
-import '../widgets/material_symbols.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/material_symbols.dart';
 
 class AppInfoScreen extends StatelessWidget {
   const AppInfoScreen({super.key});
@@ -115,8 +115,7 @@ class _AboutRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 17),
-        minLeadingWidth: 0,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18),
         title: Text(title, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: FontWeight.w600)),
         trailing: AppSvgIcon('chevron-right', color: mutedText(context), size: 19),
       );

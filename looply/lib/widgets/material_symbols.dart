@@ -28,6 +28,7 @@ class AppIcons {
   static const IconData compass = Symbols.explore_rounded;
   static const IconData copy = Symbols.content_copy_rounded;
   static const IconData dotsThreeVertical = Symbols.more_vert_rounded;
+  static const IconData redo = Symbols.redo_rounded;
   static const IconData downloadSimple = Symbols.download_rounded;
   static const IconData envelopeSimple = Symbols.mail_rounded;
   static const IconData eye = Symbols.visibility_rounded;
@@ -169,7 +170,8 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.statistics.codePoint: 'activity',
     AppIcons.compass.codePoint: 'compass',
     AppIcons.copy.codePoint: 'copy',
-    AppIcons.dotsThreeVertical.codePoint: 'more',
+    AppIcons.dotsThreeVertical.codePoint: 'more-vertical',
+    AppIcons.redo.codePoint: 'redo',
     AppIcons.downloadSimple.codePoint: 'downloads',
     AppIcons.envelopeSimple.codePoint: 'mail',
     AppIcons.eye.codePoint: 'eye',

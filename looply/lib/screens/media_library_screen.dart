@@ -18,6 +18,7 @@ import '../widgets/library_search_field.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/looply_popup.dart';
 import 'media_library_settings_screen.dart';
+import '../widgets/looply_loader.dart';
 
 class MediaLibraryScreen extends StatefulWidget {
   const MediaLibraryScreen({super.key, required this.kind, required this.title});
@@ -184,7 +185,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     final bg = pageBg(context);
     final items = _filtered;
     final body = _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: BrowseItLoader(size: 32, strokeWidth: 3))
         : _error != null
             ? _EmptyState(icon: _glyph, title: 'Não foi possível carregar', subtitle: _error!, action: 'Tentar novamente', onAction: _load)
             : items.isEmpty
@@ -324,7 +325,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
         itemCount: items.length + (_loadingMore ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index >= items.length) return const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()));
+          if (index >= items.length) return const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)));
           final item = items[index];
           final aspect = item.width > 0 && item.height > 0
               ? (item.width / item.height).clamp(.58, 1.45).toDouble()
@@ -359,7 +360,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       itemCount: items.length + (_loadingMore ? 1 : 0),
       separatorBuilder: (_, __) => Divider(height: 1, indent: 66, color: lineColor(context).withOpacity(.35)),
       itemBuilder: (context, index) => index >= items.length
-          ? const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()))
+          ? const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)))
           : _MediaRow(
         item: items[index],
         audio: _isAudio,
@@ -721,7 +722,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         Row(children: [
           GestureDetector(onTap: _toggleFavorite, child: AppSvgIcon(_isFavorite ? 'heart-filled' : 'heart', color: Colors.white, size: 25)),
           const SizedBox(width: 18),
-          GestureDetector(onTap: _loadingLyrics ? null : _showLyrics, child: _loadingLyrics ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const AppSvgIcon('lyrics', color: Colors.white, size: 24)),
+          GestureDetector(onTap: _loadingLyrics ? null : _showLyrics, child: _loadingLyrics ? const SizedBox(width: 22, height: 22, child: BrowseItLoader(size: 22, strokeWidth: 2, color: Colors.white)) : const AppSvgIcon('lyrics', color: Colors.white, size: 24)),
           const Spacer(),
           GestureDetector(onTap: _showQueue, child: const Row(children: [Text('Fila', style: TextStyle(color: Colors.white, fontSize: 13)), SizedBox(width: 6), AppSvgIcon('queue', color: Colors.white, size: 22)])),
         ]),

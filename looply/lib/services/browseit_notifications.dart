@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Ponte único para permissões e notificações nativas do BrowseIt.
 class BrowseItNotifications {
@@ -7,6 +8,10 @@ class BrowseItNotifications {
   static const MethodChannel _channel = MethodChannel('looply/notifications');
   static final Map<String, int> _lastProgressPercent = <String, int>{};
   static final Map<String, DateTime> _lastProgressAt = <String, DateTime>{};
+
+  static Future<bool> _enabled(String key) async {
+    try { return (await SharedPreferences.getInstance()).getBool('browseit_notification_$key') ?? true; } catch (_) { return true; }
+  }
 
   static Future<bool> requestPermission() async {
     try {
@@ -31,6 +36,7 @@ class BrowseItNotifications {
   }
 
   static Future<void> aiResponse(String prompt, String response) async {
+    if (!await _enabled('ai')) return;
     final clean = response.replaceAll(RegExp(r'\s+'), ' ').trim();
     await _show(
       title: 'Resposta pronta da IA',
@@ -40,7 +46,8 @@ class BrowseItNotifications {
     );
   }
 
-  static Future<void> downloadStarted(String id, String filename) {
+  static Future<void> downloadStarted(String id, String filename) async {
+    if (!await _enabled('downloads')) return;
     _lastProgressPercent.remove(id);
     _lastProgressAt.remove(id);
     return _show(
@@ -52,7 +59,8 @@ class BrowseItNotifications {
     );
   }
 
-  static Future<void> downloadProgress(String id, String filename, double progress) {
+  static Future<void> downloadProgress(String id, String filename, double progress) async {
+    if (!await _enabled('downloads')) return;
     final percent = (progress * 100).round().clamp(0, 100).toInt();
     final now = DateTime.now();
     final previousPercent = _lastProgressPercent[id];
@@ -72,7 +80,8 @@ class BrowseItNotifications {
     );
   }
 
-  static Future<void> downloadCompleted(String id, String filename) {
+  static Future<void> downloadCompleted(String id, String filename) async {
+    if (!await _enabled('downloads')) return;
     _lastProgressPercent.remove(id);
     _lastProgressAt.remove(id);
     return _show(
@@ -84,7 +93,8 @@ class BrowseItNotifications {
     );
   }
 
-  static Future<void> downloadFailed(String id, String filename) {
+  static Future<void> downloadFailed(String id, String filename) async {
+    if (!await _enabled('downloads')) return;
     _lastProgressPercent.remove(id);
     _lastProgressAt.remove(id);
     return _show(

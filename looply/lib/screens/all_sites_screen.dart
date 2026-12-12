@@ -16,6 +16,7 @@ import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/m3_switch.dart';
 import '../widgets/category_pill.dart';
+import '../widgets/looply_loader.dart';
 
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
@@ -455,32 +456,28 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                 ),
               ],
               const SizedBox(height: 12),
-              Text(appText('site_icon'), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13)),
-              const SizedBox(height: 7),
-              RadioListTile<bool>(
-                value: true,
-                groupValue: _automaticFavicon,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                activeColor: accent,
-                title: Text(appText('auto_favicon'), style: TextStyle(color: text, fontSize: 12)),
-                onChanged: (value) => setState(() => _automaticFavicon = value ?? true),
-              ),
-              RadioListTile<bool>(
-                value: false,
-                groupValue: _automaticFavicon,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                activeColor: accent,
-                title: Text(appText('upload_site_icon'), style: TextStyle(color: text, fontSize: 12)),
-                onChanged: (value) => setState(() => _automaticFavicon = value ?? false),
-              ),
-              if (!_automaticFavicon)
-                OutlinedButton.icon(
-                  onPressed: _saving ? null : _pickIcon,
-                  icon: const AppMaterialIcon(AppIcons.uploadSimple),
-                  label: Text(appText('select_image')),
+              Row(children: [
+                Expanded(child: Text(appText('site_icon'), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
+                PopupMenuButton<String>(
+                  tooltip: 'Opções do ícone',
+                  color: popupSurfaceColor(context),
+                  surfaceTintColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  onSelected: (value) {
+                    if (value == 'favicon') {
+                      setState(() { _automaticFavicon = true; _pickedIcon = null; });
+                    } else {
+                      setState(() => _automaticFavicon = false);
+                      _pickIcon();
+                    }
+                  },
+                  itemBuilder: (menuContext) => [
+                    PopupMenuItem(value: 'favicon', child: Row(children: [AppSvgIcon('global', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar favicon do site')])),
+                    PopupMenuItem(value: 'upload', child: Row(children: [AppSvgIcon('upload', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar ícone do telemóvel')])),
+                  ],
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)), child: Row(mainAxisSize: MainAxisSize.min, children: [Text(_automaticFavicon ? 'Favicon' : 'Personalizado', style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600)), const SizedBox(width: 5), AppSvgIcon('chevron-down', size: 18, color: muted)])),
                 ),
+              ]),
               if (_pickedIcon != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -502,22 +499,25 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
               ),
             ),
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
+            Row(children: [
+              Expanded(
+                child: SizedBox(height: 48, child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFDCE5), foregroundColor: const Color(0xFFB4234D), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                   onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: Text(appText('cancel')),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
+                  child: Text(appText('cancel'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                )),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(height: 48, child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: mainText(context), foregroundColor: pageBg(context), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                   onPressed: _saving ? null : _saveSite,
                   child: _saving
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(appText('add')),
-                ),
-              ],
-            ),
+                      ? SizedBox(width: 18, height: 18, child: BrowseItLoader(size: 18, strokeWidth: 2, color: pageBg(context)))
+                      : Text(appText('add'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                )),
+              ),
+            ]),
           ],
         ),
       ),

@@ -19,6 +19,8 @@ import '../data_transfer.dart';
 import '../auth_service.dart';
 import '../services/browseit_notifications.dart';
 import 'app_info_screen.dart';
+import 'theme_screen.dart';
+import 'notification_settings_screen.dart';
 import 'auth_screen.dart';
 import 'profile_screen.dart';
 import 'security_screen.dart';
@@ -95,7 +97,7 @@ class SettingsScreen extends StatelessWidget {
                       builder: (_, pureBlack, __) => _SettingsValue(_themeLabel(mode, pureBlack)),
                     ),
                   ),
-                  onTap: () => drawer_menu.showThemeSheet(context),
+                  onTap: () => Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => const ThemeScreen())),
                 ),
                 ValueListenableBuilder<SearchEngine>(
                   valueListenable: activeSearchEngine,
@@ -124,14 +126,9 @@ class SettingsScreen extends StatelessWidget {
                     label: 'Notificações',
                     subtitle: 'Player, respostas da IA e transferências',
                     trailing: _SettingsValue(snapshot.data == true ? 'Ativas' : 'Ativar'),
-                    onTap: () async {
-                      final granted = await BrowseItNotifications.requestPermission();
-                      if (!granted) await BrowseItNotifications.openSettings();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text(granted ? 'Notificações ativadas.' : 'Permite as notificações nas definições do Android.'),
-                      ));
-                    },
+                    onTap: () => Navigator.of(context).push(
+                      BrowseItSlideUpRoute<void>(builder: (_) => const NotificationSettingsScreen()),
+                    ),
                   ),
                 ),
                 const _DefaultBrowserSettingsTile(),
@@ -452,7 +449,7 @@ class _SettingsSection extends StatelessWidget {
           ),
         ),
         ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(children.length == 1 ? 30 : 22),
           child: SizedBox(
             width: double.infinity,
             // Os itens continuam a ser os cards segmentados M3 Expressive.
@@ -462,8 +459,8 @@ class _SettingsSection extends StatelessWidget {
               child: M3ESegmentedColumn(
                 children: children,
                 color: settingsCardColor(context),
-                outerRadius: 22,
-                innerRadius: 8,
+                outerRadius: children.length == 1 ? 30 : 22,
+                innerRadius: children.length == 1 ? 30 : 8,
                 gap: 2,
                 padding: EdgeInsets.zero,
               ),
@@ -543,9 +540,9 @@ class _SettingsTile extends StatelessWidget {
               children: [
                 if (rainbowRing) ...[
                   Container(
-                    width: 29,
-                    height: 29,
-                    padding: const EdgeInsets.all(2.4),
+                    width: 25,
+                    height: 25,
+                    padding: const EdgeInsets.all(2.1),
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: SweepGradient(colors: <Color>[

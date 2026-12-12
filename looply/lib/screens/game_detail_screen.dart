@@ -8,6 +8,7 @@ import '../services/catalog_api.dart';
 import '../theme.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_popup.dart';
+import '../widgets/looply_loader.dart';
 
 const MethodChannel _nativeGameChannel = MethodChannel('looply/native_ui');
 
@@ -194,12 +195,12 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                       ),
                       child: _downloading
                           ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                              const BrowseItLoader(size: 18, strokeWidth: 2, color: Colors.white),
                               const SizedBox(width: 11),
                               Text('A descarregar ${(_downloadProgress * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700)),
                             ])
                           : _checkingInstall
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              ? const BrowseItLoader(size: 20, strokeWidth: 2, color: Colors.white)
                               : Text(_installed == null ? 'Baixar para jogar offline' : 'Jogar offline', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     ),
                   )

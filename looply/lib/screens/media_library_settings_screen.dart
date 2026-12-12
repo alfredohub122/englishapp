@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/looply_loader.dart';
 
 class MediaLibrarySettingsScreen extends StatefulWidget {
   const MediaLibrarySettingsScreen({super.key, required this.kind, required this.title});
@@ -112,7 +113,7 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
           title: Text('Definições de ${widget.title.toLowerCase()}', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)),
         ),
         body: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: BrowseItLoader(size: 32, strokeWidth: 3))
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                 children: [

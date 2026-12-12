@@ -11,10 +11,12 @@ import '../models.dart';
 import '../shell/browser_navigation.dart';
 import '../shell/shell_tab_request.dart';
 import '../theme.dart';
+import '../services/news_service.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 import 'browseit_ai_screen.dart';
 import 'news_feed_section.dart';
+import 'news_compose_screen.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
 import 'tools_screen.dart';
@@ -104,12 +106,21 @@ class _HomeLandingState extends State<_HomeLanding> {
   final GlobalKey<NewsFeedSectionState> _newsFeedKey = GlobalKey<NewsFeedSectionState>();
   bool _hasScrolled = false;
   String _newsCategory = 'Para si';
-  static const List<String> _newsCategories = <String>['Para si', 'Vídeo curto', 'Futebol', 'Política', 'Sociedade'];
+  static const List<String> _newsCategories = <String>['Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade'];
 
   @override
   void initState() {
     super.initState();
     _homeScroll.addListener(_onHomeScroll);
+  }
+
+  Future<void> _publishNewsArticle() async {
+    final article = await Navigator.of(context).push<NewsArticle>(
+      BrowseItSlideUpRoute<NewsArticle>(builder: (_) => const NewsComposeScreen()),
+    );
+    if (article == null || !mounted) return;
+    setState(() => _newsCategory = 'Para si');
+    _newsFeedKey.currentState?.addLocalArticle(article);
   }
 
   void _onHomeScroll() {
@@ -289,20 +300,45 @@ class _HomeLandingState extends State<_HomeLanding> {
                       height: 52,
                       backgroundColor: bg,
                       dividerColor: line.withOpacity(_hasScrolled ? .65 : .18),
-                      child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 13),
-                          itemCount: _newsCategories.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 3),
-                          itemBuilder: (context, index) {
-                            final category = _newsCategories[index];
-                            return BrowseItCategoryPill(
-                              label: category,
-                              selected: _newsCategory == category,
-                              onTap: () => setState(() => _newsCategory = category),
-                            );
-                          },
+                      child: Row(children: [
+                        Expanded(
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.only(left: 13),
+                            itemCount: _newsCategories.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 3),
+                            itemBuilder: (context, index) {
+                              final category = _newsCategories[index];
+                              return BrowseItCategoryPill(
+                                label: category,
+                                selected: _newsCategory == category,
+                                compact: true,
+                                onTap: () => setState(() => _newsCategory = category),
+                              );
+                            },
+                          ),
                         ),
+                        const SizedBox(width: 7),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Material(
+                            color: accentColor(context).withOpacity(.12),
+                            borderRadius: BorderRadius.circular(22),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(22),
+                              onTap: _publishNewsArticle,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  AppSvgIcon('plus', size: 18, color: accentColor(context)),
+                                  const SizedBox(width: 4),
+                                  Text('Publicar', style: TextStyle(color: accentColor(context), fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                ]),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ]),
                     ),
                   ),
                   SliverToBoxAdapter(

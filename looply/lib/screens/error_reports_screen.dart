@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/diagnostics_service.dart';
+import '../widgets/looply_loader.dart';
 
 /// When a previous crash is available, the recovery UI replaces the app shell.
 /// This intentionally avoids mounting WebView, AI, SVG assets, network images,
@@ -364,7 +365,7 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
                       if (snapshot.connectionState == ConnectionState.waiting && report == null)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          child: Center(child: BrowseItLoader(size: 24, strokeWidth: 2)),
                         )
                       else if (report == null)
                         _SurfaceCard(

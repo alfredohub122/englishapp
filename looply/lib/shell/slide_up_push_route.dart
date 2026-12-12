@@ -9,18 +9,18 @@ class BrowseItSlideUpRoute<T> extends PageRouteBuilder<T> {
   }) : super(
           settings: settings,
           pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-          transitionDuration: const Duration(milliseconds: 330),
-          reverseTransitionDuration: const Duration(milliseconds: 280),
+          transitionDuration: const Duration(milliseconds: 390),
+          reverseTransitionDuration: const Duration(milliseconds: 340),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             final incoming = CurvedAnimation(
               parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
+              curve: Curves.easeInOutCubicEmphasized,
+              reverseCurve: Curves.easeInOutCubicEmphasized,
             );
             final outgoing = CurvedAnimation(
               parent: secondaryAnimation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
+              curve: Curves.easeInOutCubicEmphasized,
+              reverseCurve: Curves.easeInOutCubicEmphasized,
             );
 
             return AnimatedBuilder(
@@ -29,7 +29,7 @@ class BrowseItSlideUpRoute<T> extends PageRouteBuilder<T> {
                 opacity: incoming,
                 child: SlideTransition(
                   position: Tween<Offset>(
-                    begin: const Offset(0, .075),
+                    begin: const Offset(0, .035),
                     end: Offset.zero,
                   ).animate(incoming),
                   child: child,
@@ -38,10 +38,10 @@ class BrowseItSlideUpRoute<T> extends PageRouteBuilder<T> {
               builder: (context, animatedChild) {
                 final progress = outgoing.value;
                 return Transform.translate(
-                  offset: Offset(0, -7 * progress),
+                  offset: Offset(0, -3 * progress),
                   child: Transform.scale(
                     alignment: Alignment.topCenter,
-                    scale: 1 - (.018 * progress),
+                    scale: 1 - (.008 * progress),
                     child: animatedChild,
                   ),
                 );

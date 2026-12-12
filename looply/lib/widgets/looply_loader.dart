@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Indicador circular indeterminado do Material 3, com extremidades arredondadas.
+/// Indicador circular indeterminado no estilo Material 3, com terminais
+/// arredondados e sem a animação de varrimento tipo "minhoca".
 class BrowseItLoader extends StatelessWidget {
   const BrowseItLoader({
     super.key,
@@ -15,13 +16,15 @@ class BrowseItLoader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
+    final effectiveColor = color ?? Theme.of(context).colorScheme.primary;
+    return SizedBox(
+      width: size,
+      height: size,
       child: CircularProgressIndicator(
         strokeWidth: strokeWidth,
         strokeCap: StrokeCap.round,
-        color: color ?? Theme.of(context).colorScheme.primary,
-        semanticsLabel: 'A carregar',
+        color: effectiveColor,
+        trackColor: effectiveColor.withOpacity(.12),
       ),
     );
   }

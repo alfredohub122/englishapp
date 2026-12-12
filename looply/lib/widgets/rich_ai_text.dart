@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'app_svg_icon.dart';
+import 'looply_loader.dart';
 
 
 /// Adapta os IconData herdados do renderer para os SVGs Solar do BrowseIt.
@@ -2654,7 +2655,7 @@ class _RichTextBlockParser {
                     loadingBuilder: (context, child, progress) => progress == null
                         ? child
                         : Container(width: 260, height: 150, color: s.hover, alignment: Alignment.center,
-                            child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: s.primary))),
+                            child: SizedBox(width: 20, height: 20, child: BrowseItLoader(size: 20, strokeWidth: 2, color: s.primary))),
                     errorBuilder: (_, __, ___) => Container(
                       width: 260,
                       height: 76,

@@ -9,11 +9,13 @@ class BrowseItCategoryPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.compact = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -26,8 +28,8 @@ class BrowseItCategoryPill extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 210),
           curve: Curves.easeInOutCubic,
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 15),
+          height: compact ? 32 : 38,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 15),
           decoration: BoxDecoration(
             color: selected ? pillColor(context) : Colors.transparent,
             borderRadius: BorderRadius.circular(24),
@@ -38,7 +40,7 @@ class BrowseItCategoryPill extends StatelessWidget {
             curve: Curves.easeOutCubic,
             style: TextStyle(
               color: mainText(context).withOpacity(selected ? 1 : .82),
-              fontSize: 13.5,
+              fontSize: compact ? 12.5 : 13.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),

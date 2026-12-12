@@ -77,7 +77,7 @@ class _AccountCard extends StatelessWidget {
           radius: 37,
           backgroundColor: lineColor(context).withOpacity(.45),
           foregroundImage: user?.photoUrl != null ? NetworkImage(user!.photoUrl!) : null,
-          child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 45, color: muted) : null,
+          child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 45) : null,
         ),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -97,7 +97,8 @@ class _ProfileGroup extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(children.length == 1 ? 32 : 20)),
+        clipBehavior: Clip.antiAlias,
         child: Column(children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0) Padding(padding: const EdgeInsets.only(left: 62), child: Divider(height: 1, thickness: .6, color: lineColor(context).withOpacity(.45))),
@@ -116,7 +117,7 @@ class _ProfileOption extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(height: 62, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 15), child: Row(children: [
-          AppSvgIcon(icon, size: 27, color: mainText(context)),
+          AppSvgIcon(icon, size: 27),
           const SizedBox(width: 16),
           Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 15.5, fontWeight: FontWeight.w400))),
           AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),

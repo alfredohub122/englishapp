@@ -47,8 +47,8 @@ internal object MaterialSymbolsRounded {
         "search" to "magnifer-linear",
         "desktop_windows" to "monitor-linear",
         "translate" to "translation-linear",
-        "text_decrease" to "magnifer-zoom-out-linear",
-        "text_increase" to "magnifer-zoom-in-linear",
+        "text_decrease" to "minus-circle-linear",
+        "text_increase" to "add-circle-linear",
         "text_fields" to "document-linear",
         "zoom_in" to "magnifer-zoom-in-linear",
         "print" to "printer-linear",
@@ -210,7 +210,7 @@ internal object MaterialSymbolsRounded {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             textAlign = Paint.Align.CENTER
-            textSize = dimension * .36f
+            textSize = dimension * if (count > 99) .315f else .4074f
             typeface = Typeface.DEFAULT_BOLD
         }
         val baseline = dimension / 2f - (paint.ascent() + paint.descent()) / 2f

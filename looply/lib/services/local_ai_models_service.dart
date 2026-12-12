@@ -7,6 +7,8 @@ import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../localization.dart';
+
 class LocalAiModelDefinition {
   const LocalAiModelDefinition({
     required this.id,
@@ -452,16 +454,32 @@ class LocalAiModelsService {
     required String prompt,
     required List<Map<String, String>> conversation,
     required int contextSize,
+    required String responseLanguageCode,
   }) {
     // Reserve roughly a quarter of the context for the model's own reply and
     // keep the most recent turns, trimming older history first if needed.
     final reserved = (_outputForContext(contextSize) + 256).clamp(256, contextSize - 256);
     final budget = (contextSize - reserved).clamp(256, contextSize);
     var approxChars = 0;
+    const languageNames = <String, String>{
+      'pt': 'Portuguese',
+      'en': 'English',
+      'es': 'Spanish',
+      'fr': 'French',
+      'de': 'German',
+      'it': 'Italian',
+      'ar': 'Arabic',
+      'zh': 'Simplified Chinese',
+      'ja': 'Japanese',
+      'ru': 'Russian',
+      'hi': 'Hindi',
+      'tr': 'Turkish',
+    };
+    final preferredLanguage = languageNames[responseLanguageCode] ?? 'Portuguese';
     final messages = <ChatMessage>[
       ChatMessage(
         role: 'system',
-        content: 'És o assistente do BrowseIt. Responde exclusivamente ao pedido atual e usa o histórico apenas quando for relevante. Não inventes factos, fontes, intenções nem detalhes ausentes. Não mudes de assunto, não repitas a pergunta e não acrescentes introduções, conclusões, avisos ou sugestões que não foram pedidos. Responde no idioma da mensagem; por padrão, português. Para perguntas simples, usa uma ou duas frases curtas. Para tarefas complexas, organiza apenas os passos necessários. Quando não souberes, diz claramente que não sabes.',
+        content: 'You are BrowseIt, a multilingual assistant. Answer the latest user request in the same language used by that request. Never default to English when the user writes in another language. If the message is too short or ambiguous to identify its language, use $preferredLanguage, the app language selected by the user. If the user explicitly requests an output language, follow that request. Keep the entire answer in one language unless translation or multilingual output is explicitly requested. Preserve accents, native scripts, and natural grammar. Answer only what was asked; use the conversation history only when relevant. Do not invent facts, sources, intentions, or missing details. Do not change the subject, repeat the question, or add unrequested introductions, conclusions, warnings, or suggestions. Keep simple answers concise and organize complex tasks only as needed. Clearly say when you do not know.',
       ),
     ];
     final history = <ChatMessage>[];
@@ -484,6 +502,7 @@ class LocalAiModelsService {
     String prompt, {
     required void Function(String token) onToken,
     List<Map<String, String>> conversation = const <Map<String, String>>[],
+    String? responseLanguageCode,
   }) async {
     // Reserve the generation slot synchronously, before the first await.
     // Without this ordering two rapid taps can both pass the _generating check
@@ -629,7 +648,12 @@ class LocalAiModelsService {
       final controller = _controller;
       if (controller == null) throw StateError('Não foi possível iniciar o motor local. Tenta novamente.');
       final answer = StringBuffer();
-      var messages = _makeMessages(prompt: prompt, conversation: conversation, contextSize: contextSize);
+      var messages = _makeMessages(
+        prompt: prompt,
+        conversation: conversation,
+        contextSize: contextSize,
+        responseLanguageCode: responseLanguageCode ?? appLanguageController.value.code,
+      );
       var pass = 0;
       while (true) {
         final segment = StringBuffer();
@@ -663,8 +687,8 @@ class LocalAiModelsService {
             ...messages,
             ChatMessage(role: 'assistant', content: segment.toString()),
             ChatMessage(
-              role: 'user',
-              content: 'Continua a resposta exatamente do ponto onde paraste. Não repitas o que já escreveste; conclui a explicação com coerência.',
+              role: 'system',
+              content: 'Continue the existing assistant response from the exact point reached. Keep the same language and style as the preceding assistant text. Do not repeat any earlier content.',
             ),
           ];
           pass++;

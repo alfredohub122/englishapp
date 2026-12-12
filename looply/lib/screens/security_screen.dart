@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/m3_switch.dart';
 import 'blocked_sites_screen.dart';
+import '../widgets/looply_loader.dart';
 
 /// Browser security is protected by the Android device credential / biometrics.
 /// No app-specific PIN or password is created.
@@ -87,7 +88,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         top: false,
         bottom: true,
         child: _checking
-            ? Center(child: CircularProgressIndicator(color: accentColor(context), strokeWidth: 2.2))
+            ? Center(child: BrowseItLoader(size: 32, strokeWidth: 2.2, color: accentColor(context)))
           : !_authorized
               ? const SizedBox.shrink()
               : ListView(

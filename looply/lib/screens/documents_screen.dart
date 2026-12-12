@@ -232,7 +232,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     onTap: _busy ? null : _pickDocuments,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                      child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : AppSvgIcon('folder', color: text, size: 22),
+                      child: _busy ? const BrowseItLoader(size: 22, strokeWidth: 2) : AppSvgIcon('folder', color: text, size: 22),
                     ),
                   ),
                   Container(width: 1, height: 25, color: lineColor(context).withOpacity(.65)),
@@ -320,7 +320,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                   remaining -= picked.length;
                                 }
                                 if (_loadingMore && remaining == 0) {
-                                  return const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator()));
+                                  return const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)));
                                 }
                                 if (_loadingMore) remaining -= 1;
                                 if (!_hasMoreDocuments && docs.isNotEmpty && remaining == 0) {

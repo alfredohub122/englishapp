@@ -50,6 +50,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.SslErrorHandler
 import android.webkit.WebView
+import android.webkit.JsResult
+import android.webkit.JsPromptResult
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.ImageView
@@ -329,6 +331,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private lateinit var findBar: LinearLayout
     private lateinit var findField: EditText
     private lateinit var tabsButton: android.widget.FrameLayout
+    private lateinit var newTabButton: View
 
     @Volatile private var currentUrl = "https://www.google.com"
     private var currentTitle = "Google"
@@ -363,6 +366,8 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var uploadFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private val uploadFileRequestCode = 0xB17
 
     private val prefs by lazy {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -560,7 +565,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), 0)
-            background = rounded(toolbarPillColor(), 24)
+            background = rounded(toolbarPillColor(), 10)
             isClickable = true
             isFocusable = true
             setOnClickListener { finishToFlutter("search") }
@@ -603,11 +608,16 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         toolbar.addView(
             titlePill,
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
             }
         )
+
+        newTabButton = actionButton("add", "Nova aba") {
+            finishToFlutter("newTab")
+        }
+        toolbar.addView(newTabButton, LinearLayout.LayoutParams(dp(38), dp(46)))
 
         tabsButton = tabCountButton(tabCount) {
             finishToFlutter("tabs")
@@ -999,6 +1009,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         settings.domStorageEnabled = !incognito
         settings.databaseEnabled = !incognito
         settings.loadsImagesAutomatically = true
+        settings.blockNetworkImage = false
         settings.loadWithOverviewMode = false
         settings.useWideViewPort = true
         settings.setSupportZoom(true)
@@ -1019,10 +1030,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         applyWebsiteDarkMode(settings)
 
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        // Chrome-compatible mode lets publishers load HTTP images/resources inside HTTPS pages
+        // while the WebView still upgrades/blocks content according to its mixed-content rules.
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         settings.mediaPlaybackRequiresUserGesture = true
-        settings.javaScriptCanOpenWindowsAutomatically = false
-        settings.setSupportMultipleWindows(false)
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(true)
         settings.allowFileAccess = false
         settings.allowContentAccess = true
 
@@ -1247,6 +1260,136 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 }
             }
 
+            // Pop-ups disparados por uma acção do utilizador são convertidos
+            // em novas abas Flutter; janelas silenciosas de anúncios são bloqueadas.
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: android.os.Message,
+            ): Boolean {
+                if (!isUserGesture || isFinishing || isFinishingWithResult) return false
+                val popupWebView = WebView(this@OrbitBrowserActivity)
+                popupWebView.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = !incognito
+                    loadsImagesAutomatically = true
+                    blockNetworkImage = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    setSupportMultipleWindows(false)
+                    allowFileAccess = false
+                    allowContentAccess = true
+                }
+                var forwarded = false
+                popupWebView.webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(
+                        popup: WebView,
+                        url: String?,
+                        favicon: Bitmap?,
+                    ) {
+                        super.onPageStarted(popup, url, favicon)
+                        val target = url.orEmpty()
+                        if (!forwarded && (target.startsWith("https://") || target.startsWith("http://"))) {
+                            forwarded = true
+                            popup.stopLoading()
+                            runOnUiThread {
+                                if (!isFinishing && !isFinishingWithResult) finishToFlutter("newTab", target)
+                                popup.post { runCatching { popup.destroy() } }
+                            }
+                        }
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        popup: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        val scheme = request.url.scheme?.lowercase(Locale.ROOT).orEmpty()
+                        if (scheme == "http" || scheme == "https" || scheme == "about") return false
+                        runOnUiThread { if (!isFinishing) openExternalUri(request.url) }
+                        return true
+                    }
+                }
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+                    popupWebView.destroy()
+                    return false
+                }
+                transport.webView = popupWebView
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onJsAlert(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult,
+            ): Boolean {
+                looplyMaterialDialogBuilder()
+                    .setTitle(hostOf(url.orEmpty()))
+                    .setMessage(message.orEmpty())
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult,
+            ): Boolean {
+                looplyMaterialDialogBuilder()
+                    .setTitle(hostOf(url.orEmpty()))
+                    .setMessage(message.orEmpty())
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult,
+            ): Boolean {
+                val input = EditText(this@OrbitBrowserActivity).apply {
+                    setText(defaultValue.orEmpty())
+                    setSelection(text.length)
+                    setTextColor(primaryText)
+                    hintTextColor = secondaryText
+                }
+                looplyMaterialDialogBuilder()
+                    .setTitle(hostOf(url.orEmpty()))
+                    .setMessage(message.orEmpty())
+                    .setView(input)
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                    .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm(input.text?.toString().orEmpty()) }
+                    .setOnCancelListener { result.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onShowFileChooser(
+                view: WebView?,
+                filePathCallback: android.webkit.ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams,
+            ): Boolean {
+                uploadFileCallback?.onReceiveValue(null)
+                uploadFileCallback = filePathCallback
+                return try {
+                    startActivityForResult(fileChooserParams.createIntent(), uploadFileRequestCode)
+                    true
+                } catch (_: Exception) {
+                    uploadFileCallback = null
+                    filePathCallback.onReceiveValue(null)
+                    false
+                }
+            }
+
             override fun onShowCustomView(
                 view: View,
                 callback: CustomViewCallback
@@ -1354,6 +1497,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
         )
     }
 
+    private fun tintNewTabButton(color: Int) {
+        if (!::newTabButton.isInitialized) return
+        val icon = (newTabButton as? ViewGroup)?.getChildAt(0) as? TextView ?: return
+        icon.compoundDrawables.filterNotNull().forEach { drawable ->
+            drawable.setColorFilter(color, PorterDuff.Mode.SRC_IN)
+        }
+    }
+
     private fun tintMenuOptionsButton(color: Int) {
         if (!::moreButton.isInitialized) return
         val icon = (moreButton as? ViewGroup)?.getChildAt(0) as? TextView ?: return
@@ -1371,7 +1522,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             else -> Color.rgb(28, 29, 30)
         }
         return MaterialAlertDialogBuilder(this, overlay)
-            .setBackground(rounded(dialogSurface, 24))
+            .setBackground(rounded(dialogSurface, 16))
     }
 
     private fun applyLooplyDialogDim(dialog: android.app.Dialog) {
@@ -1610,9 +1761,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
         menuRow("zoom_in", menuText("pageZoom", "Page zoom")) { showScaleCard(pageScale = true) }
         menuRow("print", menuText("print", "Print page")) { printPage() }
         menuRow("share", menuText("share", "Share page")) { shareAddress() }
-        menuRow("open_in_new", localizedBrowserText("Abrir no navegador externo", "Open in external browser")) {
-            openCurrentPageExternally()
-        }
         menuRow("link", localizedBrowserText("Copiar ligação limpa", "Copy clean link")) {
             copyCleanCurrentUrl()
         }
@@ -2200,7 +2348,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
             settings.setSupportMultipleWindows(false)
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Chrome-compatible mode lets publishers load HTTP images/resources inside HTTPS pages
+        // while the WebView still upgrades/blocks content according to its mixed-content rules.
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.cacheMode = if (incognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_CACHE_ELSE_NETWORK
             if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             webViewClient = object : WebViewClient() {
@@ -2472,7 +2622,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 setTextIsSelectable(true)
             }
             val scroll = ScrollView(this).apply { addView(body) }
-            MaterialAlertDialogBuilder(this)
+            looplyMaterialDialogBuilder()
                 .setTitle(localizedBrowserText("Código-fonte da página", "Page source"))
                 .setView(scroll)
                 .setPositiveButton(menuText("close", "Close"), null)
@@ -2961,18 +3111,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(send, menuText("share", "Share link")))
     }
 
-    private fun openCurrentPageExternally() {
-        if (!isSafeWebUrl(currentUrl)) return
-        try {
-            startActivity(Intent.createChooser(
-                Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)),
-                localizedBrowserText("Abrir com", "Open with"),
-            ))
-        } catch (_: Exception) {
-            showBrowserSnackbar(localizedBrowserText("Não existe uma aplicação compatível.", "No compatible app is available."))
-        }
-    }
-
     private fun copyCleanCurrentUrl() {
         val uri = runCatching { Uri.parse(currentUrl) }.getOrNull() ?: return
         val trackingKeys = setOf("fbclid", "gclid", "dclid", "_ga", "_gl", "mc_cid", "mc_eid", "ref", "ref_src", "source")
@@ -3141,9 +3279,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
             pageToolbarColor = null
             if (::toolbar.isInitialized) toolbar.setBackgroundColor(toolbarBg)
             if (::appBarContainer.isInitialized) appBarContainer.setBackgroundColor(toolbarBg)
-            if (::titlePill.isInitialized) titlePill.background = rounded(toolbarPillColor(), 24)
+            if (::titlePill.isInitialized) titlePill.background = rounded(toolbarPillColor(), 10)
             if (::titleView.isInitialized) titleView.setTextColor(toolbarText())
             tintTabCountButton(toolbarText())
+            tintNewTabButton(toolbarText())
             tintMenuOptionsButton(toolbarText())
             tintHomeButton(toolbarText())
             applySystemBars()
@@ -3177,10 +3316,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 applySystemBars()
                 toolbar.setBackgroundColor(toolbarBg)
                 appBarContainer.setBackgroundColor(toolbarBg)
-                titlePill.background = rounded(toolbarPillColor(), 24)
+                titlePill.background = rounded(toolbarPillColor(), 10)
 
                 titleView.setTextColor(toolbarText())
                 tintTabCountButton(toolbarText())
+                tintNewTabButton(toolbarText())
                 tintMenuOptionsButton(toolbarText())
                 tintHomeButton(toolbarText())
             }
@@ -3578,12 +3718,27 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
+    @Deprecated("Android WebView file picker callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == uploadFileRequestCode) {
+            val callback = uploadFileCallback
+            uploadFileCallback = null
+            callback?.onReceiveValue(
+                WebChromeClient.FileChooserParams.parseResult(resultCode, data),
+            )
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onPause() {
         persistTabState()
         super.onPause()
     }
 
     override fun onDestroy() {
+        uploadFileCallback?.onReceiveValue(null)
+        uploadFileCallback = null
         progressAnimator?.cancel()
         progressAnimator = null
         if (incognito) {

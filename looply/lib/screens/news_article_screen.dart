@@ -13,13 +13,16 @@ import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/quality_network_image.dart';
+import '../widgets/looply_popup.dart';
+import '../widgets/material_symbols.dart';
 
 /// Leitor de notícias do BrowseIt. O desenho é intencionalmente editorial:
 /// título e origem no topo, fotografia larga, texto corrido e ações fixas em baixo.
 class NewsArticleScreen extends StatefulWidget {
-  const NewsArticleScreen({super.key, required this.article});
+  const NewsArticleScreen({super.key, required this.article, this.openComments = false});
 
   final NewsArticle article;
+  final bool openComments;
 
   @override
   State<NewsArticleScreen> createState() => _NewsArticleScreenState();
@@ -27,6 +30,9 @@ class NewsArticleScreen extends StatefulWidget {
 
 class _NewsArticleScreenState extends State<NewsArticleScreen> {
   late final TextEditingController _commentController;
+  final FocusNode _commentFocusNode = FocusNode();
+  bool _commentFocused = false;
+  bool _summaryExpanded = false;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _commentsKey = GlobalKey();
   final List<_LocalArticleComment> _comments = <_LocalArticleComment>[];
@@ -38,7 +44,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   bool _loadingBody = false;
   static const MethodChannel _nativeShare = MethodChannel('looply/native_ui');
 
-  String get _safeId => base64Url.encode(utf8.encode(widget.article.id));
+  String get _encodedId => base64Url.encode(utf8.encode(widget.article.id));
+  String get _safeId => _encodedId.replaceAll('=', '');
   String get _cloudNamespace => 'news_${_stableHash(widget.article.id)}';
 
   static String _stableHash(String value) {
@@ -48,20 +55,28 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     }
     return hash.toRadixString(16).padLeft(8, '0');
   }
-  String get _storageKey => 'browseit_news_comments_$_safeId';
-  String get _reactionKey => 'browseit_news_reaction_$_safeId';
+  String get _storageKey => 'browseit_news_comments_$_encodedId';
+  String get _reactionKey => 'browseit_news_like_$_safeId';
+  String get _legacyReactionKey => 'browseit_news_reaction_$_encodedId';
 
   @override
   void initState() {
     super.initState();
     _commentController = TextEditingController();
+    _commentFocusNode.addListener(() {
+      if (mounted) setState(() => _commentFocused = _commentFocusNode.hasFocus);
+    });
     _loadLocalState();
+    if (widget.openComments) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToComments());
+    }
     if (widget.article.content.trim().length < 240) _loadPublisherBody();
   }
 
   @override
   void dispose() {
     _commentController.dispose();
+    _commentFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -78,8 +93,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             ..addAll(decoded.whereType<Map>().map((entry) => _LocalArticleComment.fromMap(Map<String, dynamic>.from(entry))));
         }
       }
-      _liked = preferences.getBool('$_reactionKey-liked') ?? false;
-      _likes = preferences.getInt('$_reactionKey-count') ?? 0;
+      _liked = preferences.getBool(_reactionKey) ?? preferences.getBool('$_legacyReactionKey-liked') ?? false;
+      _likes = preferences.getInt('browseit_news_like_count_$_safeId') ?? preferences.getInt('$_legacyReactionKey-count') ?? (_liked ? 1 : 0);
     } catch (_) {
       // A falha nas preferências nunca deve impedir a leitura da notícia.
     }
@@ -96,8 +111,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
         _likes = (remote['likes'] as num?)?.toInt() ?? (_liked ? 1 : 0);
         final preferences = await SharedPreferences.getInstance();
         await preferences.setString(_storageKey, jsonEncode(_comments.map((entry) => entry.toMap()).toList(growable: false)));
-        await preferences.setBool('$_reactionKey-liked', _liked);
-        await preferences.setInt('$_reactionKey-count', _likes);
+        await preferences.setBool(_reactionKey, _liked);
+        await preferences.setInt('browseit_news_like_count_$_safeId', _likes);
       }
     } catch (_) {
       // A sincronização é opcional; os comentários locais continuam acessíveis.
@@ -106,6 +121,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   }
 
   Future<void> _loadPublisherBody() async {
+    if (widget.article.url.startsWith('browseit://local-news/')) return;
     if (_loadingBody || _fetchedBody != null) return;
     _loadingBody = true;
     if (mounted) setState(() {});
@@ -157,15 +173,15 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
   Future<void> _toggleLike() async {
     final next = !_liked;
-    final nextCount = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30);
+    final nextCount = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30).toInt();
     setState(() {
       _liked = next;
       _likes = nextCount;
     });
     try {
       final preferences = await SharedPreferences.getInstance();
-      await preferences.setBool('$_reactionKey-liked', next);
-      await preferences.setInt('$_reactionKey-count', nextCount);
+      await preferences.setBool(_reactionKey, next);
+      await preferences.setInt('browseit_news_like_count_$_safeId', nextCount);
       await BrowseItCloudSync.writeUserData(_cloudNamespace, <String, dynamic>{
         'comments': _comments.map((entry) => entry.toMap()).toList(growable: false),
         'liked': next,
@@ -193,36 +209,76 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('Ligação copiada.')));
   }
 
-  Future<void> _showMore() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      showDragHandle: false,
-      isScrollControlled: true,
-      builder: (sheetContext) => BrowseItModalSheet(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _sheetAction(sheetContext, 'Copiar ligação', 'copy', _copyLink),
-            _sheetAction(sheetContext, 'Abrir publicação original', 'open-in-new', () => openOrbitTab(context, widget.article.url, title: widget.article.publisher)),
-            _sheetAction(sheetContext, 'Partilhar ligação', 'share', _shareLink),
-          ]),
-        ),
-      ),
+  Widget _moreMenu() => LooplyPopupMenuButton<String>(
+        tooltip: 'Mais opções',
+        icon: AppIcons.dotsThreeVertical,
+        svgIcon: 'more-vertical',
+        menuWidth: 218,
+        actions: const <LooplyPopupAction<String>>[
+          LooplyPopupAction(value: 'share', label: 'Partilhar', icon: AppIcons.redo),
+          LooplyPopupAction(value: 'copy', label: 'Copiar ligação', icon: AppIcons.copy),
+          LooplyPopupAction(value: 'original', label: 'Abrir publicação original', icon: AppIcons.link),
+        ],
+        onSelected: (value) {
+          switch (value) {
+            case 'share':
+              unawaited(_shareLink());
+              break;
+            case 'copy':
+              unawaited(_copyLink());
+              break;
+            case 'original':
+              if (!widget.article.url.startsWith('browseit://local-news/')) {
+                openOrbitTab(context, widget.article.url, title: widget.article.publisher);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Esta publicação foi criada localmente.')));
+              }
+              break;
+          }
+        },
+      );
+
+  String get _imageHeroTag => 'browseit-news-image-${_stableHash(widget.article.imageUrl ?? widget.article.id)}';
+
+  void _openFullImage() {
+    final url = widget.article.imageUrl;
+    if (url == null || url.trim().isEmpty) return;
+    Navigator.of(context).push<void>(PageRouteBuilder<void>(
+      opaque: false,
+      barrierColor: Colors.black,
+      transitionDuration: const Duration(milliseconds: 360),
+      reverseTransitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (_, __, ___) => _NewsImageViewer(url: url, heroTag: _imageHeroTag),
+      transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeInOutCubicEmphasized), child: child),
+    ));
+  }
+
+  Widget _imageWidget({required double width, required double height, required BoxFit fit}) {
+    final url = widget.article.imageUrl!;
+    final fallback = ColoredBox(color: settingsCardColor(context), child: Center(child: AppSvgIcon('image-error', color: mutedText(context), size: 34)));
+    return Hero(
+      tag: _imageHeroTag,
+      child: SizedBox(width: width, height: height, child: QualityNetworkImage(url: url, fit: fit, minWidth: 1, minHeight: 1, fallback: fallback)),
     );
   }
 
-  Widget _sheetAction(BuildContext context, String label, String icon, VoidCallback action) => ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-        leading: AppSvgIcon(icon, size: 22, color: mainText(context)),
-        title: Text(label, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
-        onTap: () {
-          Navigator.of(context).pop();
-          action();
-        },
-      );
+  Widget _commentsSection(BuildContext context, Color text, Color muted, Color surface) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(key: _commentsKey, child: Row(children: [Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w800))), Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600))])),
+      const SizedBox(height: 8),
+      if (_loadingComments)
+        const Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: BrowseItLoader(size: 22, strokeWidth: 2)))
+      else if (_comments.isEmpty)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text('Ainda não existem comentários. Sê o primeiro a comentar.', style: TextStyle(color: muted, fontSize: 13, height: 1.45)))
+      else
+        for (final comment in _comments)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 34, height: 34, decoration: BoxDecoration(color: surface, shape: BoxShape.circle), child: Center(child: AppSvgIcon('profile', color: muted, size: 19))),
+            const SizedBox(width: 11),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_publishedLabel(comment.createdAt), style: TextStyle(color: muted, fontSize: 11)), const SizedBox(height: 4), Text(comment.text, style: TextStyle(color: text, fontSize: 14, height: 1.45))])),
+          ])),
+    ]);
+  }
 
   Future<void> _scrollToComments() async {
     final target = _commentsKey.currentContext;
@@ -310,7 +366,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           ),
           title: const SizedBox.shrink(),
           actions: [
-            IconButton(tooltip: 'Mais opções', onPressed: _showMore, icon: AppSvgIcon('more', color: text, size: 23)),
+            _moreMenu(),
             const SizedBox(width: 6),
           ],
           bottom: PreferredSize(
@@ -323,113 +379,146 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 26, 20, 28),
           children: [
-            Text(article.title, style: TextStyle(color: text, fontSize: 29, height: 1.2, fontWeight: FontWeight.w800, letterSpacing: -.55)),
-            const SizedBox(height: 18),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 14,
-              runSpacing: 8,
-              children: [
-                Text(article.publisher.isEmpty ? 'BrowseIt News' : article.publisher, style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w500)),
-                Text(_publishedLabel(article.publishedAt), style: TextStyle(color: muted, fontSize: 13)),
-                GestureDetector(
-                  onTap: () => openOrbitTab(context, article.url, title: article.publisher),
-                  child: Text('Ler o original', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 28),
+            Text(article.title, style: TextStyle(color: text, fontSize: 28, height: 1.2, fontWeight: FontWeight.w800, letterSpacing: -.5)),
+            const SizedBox(height: 11),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 6, children: [
+              Text(article.publisher.isEmpty ? 'BrowseIt News' : article.publisher, style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              Text(_publishedLabel(article.publishedAt), style: TextStyle(color: muted, fontSize: 12)),
+              if (!article.url.startsWith('browseit://local-news/'))
+                GestureDetector(onTap: () => openOrbitTab(context, article.url, title: article.publisher), child: Text('Fonte original', style: TextStyle(color: accentColor(context), fontSize: 12, fontWeight: FontWeight.w700))),
+            ]),
+            if (article.summary.trim().isNotEmpty) ...[
+              const SizedBox(height: 15),
+              AnimatedSize(duration: const Duration(milliseconds: 260), curve: Curves.easeInOutCubic, child: Text(article.summary, maxLines: _summaryExpanded ? null : 3, overflow: _summaryExpanded ? TextOverflow.visible : TextOverflow.ellipsis, style: TextStyle(color: text.withOpacity(.88), fontSize: 15, height: 1.48))),
+              if (article.summary.trim().length > 140)
+                Align(alignment: Alignment.centerLeft, child: TextButton(
+                  onPressed: () => setState(() => _summaryExpanded = !_summaryExpanded),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 3), minimumSize: const Size(0, 30), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  child: Text(_summaryExpanded ? 'Ver menos' : 'Mostrar mais…', style: TextStyle(color: accentColor(context), fontSize: 13, fontWeight: FontWeight.w600)),
+                )),
+            ],
+            const SizedBox(height: 10),
             if (article.imageUrl != null && article.imageUrl!.trim().isNotEmpty)
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: QualityNetworkImage(
-                  url: article.imageUrl!,
-                  fallback: ColoredBox(
-                    color: surface,
-                    child: Center(child: AppSvgIcon('image-error', color: muted, size: 34)),
-                  ),
-                ),
-              )
+              GestureDetector(onTap: _openFullImage, child: ClipRRect(borderRadius: BorderRadius.circular(16), child: AspectRatio(aspectRatio: 16 / 9, child: _imageWidget(width: double.infinity, height: double.infinity, fit: BoxFit.cover))))
             else
-              AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: surface, child: Center(child: AppSvgIcon('article', color: muted, size: 34)))),
+              AspectRatio(aspectRatio: 16 / 9, child: ClipRRect(borderRadius: BorderRadius.circular(16), child: ColoredBox(color: surface, child: Center(child: AppSvgIcon('article', color: muted, size: 34))))),
+            const SizedBox(height: 20),
+            _commentsSection(context, text, muted, surface),
             const SizedBox(height: 22),
-            if (_loadingBody && article.content.trim().length < 240)
-              Padding(padding: const EdgeInsets.only(bottom: 14), child: Row(children: [const BrowseItLoader(size: 15, strokeWidth: 1.8), const SizedBox(width: 9), Text('A carregar o artigo da publicação…', style: TextStyle(color: muted, fontSize: 11.5))])),
-            if (paragraphs.isEmpty)
-              Text('Este feed não disponibilizou um resumo para esta publicação. Abre o original para ler o artigo completo.', style: TextStyle(color: muted, fontSize: 16, height: 1.65))
-            else
+            if (_loadingBody && article.content.trim().length < 240 && !article.url.startsWith('browseit://local-news/'))
+              Padding(padding: const EdgeInsets.only(bottom: 14), child: Row(children: [const BrowseItLoader(size: 16, strokeWidth: 2), const SizedBox(width: 9), Text('A carregar o artigo da publicação…', style: TextStyle(color: muted, fontSize: 11.5))])),
+            if (paragraphs.isNotEmpty)
               for (final paragraph in paragraphs)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  child: Text(paragraph, textAlign: TextAlign.start, style: TextStyle(color: text.withOpacity(.96), fontSize: 17, height: 1.58, letterSpacing: -.12)),
-                ),
-            const SizedBox(height: 12),
-            Material(
-              color: surface,
-              borderRadius: BorderRadius.circular(13),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(13),
-                onTap: () => openOrbitTab(context, article.url, title: article.publisher),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
-                  child: Row(children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Publicação original', style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 14)), const SizedBox(height: 4), Text(article.url, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11))])),
-                    const SizedBox(width: 10),
-                    AppSvgIcon('open-in-new', color: muted, size: 20),
-                  ]),
-                ),
-              ),
-            ),
-            const SizedBox(height: 32),
-            Container(key: _commentsKey, child: Row(children: [Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w800))), Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600))])),
-            const SizedBox(height: 8),
-            if (_loadingComments)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: BrowseItLoader(size: 22, strokeWidth: 2)))
-            else if (_comments.isEmpty)
-              Padding(padding: const EdgeInsets.symmetric(vertical: 22), child: Text('Ainda não existem comentários. Sê o primeiro a comentar.', style: TextStyle(color: muted, fontSize: 13, height: 1.45)))
-            else
-              for (final comment in _comments)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(width: 34, height: 34, decoration: BoxDecoration(color: surface, shape: BoxShape.circle), child: Center(child: AppSvgIcon('profile', color: muted, size: 19))),
-                    const SizedBox(width: 11),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_publishedLabel(comment.createdAt), style: TextStyle(color: muted, fontSize: 11)), const SizedBox(height: 4), Text(comment.text, style: TextStyle(color: text, fontSize: 14, height: 1.45))])),
-                  ]),
-                ),
+                Padding(padding: const EdgeInsets.only(bottom: 20), child: Text(paragraph, textAlign: TextAlign.start, style: TextStyle(color: text.withOpacity(.96), fontSize: 16.5, height: 1.58, letterSpacing: -.12)))
+            else if (!article.url.startsWith('browseit://local-news/'))
+              Text('Este feed não disponibilizou um resumo completo. Abre a fonte original para consultar o artigo.', style: TextStyle(color: muted, fontSize: 15, height: 1.6)),
+            if (!article.url.startsWith('browseit://local-news/')) ...[
+              const SizedBox(height: 12),
+              Material(color: surface, borderRadius: BorderRadius.circular(13), child: InkWell(
+                borderRadius: BorderRadius.circular(13), onTap: () => openOrbitTab(context, article.url, title: article.publisher),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15), child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Publicação original', style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 14)), const SizedBox(height: 4), Text(article.url, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11))])),
+                  const SizedBox(width: 10), AppSvgIcon('open-in-new', color: muted, size: 20),
+                ])),
+              )),
+            ],
             const SizedBox(height: 20),
           ],
         ),
         bottomNavigationBar: SafeArea(
           top: false,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 9),
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
             decoration: BoxDecoration(color: bg, border: Border(top: BorderSide(color: lineColor(context).withOpacity(.35), width: .7))),
             child: Row(children: [
               Expanded(
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 44, maxHeight: 104),
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
-                  decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(28)),
-                  child: Row(children: [
-                    Expanded(child: TextField(controller: _commentController, minLines: 1, maxLines: 3, textCapitalization: TextCapitalization.sentences, textInputAction: TextInputAction.send, onSubmitted: (_) => _postComment(), onChanged: (_) => setState(() {}), style: TextStyle(color: text, fontSize: 14), decoration: InputDecoration(hintText: 'Escrever um comentário...', hintStyle: TextStyle(color: muted, fontSize: 13), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero))),
-                    if (_commentController.text.trim().isNotEmpty)
-                      GestureDetector(onTap: _savingComment ? null : _postComment, child: Padding(padding: const EdgeInsets.only(left: 8), child: AppSvgIcon('send', color: accentColor(context), size: 19))),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 240), curve: Curves.easeInOutCubic,
+                  constraints: BoxConstraints(minHeight: 46, maxHeight: _commentFocused ? 118 : 54),
+                  padding: const EdgeInsets.fromLTRB(15, 6, 6, 6),
+                  decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(24)),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Expanded(child: TextField(
+                      controller: _commentController, focusNode: _commentFocusNode,
+                      minLines: 1, maxLines: _commentFocused ? 3 : 1,
+                      textCapitalization: TextCapitalization.sentences, textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _postComment(), onChanged: (_) => setState(() {}),
+                      style: TextStyle(color: text, fontSize: 14),
+                      decoration: InputDecoration(hintText: 'Escrever um comentário…', hintStyle: TextStyle(color: muted, fontSize: 13), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero),
+                    )),
+                    const SizedBox(width: 7),
+                    GestureDetector(
+                      onTap: _commentController.text.trim().isEmpty || _savingComment ? null : _postComment,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180), width: 34, height: 34,
+                        decoration: BoxDecoration(color: _commentController.text.trim().isEmpty ? muted.withOpacity(.15) : accentColor(context), shape: BoxShape.circle),
+                        child: Center(child: AppSvgIcon('send', size: 18, color: _commentController.text.trim().isEmpty ? muted : Colors.white)),
+                      ),
+                    ),
                   ]),
                 ),
               ),
-              const SizedBox(width: 10),
-              _BottomAction(icon: 'comment', label: '${_comments.length}', onTap: _scrollToComments),
-              const SizedBox(width: 8),
-              _BottomAction(icon: _liked ? 'heart-filled' : 'heart', label: '$_likes', active: _liked, onTap: _toggleLike),
-              const SizedBox(width: 8),
-              _BottomAction(icon: 'share', label: '', onTap: _shareLink),
+              AnimatedSize(duration: const Duration(milliseconds: 210), curve: Curves.easeInOutCubic, child: _commentFocused || _commentController.text.trim().isNotEmpty
+                  ? const SizedBox(width: 0)
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      const SizedBox(width: 9), _BottomAction(icon: 'comment', label: '${_comments.length}', onTap: _scrollToComments),
+                      const SizedBox(width: 7), _BottomAction(icon: _liked ? 'heart-bold' : 'heart', label: '$_likes', active: _liked, onTap: _toggleLike),
+                    ])),
             ]),
           ),
         ),
       ),
     );
   }
+}
+
+
+class _NewsImageViewer extends StatefulWidget {
+  const _NewsImageViewer({required this.url, required this.heroTag});
+  final String url;
+  final String heroTag;
+  @override
+  State<_NewsImageViewer> createState() => _NewsImageViewerState();
+}
+
+class _NewsImageViewerState extends State<_NewsImageViewer> {
+  double _dragY = 0;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: GestureDetector(
+      onVerticalDragUpdate: (details) => setState(() => _dragY = (_dragY + details.delta.dy).clamp(0, 500).toDouble()),
+      onVerticalDragEnd: (details) {
+        if (_dragY > 110 || (details.primaryVelocity ?? 0) > 900) {
+          Navigator.of(context).pop();
+        } else {
+          setState(() => _dragY = 0);
+        }
+      },
+      child: Stack(children: [
+        Positioned.fill(child: Opacity(opacity: (1 - (_dragY / 420)).clamp(.15, 1).toDouble(), child: const ColoredBox(color: Colors.black))),
+        Transform.translate(
+          offset: Offset(0, _dragY),
+          child: Center(
+            child: Hero(
+              tag: widget.heroTag,
+              child: Image.network(
+                widget.url,
+                fit: BoxFit.contain,
+                width: double.infinity,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.broken_image_outlined,
+                  color: Colors.white54,
+                  size: 46,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(top: MediaQuery.paddingOf(context).top + 10, right: 12, child: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded, color: Colors.white, size: 26))),
+      ]),
+    ),
+  );
 }
 
 
