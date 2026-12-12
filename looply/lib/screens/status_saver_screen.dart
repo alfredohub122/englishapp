@@ -130,38 +130,168 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: pageBg(context),
-        body: SafeArea(child: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(18, 15, 17, 15), child: Row(children: [
-            GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: mainText(context), size: 24)),
-            const SizedBox(width: 13),
-            Expanded(child: Text('Status Saver', style: TextStyle(color: mainText(context), fontSize: 25, fontWeight: FontWeight.w700))),
-            GestureDetector(onTap: _refresh, child: Padding(padding: const EdgeInsets.all(7), child: AppSvgIcon('refresh', color: mainText(context), size: 22))),
-          ])),
-          Expanded(child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: ColoredBox(
-              color: softColor(context),
-              child: RefreshIndicator.adaptive(onRefresh: _refresh, child: ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 28), children: [
-            Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13), border: Border.all(color: lineColor(context).withOpacity(.45))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const AppSvgIcon('status-saver', color: Color(0xFF24986D), size: 25),
-              const SizedBox(width: 11),
-              Expanded(child: Text('O BrowseIt procura automaticamente os estados guardados em cache pelo WhatsApp e WhatsApp Business. Não precisas de escolher pastas. Guarda os ficheiros antes de expirarem.', style: TextStyle(color: mutedText(context), fontSize: 12.5, height: 1.45))),
-            ])),
-            if (_loading) const Padding(padding: EdgeInsets.symmetric(vertical: 36), child: Center(child: BrowseItLoader(size: 28)))
-            else if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Column(children: [AppSvgIcon('info', color: mutedText(context), size: 27), const SizedBox(height: 9), Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12)), const SizedBox(height: 12), TextButton(onPressed: _refresh, child: const Text('Tentar novamente'))]))
-            else ...[
-              _sectionTitle('Estados disponíveis', _available.length),
-              if (_available.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text('Não foram encontrados estados em cache. Abre os estados no WhatsApp, aguarda que as imagens ou vídeos carreguem e atualiza esta tela.', style: TextStyle(color: mutedText(context), fontSize: 12.5, height: 1.4)))
-              else for (final item in _available) _statusTile(item, saved: false),
-              _sectionTitle('Guardados neste dispositivo', _saved.length),
-              if (_saved.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Text('Ainda não guardaste nenhum estado.', style: TextStyle(color: mutedText(context), fontSize: 12.5)))
-              else for (final item in _saved) _statusTile(item, saved: true),
-            ],
-          ]))),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: pageBg(context),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 15, 17, 15),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: AppSvgIcon(
+                      'back',
+                      color: mainText(context),
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Text(
+                      'Status Saver',
+                      style: TextStyle(
+                        color: mainText(context),
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: _refresh,
+                    child: Padding(
+                      padding: const EdgeInsets.all(7),
+                      child: AppSvgIcon(
+                        'refresh',
+                        color: mainText(context),
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          )),
-        ])),
-      );
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+                child: ColoredBox(
+                  color: softColor(context),
+                  child: RefreshIndicator.adaptive(
+                    onRefresh: _refresh,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(15),
+                          decoration: BoxDecoration(
+                            color: settingsCardColor(context),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: lineColor(context).withOpacity(.45),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const AppSvgIcon(
+                                'status-saver',
+                                color: Color(0xFF24986D),
+                                size: 25,
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Text(
+                                  'O BrowseIt procura automaticamente os estados guardados em cache pelo WhatsApp e WhatsApp Business. Não precisas de escolher pastas. Guarda os ficheiros antes de expirarem.',
+                                  style: TextStyle(
+                                    color: mutedText(context),
+                                    fontSize: 12.5,
+                                    height: 1.45,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 36),
+                            child: Center(
+                              child: BrowseItLoader(size: 28),
+                            ),
+                          )
+                        else if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: Column(
+                              children: [
+                                AppSvgIcon(
+                                  'info',
+                                  color: mutedText(context),
+                                  size: 27,
+                                ),
+                                const SizedBox(height: 9),
+                                Text(
+                                  _error!,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: mutedText(context),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextButton(
+                                  onPressed: _refresh,
+                                  child: const Text('Tentar novamente'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          _sectionTitle('Estados disponíveis', _available.length),
+                          if (_available.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 18),
+                              child: Text(
+                                'Não foram encontrados estados em cache. Abre os estados no WhatsApp, aguarda que as imagens ou vídeos carreguem e atualiza esta tela.',
+                                style: TextStyle(
+                                  color: mutedText(context),
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                ),
+                              ),
+                            )
+                          else
+                            for (final item in _available)
+                              _statusTile(item, saved: false),
+                          _sectionTitle('Guardados neste dispositivo', _saved.length),
+                          if (_saved.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child: Text(
+                                'Ainda não guardaste nenhum estado.',
+                                style: TextStyle(
+                                  color: mutedText(context),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            )
+                          else
+                            for (final item in _saved)
+                              _statusTile(item, saved: true),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

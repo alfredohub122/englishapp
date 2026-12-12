@@ -626,24 +626,37 @@ class TabGridCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 8, 6, 7),
               child: Row(children: [
                 if (isApp)
-                  AppMaterialIcon(tab.appScreenIcon ?? AppIcons.squaresFour, size: 17, color: muted)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 7),
+                    child: AppMaterialIcon(tab.appScreenIcon ?? AppIcons.squaresFour, size: 17, color: muted),
+                  )
                 else if (tab.isIncognito)
-                  AppMaterialIcon(AppIcons.incognito, size: 18, color: muted)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 7),
+                    child: AppMaterialIcon(AppIcons.incognito, size: 18, color: muted),
+                  )
                 else
                   AnimatedBuilder(
                     animation: browserFaviconCache,
                     builder: (context, _) {
                       final encoded = browserFaviconCache.forUrl(tab.url);
-                      if (encoded != null) {
-                        try {
-                          return Image.memory(base64Decode(encoded), width: 18, height: 18, fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => AppMaterialIcon(AppIcons.globe, color: muted, size: 17));
-                        } catch (_) {}
+                      if (encoded == null || encoded.isEmpty) return const SizedBox.shrink();
+                      try {
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 7),
+                          child: Image.memory(
+                            base64Decode(encoded),
+                            width: 18,
+                            height: 18,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                        );
+                      } catch (_) {
+                        return const SizedBox.shrink();
                       }
-                      return AppMaterialIcon(AppIcons.globe, color: muted, size: 17);
                     },
                   ),
-                const SizedBox(width: 7),
                 Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 11, fontWeight: FontWeight.w600))),
                 if (selectionMode)
                   AppMaterialIcon(selected ? AppIcons.checkCircle : AppIcons.circle, color: selected ? accentColor(context) : muted, size: 20)

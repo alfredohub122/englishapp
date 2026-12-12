@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -174,6 +176,22 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     };
   }
 
+  int _selectedFileSize(PlatformFile file) {
+    final bytes = file.bytes;
+    if (bytes != null) return bytes.length;
+
+    final path = file.path;
+    if (path == null || path.isEmpty) return 0;
+
+    try {
+      return File(path).lengthSync();
+    } on FileSystemException {
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<void> _openSelected(PlatformFile file) async {
     final path = file.path;
     if (_busy || path == null || path.isEmpty) {
@@ -347,7 +365,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                         final file = picked[remaining];
                                         return _DocumentRow(
                                           name: file.name,
-                                          subtitle: _sizeLabel(file.size),
+                                          subtitle: _sizeLabel(_selectedFileSize(file)),
                                           extension: _extensionOf(file.name, _mimeFor(file)),
                                           onTap: _busy ? null : () => _openSelected(file),
                                         );

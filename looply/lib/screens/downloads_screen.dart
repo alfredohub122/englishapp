@@ -224,55 +224,59 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         child: Scaffold(
           backgroundColor: bg,
           body: SafeArea(
-          top: false,
-          bottom: true,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: ColoredBox(
-              color: softColor(context),
-              child: CustomScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              _DownloadsSliverAppBar(
-                isSelecting: _isSelecting,
-                searchActive: _searchActive,
-                selectedCount: selectedCount,
-                searchController: _searchController,
-                searchFocusNode: _searchFocusNode,
-                onBack: _handleBack,
-                onOpenSearch: _openSearch,
-                onCloseSearch: _closeSearch,
-                onDelete: _deleteSelected,
+            top: false,
+            bottom: true,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
               ),
-              if (entries.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      AppMaterialIcon(AppIcons.downloadSimple, size: 48, color: muted),
-                      const SizedBox(height: 12),
-                      Text(
-                        _query.isEmpty ? appText('no_downloads') : appText('no_results'),
-                        style: TextStyle(color: text, fontWeight: FontWeight.w700),
-                      ),
-                      if (_query.isEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text(appText('downloads_intro'), style: TextStyle(color: muted, fontSize: 12)),
-                      ],
-                    ]),
-                  ),
-                )
-              else ...[
-                const SliverToBoxAdapter(child: SizedBox(height: 10)),
-                for (var runIndex = 0; runIndex < runs.length; runIndex++)
-                  ..._buildRunSlivers(
-                    runs[runIndex],
-                    isFirstRun: runIndex == 0,
-                    isLastRun: runIndex == runs.length - 1,
-                  ),
-                SliverPadding(padding: EdgeInsets.only(bottom: bottomInset + 24)),
-              ],
-            ],
+              child: ColoredBox(
+                color: softColor(context),
+                child: CustomScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    _DownloadsSliverAppBar(
+                      isSelecting: _isSelecting,
+                      searchActive: _searchActive,
+                      selectedCount: selectedCount,
+                      searchController: _searchController,
+                      searchFocusNode: _searchFocusNode,
+                      onBack: _handleBack,
+                      onOpenSearch: _openSearch,
+                      onCloseSearch: _closeSearch,
+                      onDelete: _deleteSelected,
+                    ),
+                    if (entries.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            AppMaterialIcon(AppIcons.downloadSimple, size: 48, color: muted),
+                            const SizedBox(height: 12),
+                            Text(
+                              _query.isEmpty ? appText('no_downloads') : appText('no_results'),
+                              style: TextStyle(color: text, fontWeight: FontWeight.w700),
+                            ),
+                            if (_query.isEmpty) ...[
+                              const SizedBox(height: 5),
+                              Text(appText('downloads_intro'), style: TextStyle(color: muted, fontSize: 12)),
+                            ],
+                          ]),
+                        ),
+                      )
+                    else ...[
+                      const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                      for (var runIndex = 0; runIndex < runs.length; runIndex++)
+                        ..._buildRunSlivers(
+                          runs[runIndex],
+                          isFirstRun: runIndex == 0,
+                          isLastRun: runIndex == runs.length - 1,
+                        ),
+                      SliverPadding(padding: EdgeInsets.only(bottom: bottomInset + 24)),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

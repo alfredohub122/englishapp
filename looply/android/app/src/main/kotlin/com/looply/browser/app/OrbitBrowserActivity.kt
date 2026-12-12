@@ -29,6 +29,9 @@ import android.util.Base64
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.PixelCopy
 import android.widget.PopupWindow
@@ -52,6 +55,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.JsResult
 import android.webkit.JsPromptResult
+import android.webkit.JavascriptInterface
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.ImageView
@@ -108,6 +112,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         const val EXTRA_TAB_COUNT = "com.looply.browser.app.orbit.TAB_COUNT"
         const val EXTRA_PREVIEW_ONLY = "com.looply.browser.app.orbit.PREVIEW_ONLY"
         const val EXTRA_MENU_LABELS_JSON = "com.looply.browser.app.orbit.MENU_LABELS_JSON"
+        private const val EXTRA_RENDERER_RECOVERY_COUNT = "com.looply.browser.app.orbit.RENDERER_RECOVERY_COUNT"
 
         const val RESULT_URL = "com.looply.browser.app.orbit.RESULT_URL"
         const val RESULT_TITLE = "com.looply.browser.app.orbit.RESULT_TITLE"
@@ -128,6 +133,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         private const val PREF_ADBLOCK_STATS = "flutter.looply_adblock_daily_history_v2"
 
         private const val STATE_WEBVIEW = "orbit.webview.state"
+        private const val STATE_RENDERER_RECOVERY = "orbit.renderer.recovery"
         private const val STATE_URL = "orbit.url"
         private const val STATE_TITLE = "orbit.title"
         private const val STATE_SCROLL_X = "orbit.scroll.x"
@@ -230,6 +236,77 @@ class OrbitBrowserActivity : AppCompatActivity() {
               } catch (_) {}
             })();
         """
+
+        // Evita que o SwipeRefreshLayout roube gestos destinados a áreas internas
+        // roláveis (Notion, editores, leitores de documentos, feeds e painéis).
+        // O documento principal continua a permitir pull-to-refresh no topo.
+        private val NESTED_SCROLL_GUARD_SCRIPT = """
+            (() => {
+              if (window.__browseItNestedScrollGuard) return;
+              window.__browseItNestedScrollGuard = true;
+              let locked = false;
+              let releaseTimer = 0;
+              const setLocked = value => {
+                value = !!value;
+                if (locked === value) return;
+                locked = value;
+                try {
+                  if (window.BrowseItTouchBridge) {
+                    window.BrowseItTouchBridge.setPullRefreshLocked(value);
+                  }
+                } catch (_) {}
+              };
+              const hasNestedScroller = eventOrTarget => {
+                try {
+                  const event = eventOrTarget && eventOrTarget.target ? eventOrTarget : null;
+                  const target = event ? event.target : eventOrTarget;
+                  const path = event && typeof event.composedPath === 'function'
+                    ? event.composedPath() : [];
+                  let candidates = path.length ? path : [];
+                  if (!candidates.length) {
+                    let node = target && target.nodeType === 1 ? target : target && target.parentElement;
+                    while (node) {
+                      candidates.push(node);
+                      const root = node.getRootNode && node.getRootNode();
+                      node = node.parentElement || (root && root.host) || null;
+                    }
+                  }
+                  for (const node of candidates) {
+                    if (!node || node.nodeType !== 1 || node === document.body || node === document.documentElement) continue;
+                    const style = window.getComputedStyle(node);
+                    const overflowY = String(style.overflowY || style.overflow || '').toLowerCase();
+                    const scrollable = /(auto|scroll|overlay)/.test(overflowY) &&
+                      node.scrollHeight > node.clientHeight + 3;
+                    if (scrollable) return true;
+                  }
+                } catch (_) {}
+                return false;
+              };
+              const begin = event => {
+                if (releaseTimer) window.clearTimeout(releaseTimer);
+                setLocked(hasNestedScroller(event));
+              };
+              const release = () => {
+                if (releaseTimer) window.clearTimeout(releaseTimer);
+                releaseTimer = window.setTimeout(() => setLocked(false), 180);
+              };
+              document.addEventListener('touchstart', e => begin(e), {capture:true, passive:true});
+              document.addEventListener('pointerdown', e => {
+                if (e.pointerType === 'touch') begin(e);
+              }, {capture:true, passive:true});
+              document.addEventListener('touchmove', e => {
+                if (!locked) setLocked(hasNestedScroller(e));
+              }, {capture:true, passive:true});
+              document.addEventListener('pointermove', e => {
+                if (e.pointerType === 'touch' && !locked) setLocked(hasNestedScroller(e.target));
+              }, {capture:true, passive:true});
+              document.addEventListener('touchend', release, {capture:true, passive:true});
+              document.addEventListener('touchcancel', release, {capture:true, passive:true});
+              document.addEventListener('pointerup', release, {capture:true, passive:true});
+              document.addEventListener('pointercancel', release, {capture:true, passive:true});
+              window.addEventListener('pagehide', () => setLocked(false), {passive:true});
+            })();
+        """.trimIndent()
 
         private val blockedHostLabels = setOf(
             "ad", "ads", "adserver", "adservice", "advertising", "banner",
@@ -361,8 +438,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     private var imagesEnabled = true
+    @Volatile private var pullRefreshLockedByPage = false
     @Volatile private var showingInternalErrorPage = false
     @Volatile private var failedNavigationUrl: String? = null
+    private var rendererWasLost = false
+    private var rendererViewDestroyed = false
     private val adBlockRules by lazy { NativeAdBlockRules.get(applicationContext).also { it.start() } }
 
     private var customView: View? = null
@@ -461,12 +541,22 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         localHtmlDocumentUri = intent.getStringExtra(EXTRA_HTML_DOCUMENT_URI)
             ?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        currentUrl = savedInstanceState?.getString(STATE_URL)
-            ?: localHtmlDocumentUri?.toString()
-            ?: intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
-            ?: "https://www.google.com"
+        val recoveringRenderer = savedInstanceState?.getBoolean(STATE_RENDERER_RECOVERY, false) == true ||
+            intent.getIntExtra(EXTRA_RENDERER_RECOVERY_COUNT, 0) > 0
+        rendererWasLost = recoveringRenderer
+        currentUrl = if (recoveringRenderer) {
+            savedInstanceState?.getString(STATE_URL)?.takeIf { it.isNotBlank() }
+                ?: intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
+                ?: localHtmlDocumentUri?.toString()
+                ?: "https://www.google.com"
+        } else {
+            savedInstanceState?.getString(STATE_URL)
+                ?: localHtmlDocumentUri?.toString()
+                ?: intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
+                ?: "https://www.google.com"
+        }
 
-        currentTitle = savedInstanceState?.getString(STATE_TITLE).orEmpty()
+        currentTitle = if (recoveringRenderer) "" else savedInstanceState?.getString(STATE_TITLE).orEmpty()
         pendingRestoredScrollX = savedInstanceState?.getInt(STATE_SCROLL_X)
         pendingRestoredScrollY = savedInstanceState?.getInt(STATE_SCROLL_Y)
         tabId = intent.getStringExtra(EXTRA_TAB_ID).orEmpty()
@@ -499,7 +589,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
             }
         )
 
-        val restored = if (savedInstanceState != null) {
+        val restored = if (recoveringRenderer) {
+            false
+        } else if (savedInstanceState != null) {
             val state = savedInstanceState.getBundle(STATE_WEBVIEW)
             state != null && webView.restoreState(state) != null
         } else {
@@ -519,12 +611,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_URL, currentUrl)
         outState.putString(STATE_TITLE, currentTitle)
-        outState.putInt(STATE_SCROLL_X, webView.scrollX)
-        outState.putInt(STATE_SCROLL_Y, webView.scrollY)
-        outState.putBundle(
-            STATE_WEBVIEW,
-            Bundle().also { webView.saveState(it) }
-        )
+        outState.putBoolean(STATE_RENDERER_RECOVERY, rendererWasLost)
+        outState.putInt(STATE_SCROLL_X, if (rendererViewDestroyed) 0 else runCatching { webView.scrollX }.getOrDefault(0))
+        outState.putInt(STATE_SCROLL_Y, if (rendererViewDestroyed) 0 else runCatching { webView.scrollY }.getOrDefault(0))
+        if (!rendererWasLost && !rendererViewDestroyed) {
+            runCatching {
+                outState.putBundle(STATE_WEBVIEW, Bundle().also { webView.saveState(it) })
+            }
+        }
     }
 
     private fun createInterface() {
@@ -576,20 +670,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
 
         faviconView = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageDrawable(
-                MaterialSymbolsRounded.bitmapDrawable(
-                    this@OrbitBrowserActivity,
-                    "search",
-                    secondaryText,
-                    dp(24),
-                )
-            )
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            visibility = View.GONE
+            contentDescription = null
         }
 
         titlePill.addView(
             faviconView,
-            LinearLayout.LayoutParams(dp(24), dp(24))
+            LinearLayout.LayoutParams(0, dp(20))
         )
 
         titleView = TextView(this).apply {
@@ -598,7 +686,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             textSize = 14f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(9), 0, 0, 0)
+            setPadding(0, 0, 0, 0)
             typeface = android.graphics.Typeface.create(
                 "sans-serif-medium",
                 android.graphics.Typeface.NORMAL
@@ -750,13 +838,16 @@ class OrbitBrowserActivity : AppCompatActivity() {
             overScrollMode = View.OVER_SCROLL_NEVER
         }
 
+        pullRefreshLockedByPage = false
         swipeRefreshLayout = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(accent)
             setProgressBackgroundColorSchemeColor(toolbarPillColor())
-            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+            setOnChildScrollUpCallback { _, _ ->
+                webView.scrollY > 0 || pullRefreshLockedByPage
+            }
             isEnabled = !previewOnly
             setOnRefreshListener {
-                if (::webView.isInitialized) reloadCurrentPage()
+                if (::webView.isInitialized && !pullRefreshLockedByPage) reloadCurrentPage()
                 else isRefreshing = false
             }
             addView(webView, ViewGroup.LayoutParams(-1, -1))
@@ -1004,8 +1095,25 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
+    private inner class PageTouchBridge {
+        @JavascriptInterface
+        fun setPullRefreshLocked(locked: Boolean) {
+            pullRefreshLockedByPage = locked
+            runOnUiThread {
+                if (!isFinishing && ::swipeRefreshLayout.isInitialized) {
+                    val enabled = !previewOnly && !locked
+                    if (!enabled && swipeRefreshLayout.isRefreshing) {
+                        swipeRefreshLayout.isRefreshing = false
+                    }
+                    swipeRefreshLayout.isEnabled = enabled
+                }
+            }
+        }
+    }
+
     private fun configureWebView() {
         adBlockRules.start()
+        webView.addJavascriptInterface(PageTouchBridge(), "BrowseItTouchBridge")
         val settings = webView.settings
 
         settings.javaScriptEnabled = true
@@ -1087,6 +1195,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     return openGoogleAuthenticationExternally(uri)
                 }
                 if (scheme == "http" || scheme == "https") return false
+                if (!request.isForMainFrame) return true
                 if (localHtmlDocumentUri != null && scheme in setOf("file", "content", "about", "data")) return false
 
                 return openExternalUri(uri)
@@ -1138,6 +1247,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             ) {
                 if (url.startsWith(INTERNAL_ERROR_BASE)) {
                     showingInternalErrorPage = true
+                    updatePageFavicon(null)
                     if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
                     hideToolbar(false)
                     setProgressSmooth(100, immediate = true)
@@ -1151,6 +1261,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 failedNavigationUrl = null
                 currentUrl = url
                 currentTitle = ""
+                updatePageFavicon(null)
+                pullRefreshLockedByPage = false
+                if (::swipeRefreshLayout.isInitialized) {
+                    swipeRefreshLayout.isRefreshing = false
+                    swipeRefreshLayout.isEnabled = !previewOnly
+                }
                 pageToolbarColor = null
                 lastScrollDirection = 0
                 accumulatedScrollDelta = 0
@@ -1166,6 +1282,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (url.startsWith(INTERNAL_ERROR_BASE) || showingInternalErrorPage) {
+                    rendererWasLost = false
+                    if (intent.getIntExtra(EXTRA_RENDERER_RECOVERY_COUNT, 0) > 0) {
+                        intent.removeExtra(EXTRA_RENDERER_RECOVERY_COUNT)
+                    }
                     if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
                     setProgressSmooth(100, immediate = true)
                     progress.visibility = View.GONE
@@ -1176,6 +1296,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
                 currentUrl = url
                 currentTitle = view.title?.takeIf { it.isNotBlank() } ?: hostOf(url)
+                rendererWasLost = false
+                if (intent.getIntExtra(EXTRA_RENDERER_RECOVERY_COUNT, 0) > 0) {
+                    intent.removeExtra(EXTRA_RENDERER_RECOVERY_COUNT)
+                }
 
                 if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
                 setProgressSmooth(100)
@@ -1184,6 +1308,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 refreshTitle()
                 updateToolbarColors()
                 view.evaluateJavascript(MEDIA_COMPATIBILITY_SCRIPT, null)
+                view.evaluateJavascript(NESTED_SCROLL_GUARD_SCRIPT, null)
                 if (desktopMode) view.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
                 if (adBlockEnabled) {
                     view.evaluateJavascript(AD_COSMETIC_FILTER_SCRIPT, null)
@@ -1239,6 +1364,55 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 }
             }
 
+            @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                // The renderer-backed WebView instance cannot be reused after this callback.
+                // Recreate the Activity once with the last URL instead of leaving a dead view
+                // attached or crashing the whole browser process.
+                if (view !== webView) {
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    runCatching { view.destroy() }
+                    return true
+                }
+                if (isFinishing || isDestroyed) return true
+
+                rendererWasLost = true
+                val recoveryCount = intent.getIntExtra(EXTRA_RENDERER_RECOVERY_COUNT, 0)
+                if (recoveryCount < 1) {
+                    val resumeUrl = runCatching { view.url }.getOrNull()
+                        ?.takeIf { it.isNotBlank() } ?: currentUrl
+                    setIntent(Intent(intent).apply {
+                        putExtra(EXTRA_URL, resumeUrl)
+                        putExtra(EXTRA_RENDERER_RECOVERY_COUNT, recoveryCount + 1)
+                    })
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    runCatching { view.removeJavascriptInterface("BrowseItTouchBridge") }
+                    runCatching { view.stopLoading() }
+                    runCatching { view.destroy() }
+                    rendererViewDestroyed = true
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) recreate()
+                    }
+                } else {
+                    // A second renderer loss in the same recovery chain is treated as
+                    // unrecoverable; return to Flutter while retaining the current URL.
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    runCatching { view.removeJavascriptInterface("BrowseItTouchBridge") }
+                    runCatching { view.stopLoading() }
+                    runCatching { view.destroy() }
+                    rendererViewDestroyed = true
+                    val result = Intent().apply {
+                        putExtra(RESULT_URL, currentUrl)
+                        putExtra(RESULT_TITLE, currentTitle)
+                        putExtra(RESULT_TAB_ID, tabId)
+                        putExtra(RESULT_ACTION, "home")
+                    }
+                    setResult(Activity.RESULT_OK, result)
+                    runOnUiThread { if (!isFinishing) finish() }
+                }
+                return true
+            }
+
             override fun onReceivedSslError(
                 view: WebView,
                 handler: SslErrorHandler,
@@ -1275,9 +1449,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             }
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
-                if (icon != null) {
-                    faviconView.setImageDrawable(BitmapDrawable(resources, icon))
-                }
+                updatePageFavicon(icon)
             }
 
             // Pop-ups disparados por uma acção do utilizador são convertidos
@@ -1290,6 +1462,27 @@ class OrbitBrowserActivity : AppCompatActivity() {
             ): Boolean {
                 if (!isUserGesture || isFinishing || isFinishingWithResult) return false
                 val popupWebView = WebView(this@OrbitBrowserActivity)
+                val popupHost = android.widget.FrameLayout(this@OrbitBrowserActivity).apply {
+                    alpha = 0f
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    isClickable = false
+                    isFocusable = false
+                }
+                popupHost.addView(
+                    popupWebView,
+                    android.widget.FrameLayout.LayoutParams(dp(1), dp(1)),
+                )
+                root.addView(popupHost, LinearLayout.LayoutParams(dp(1), dp(1)))
+                var popupForwarded = false
+                var popupDestroyed = false
+                fun destroyPopup() {
+                    if (popupDestroyed) return
+                    popupDestroyed = true
+                    (popupWebView.parent as? ViewGroup)?.removeView(popupWebView)
+                    (popupHost.parent as? ViewGroup)?.removeView(popupHost)
+                    runCatching { popupWebView.stopLoading() }
+                    runCatching { popupWebView.destroy() }
+                }
                 popupWebView.settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = !incognito
@@ -1307,7 +1500,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     userAgentString = webView.settings.userAgentString
                 }
                 CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, !incognito)
-                var forwarded = false
                 popupWebView.webViewClient = object : WebViewClient() {
                     override fun onPageStarted(
                         popup: WebView,
@@ -1317,21 +1509,21 @@ class OrbitBrowserActivity : AppCompatActivity() {
                         super.onPageStarted(popup, url, favicon)
                         val target = url.orEmpty()
                         val targetUri = runCatching { Uri.parse(target) }.getOrNull()
-                        if (!forwarded && targetUri != null && isGoogleAuthenticationUri(targetUri)) {
-                            forwarded = true
+                        if (!popupForwarded && targetUri != null && isGoogleAuthenticationUri(targetUri)) {
+                            popupForwarded = true
                             popup.stopLoading()
                             runOnUiThread {
                                 if (!isFinishing && !isFinishingWithResult) openGoogleAuthenticationExternally(targetUri)
-                                popup.post { runCatching { popup.destroy() } }
+                                popup.post { destroyPopup() }
                             }
                             return
                         }
-                        if (!forwarded && (target.startsWith("https://") || target.startsWith("http://"))) {
-                            forwarded = true
+                        if (!popupForwarded && (target.startsWith("https://") || target.startsWith("http://"))) {
+                            popupForwarded = true
                             popup.stopLoading()
                             runOnUiThread {
                                 if (!isFinishing && !isFinishingWithResult) finishToFlutter("newTab", target)
-                                popup.post { runCatching { popup.destroy() } }
+                                popup.post { destroyPopup() }
                             }
                         }
                     }
@@ -1342,20 +1534,33 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     ): Boolean {
                         val scheme = request.url.scheme?.lowercase(Locale.ROOT).orEmpty()
                         if ((scheme == "http" || scheme == "https") && request.isForMainFrame && isGoogleAuthenticationUri(request.url)) {
-                            openGoogleAuthenticationExternally(request.url)
+                            if (!popupForwarded) {
+                                popupForwarded = true
+                                runOnUiThread {
+                                    if (!isFinishing && !isFinishingWithResult) openGoogleAuthenticationExternally(request.url)
+                                    destroyPopup()
+                                }
+                            }
                             return true
                         }
                         if (scheme == "http" || scheme == "https" || scheme == "about") return false
-                        runOnUiThread { if (!isFinishing) openExternalUri(request.url) }
+                        if (!request.isForMainFrame) return true
+                        runOnUiThread {
+                            if (!isFinishing) openExternalUri(request.url)
+                            destroyPopup()
+                        }
                         return true
                     }
                 }
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
-                    popupWebView.destroy()
+                    destroyPopup()
                     return false
                 }
                 transport.webView = popupWebView
                 resultMsg.sendToTarget()
+                popupWebView.postDelayed({
+                    if (!popupForwarded && !isFinishing && !isFinishingWithResult) destroyPopup()
+                }, 15_000L)
                 return true
             }
 
@@ -1472,11 +1677,22 @@ class OrbitBrowserActivity : AppCompatActivity() {
         )
 
         webView.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
-                event.actionMasked == android.view.MotionEvent.ACTION_MOVE
-            ) {
-                lastTouchX = event.x
-                lastTouchY = event.y
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN,
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    lastTouchX = event.x
+                    lastTouchY = event.y
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    // O JS protege gestos dentro de scrollers internos; este
+                    // fallback limpa a proteção caso uma página perca touchend.
+                    webView.postDelayed({
+                        if (!isFinishing && !pullRefreshLockedByPage && ::swipeRefreshLayout.isInitialized) {
+                            swipeRefreshLayout.isEnabled = !previewOnly
+                        }
+                    }, 120L)
+                }
             }
             false
         }
@@ -1522,11 +1738,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
                         this@OrbitBrowserActivity,
                         count,
                         toolbarText(),
-                        dp(27),
+                        dp(24),
                     )
                 )
+                scaleType = ImageView.ScaleType.FIT_CENTER
             }
-            addView(icon, android.widget.FrameLayout.LayoutParams(dp(27), dp(27), Gravity.CENTER))
+            addView(icon, android.widget.FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
             setOnClickListener { onClick() }
         }
     }
@@ -1534,7 +1751,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private fun tintTabCountButton(color: Int) {
         if (!::tabsButton.isInitialized) return
         (tabsButton.getChildAt(0) as? ImageView)?.setImageDrawable(
-            MaterialSymbolsRounded.tabsCounterDrawable(this, tabCount, color, dp(27))
+            MaterialSymbolsRounded.tabsCounterDrawable(this, tabCount, color, dp(24))
         )
     }
 
@@ -1563,15 +1780,37 @@ class OrbitBrowserActivity : AppCompatActivity() {
             else -> Color.rgb(28, 29, 30)
         }
         return MaterialAlertDialogBuilder(this, overlay)
-            .setBackground(rounded(dialogSurface, 16))
+            .setBackground(rounded(dialogSurface, 20))
     }
 
     private fun applyLooplyDialogDim(dialog: android.app.Dialog) {
         dialog.window?.let { dialogWindow ->
             dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             val attributes = dialogWindow.attributes
-            attributes.dimAmount = .34f
+            attributes.dimAmount = .42f
+            attributes.width = minOf(
+                dp(540),
+                (resources.displayMetrics.widthPixels * .92f).toInt(),
+            )
+            attributes.height = WindowManager.LayoutParams.WRAP_CONTENT
             dialogWindow.attributes = attributes
+        }
+        val materialDialog = dialog as? androidx.appcompat.app.AlertDialog
+        listOf(
+            android.content.DialogInterface.BUTTON_POSITIVE,
+            android.content.DialogInterface.BUTTON_NEGATIVE,
+            android.content.DialogInterface.BUTTON_NEUTRAL,
+        ).forEach { which ->
+            materialDialog?.getButton(which)?.apply {
+                setAllCaps(false)
+                setTextColor(primaryText)
+                minHeight = dp(42)
+                setPadding(dp(12), 0, dp(12), 0)
+                typeface = android.graphics.Typeface.create(
+                    "sans-serif-medium",
+                    android.graphics.Typeface.NORMAL,
+                )
+            }
         }
     }
 
@@ -1721,6 +1960,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val menuItems = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        val animatedMenuRows = mutableListOf<View>()
         menuScroll.addView(menuItems, android.widget.FrameLayout.LayoutParams(-1, -2))
 
         // Mantém a composição compacta do menu nativo: ícone Solar à esquerda,
@@ -1770,6 +2010,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 }
             }
             menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
+            animatedMenuRows += row
         }
 
         fun menuDivider() {
@@ -1860,6 +2101,21 @@ class OrbitBrowserActivity : AppCompatActivity() {
             preferredY.coerceAtLeast(visibleFrame.top)
         }
         popup.showAtLocation(root, Gravity.TOP or Gravity.LEFT, popupX, popupY)
+        // Cada opção entra em sequência, de cima para baixo, sem deslocar
+        // o popup inteiro; o atraso pequeno entre linhas cria a cascata suave.
+        menuItems.post {
+            animatedMenuRows.forEachIndexed { index, row ->
+                row.alpha = 0f
+                row.translationY = -dp(7).toFloat()
+                row.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(index * 24L)
+                    .setDuration(180L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            }
+        }
     }
 
     private var popupWindowRef: PopupWindow? = null
@@ -2649,25 +2905,298 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun showPageSource() {
-        webView.evaluateJavascript("(function(){return document.documentElement ? document.documentElement.outerHTML : '';})();") { raw ->
-            val source = runCatching {
+        val extractionScript = """
+            (() => {
+              const html = document.documentElement ? document.documentElement.outerHTML : '';
+              const root = document.body ? document.body.cloneNode(true) : null;
+              if (!root) return JSON.stringify({html:html, markdown:''});
+              root.querySelectorAll('script,style,noscript,template,svg,nav,footer,[aria-hidden="true"]').forEach(n => n.remove());
+              const render = node => {
+                if (!node) return '';
+                if (node.nodeType === 3) return (node.nodeValue || '').replace(/\s+/g, ' ');
+                if (node.nodeType !== 1) return '';
+                const tag = (node.tagName || '').toLowerCase();
+                if (['script','style','noscript','svg','nav','footer'].includes(tag)) return '';
+                if (tag === 'br') return '\n';
+                if (tag === 'img') return ' ![' + (node.alt || 'image') + '](' + (node.src || '') + ') ';
+                if (tag === 'pre') return '\n```\n' + (node.innerText || node.textContent || '').trim() + '\n```\n\n';
+                const inside = Array.from(node.childNodes).map(render).join('').trim();
+                if (!inside) return '';
+                if (/^h[1-6]$/.test(tag)) return '\n' + '#'.repeat(Number(tag.substring(1))) + ' ' + inside + '\n\n';
+                if (tag === 'a') return '[' + inside + '](' + (node.href || '') + ')';
+                if (tag === 'strong' || tag === 'b') return '**' + inside + '**';
+                if (tag === 'em' || tag === 'i') return '*' + inside + '*';
+                if (tag === 'li') return '- ' + inside + '\n';
+                if (tag === 'blockquote') return '> ' + inside + '\n\n';
+                if (['p','div','section','article','header','main'].includes(tag)) return inside + '\n\n';
+                return inside;
+              };
+              const markdown = render(root).replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+              return JSON.stringify({html:html.slice(0,120000), markdown:markdown.slice(0,120000)});
+            })();
+        """.trimIndent()
+
+        webView.evaluateJavascript(extractionScript) { raw ->
+            val payloadString = runCatching {
                 org.json.JSONTokener(raw ?: "\"\"").nextValue() as? String
             }.getOrNull().orEmpty()
-            val display = source.take(80_000).ifBlank { "(empty document)" }
-            val body = TextView(this).apply {
-                text = display
-                textSize = 11f
-                typeface = android.graphics.Typeface.MONOSPACE
-                setTextColor(primaryText)
-                setPadding(dp(16), dp(16), dp(16), dp(16))
-                setTextIsSelectable(true)
+            val payload = runCatching { JSONObject(payloadString) }.getOrDefault(JSONObject())
+            val html = payload.optString("html").ifBlank { "<!-- documento vazio -->" }
+            val markdown = payload.optString("markdown").ifBlank { "# ${currentTitle.ifBlank { hostOf(currentUrl) }}\n\nSem conteúdo textual disponível." }
+            showPageSourceDialog(html, markdown)
+        }
+    }
+
+    private fun buildLineNumberedSource(source: String, markdown: Boolean): CharSequence {
+        val result = SpannableStringBuilder()
+        val gutter = if (dark) Color.rgb(105, 111, 120) else Color.rgb(145, 151, 160)
+        val blue = if (dark) Color.rgb(130, 185, 255) else Color.rgb(37, 93, 170)
+        val green = if (dark) Color.rgb(151, 211, 160) else Color.rgb(39, 120, 70)
+        val amber = if (dark) Color.rgb(232, 187, 126) else Color.rgb(154, 96, 25)
+        val purple = if (dark) Color.rgb(206, 160, 255) else Color.rgb(112, 65, 160)
+        val comment = if (dark) Color.rgb(125, 137, 128) else Color.rgb(116, 125, 117)
+
+        fun apply(line: String, start: Int, regex: Regex, color: Int) {
+            regex.findAll(line).forEach { match ->
+                result.setSpan(
+                    ForegroundColorSpan(color),
+                    start + match.range.first,
+                    start + match.range.last + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
             }
-            val scroll = ScrollView(this).apply { addView(body) }
-            looplyMaterialDialogBuilder()
-                .setTitle(localizedBrowserText("Código-fonte da página", "Page source"))
-                .setView(scroll)
-                .setPositiveButton(menuText("close", "Close"), null)
-                .show()
+        }
+
+        val lines = source.split('\n')
+        lines.forEachIndexed { index, line ->
+            val number = (index + 1).toString().padStart(4, ' ') + "  "
+            val numberStart = result.length
+            result.append(number)
+            result.setSpan(
+                ForegroundColorSpan(gutter),
+                numberStart,
+                result.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            val codeStart = result.length
+            result.append(line)
+            apply(line, codeStart, Regex("<!--.*?-->|/\\*.*?\\*/|//.*$"), comment)
+            if (markdown) {
+                apply(line, codeStart, Regex("^\\s{0,3}#{1,6}\\s.*$"), blue)
+                apply(line, codeStart, Regex("^\\s*(?:[-*+]\\s|\\d+\\.\\s)"), amber)
+                apply(line, codeStart, Regex("\\[[^\\]]+\\]\\([^)]+\\)"), green)
+                apply(line, codeStart, Regex("\\*\\*[^*]+\\*\\*|(?<!\\*)\\*[^*]+\\*(?!\\*)"), purple)
+                apply(line, codeStart, Regex("`[^`]+`"), green)
+                apply(line, codeStart, Regex("^\\s*>.*$"), comment)
+            } else {
+                apply(line, codeStart, Regex("</?[A-Za-z][^>]*>|<!DOCTYPE[^>]*>" , RegexOption.IGNORE_CASE), blue)
+                apply(line, codeStart, Regex("\\b[A-Za-z_:][\\w:.-]*(?=\\s*=)"), amber)
+                apply(line, codeStart, Regex("\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`[^`]*`"), green)
+                apply(line, codeStart, Regex("\\b(const|let|var|function|return|if|else|class|new|async|await|import|export|from|default|true|false|null|undefined|document|window)\\b"), purple)
+                apply(line, codeStart, Regex("\\b\\d+(?:\\.\\d+)?\\b"), amber)
+            }
+            if (index < lines.lastIndex) result.append('\n')
+        }
+        if (result.isEmpty()) result.append("(sem conteúdo)")
+        // Aplica a cor base primeiro apenas aos intervalos de código ainda sem
+        // span; as cores de sintaxe mantêm prioridade sobre este estilo.
+        return result
+    }
+
+    private fun showPageSourceDialog(html: String, markdown: String) {
+        val dialog = Dialog(this)
+        val surface = when {
+            !dark -> Color.WHITE
+            pureBlack -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
+        }
+        val codeSurface = if (dark) Color.rgb(16, 17, 19) else Color.rgb(247, 248, 250)
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(surface, 20)
+            clipToOutline = true
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(12), dp(10))
+        }
+        header.addView(
+            MaterialSymbolsRounded.textView(this, "code", primaryText, 23f, "Código-fonte"),
+            LinearLayout.LayoutParams(dp(30), dp(34)),
+        )
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(TextView(this).apply {
+            text = localizedBrowserText("Código-fonte", "Page source")
+            textSize = 16f
+            setTextColor(primaryText)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            includeFontPadding = false
+        })
+        heading.addView(TextView(this).apply {
+            text = hostOf(currentUrl)
+            textSize = 11f
+            setTextColor(secondaryText)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
+            setPadding(0, dp(3), 0, 0)
+        })
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(7) })
+
+        val codeMode = TextView(this).apply {
+            text = localizedBrowserText("Fechar", "Close")
+            textSize = 13f
+            setTextColor(primaryText)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(toolbarPillColor(), 99)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(codeMode, LinearLayout.LayoutParams(-2, dp(36)))
+        shell.addView(header, LinearLayout.LayoutParams(-1, dp(62)))
+
+        val segmented = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(5), dp(14), dp(10))
+        }
+        val contentFrame = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(codeSurface)
+        }
+        val sourceScroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val horizontalScroll = android.widget.HorizontalScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val sourceView = TextView(this).apply {
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(if (dark) Color.rgb(224, 226, 230) else Color.rgb(38, 42, 48))
+            setPadding(dp(14), dp(14), dp(22), dp(22))
+            setTextIsSelectable(true)
+            includeFontPadding = false
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        horizontalScroll.addView(sourceView, ViewGroup.LayoutParams(-2, -2))
+        sourceScroll.addView(horizontalScroll, ViewGroup.LayoutParams(-1, -2))
+        contentFrame.addView(sourceScroll, android.widget.FrameLayout.LayoutParams(-1, -1))
+
+        val preview = WebView(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(Color.WHITE)
+            settings.javaScriptEnabled = false
+            settings.domStorageEnabled = false
+            settings.loadsImagesAutomatically = true
+            settings.blockNetworkLoads = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        contentFrame.addView(preview, android.widget.FrameLayout.LayoutParams(-1, -1))
+        shell.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        var selectedMode = "html"
+        var currentDisplayedSource = html
+        val segmentViews = mutableMapOf<String, TextView>()
+        fun renderMode(mode: String) {
+            selectedMode = mode
+            val isPreview = mode == "preview"
+            preview.visibility = if (isPreview) View.VISIBLE else View.GONE
+            sourceScroll.visibility = if (isPreview) View.GONE else View.VISIBLE
+            currentDisplayedSource = if (mode == "markdown") markdown else html
+            if (!isPreview) {
+                sourceView.text = buildLineNumberedSource(currentDisplayedSource, mode == "markdown")
+                sourceScroll.scrollTo(0, 0)
+            } else if (preview.tag != html.hashCode()) {
+                preview.tag = html.hashCode()
+                preview.loadDataWithBaseURL(currentUrl, html, "text/html", "UTF-8", null)
+            }
+            segmentViews.forEach { (key, view) ->
+                val selected = key == mode
+                view.background = rounded(if (selected) toolbarPillColor() else surface, 99)
+                view.setTextColor(if (selected) primaryText else secondaryText)
+            }
+        }
+        fun segment(key: String, label: String) {
+            val item = TextView(this).apply {
+                text = label
+                textSize = 12.5f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { renderMode(key) }
+            }
+            segmentViews[key] = item
+            segmented.addView(item, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                if (key != "html") marginStart = dp(5)
+            })
+        }
+        segment("html", "HTML")
+        segment("markdown", "Markdown")
+        segment("preview", localizedBrowserText("Pré-visualizar", "Preview"))
+        shell.addView(segmented, LinearLayout.LayoutParams(-1, dp(50)))
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(14), dp(12))
+        }
+        val status = TextView(this).apply {
+            text = "HTML · ${html.length} caracteres · ${html.lineSequence().count()} linhas"
+            textSize = 11f
+            setTextColor(secondaryText)
+            includeFontPadding = false
+        }
+        footer.addView(status, LinearLayout.LayoutParams(0, dp(34), 1f))
+        val copy = TextView(this).apply {
+            text = localizedBrowserText("Copiar", "Copy")
+            textSize = 13f
+            setTextColor(primaryText)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(toolbarPillColor(), 99)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val value = if (selectedMode == "markdown") markdown else html
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("BrowseIt source", value))
+                Toast.makeText(this@OrbitBrowserActivity, menuText("copied", "Copied"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        footer.addView(copy, LinearLayout.LayoutParams(-2, dp(36)))
+        shell.addView(footer, LinearLayout.LayoutParams(-1, dp(56)))
+
+        renderMode("html")
+        dialog.setContentView(shell)
+        dialog.setOnDismissListener {
+            preview.stopLoading()
+            preview.destroy()
+        }
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
+        dialog.window?.apply {
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val attributes = attributes
+            attributes.dimAmount = .42f
+            attributes.width = minOf(dp(620), (resources.displayMetrics.widthPixels * .94f).toInt())
+            attributes.height = (resources.displayMetrics.heightPixels * .84f).toInt()
+            attributes.gravity = Gravity.CENTER
+            this.attributes = attributes
         }
     }
 
@@ -3256,11 +3785,44 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun openExternalUri(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return true
-
-        if (scheme == "http" || scheme == "https") return false
+        if (scheme == "http" || scheme == "https" || (scheme == "about" && uri.toString() == "about:blank")) return false
+        if (scheme in setOf("javascript", "data", "file", "content", "blob")) {
+            showBrowserSnackbar("Este tipo de ligação não pode ser aberto fora de uma página autorizada.")
+            return true
+        }
 
         return try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            if (scheme == "intent") {
+                val parsed = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
+                if (parsed.`package` == packageName) parsed.`package` = null
+                val fallback = parsed.getStringExtra("browser_fallback_url")
+                val resolved = parsed.resolveActivity(packageManager)
+                if (resolved != null && resolved.packageName != packageName) {
+                    startActivity(parsed)
+                } else {
+                    val fallbackUri = fallback?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                    if (fallbackUri != null && fallbackUri.scheme in setOf("http", "https") && !fallbackUri.host.isNullOrBlank()) {
+                        webView.loadUrl(fallbackUri.toString())
+                    } else {
+                        showBrowserSnackbar("Não existe uma aplicação compatível para abrir esta ligação.")
+                    }
+                }
+                return true
+            }
+
+            val external = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            val resolved = external.resolveActivity(packageManager)
+            if (resolved == null || resolved.packageName == packageName) {
+                showBrowserSnackbar("Não existe uma aplicação compatível para abrir esta ligação.")
+            } else {
+                startActivity(external)
+            }
             true
         } catch (_: Exception) {
             showBrowserSnackbar("Não existe uma aplicação compatível para abrir esta ligação.")
@@ -3367,6 +3929,24 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 .putString(PREF_ADBLOCK_STATS, json.toString())
                 .apply()
         } catch (_: Exception) {
+        }
+    }
+
+    private fun updatePageFavicon(icon: Bitmap?) {
+        if (!::faviconView.isInitialized) return
+        val validIcon = icon?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        val valid = validIcon != null
+        if (validIcon != null) {
+            faviconView.setImageDrawable(BitmapDrawable(resources, validIcon))
+        } else {
+            faviconView.setImageDrawable(null)
+        }
+        faviconView.visibility = if (valid) View.VISIBLE else View.GONE
+        (faviconView.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+            params.width = if (valid) dp(20) else 0
+            params.height = dp(20)
+            params.marginEnd = if (valid) dp(8) else 0
+            faviconView.layoutParams = params
         }
     }
 
@@ -3855,14 +4435,15 @@ class OrbitBrowserActivity : AppCompatActivity() {
             CookieManager.getInstance().setAcceptCookie(true)
         }
 
-        if (::webView.isInitialized) {
+        if (::webView.isInitialized && !rendererViewDestroyed) {
             (webView.parent as? ViewGroup)?.removeView(webView)
-            webView.stopLoading()
+            runCatching { webView.removeJavascriptInterface("BrowseItTouchBridge") }
+            runCatching { webView.stopLoading() }
             webView.webChromeClient = null
             // webViewClient não é nulável neste WebView; um client vazio
             // evita callbacks na view já destacada sem violar o tipo.
             webView.webViewClient = object : WebViewClient() {}
-            webView.destroy()
+            runCatching { webView.destroy() }
         }
 
         super.onDestroy()
