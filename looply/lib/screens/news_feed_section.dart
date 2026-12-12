@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:material_symbols_icons/symbols.dart';
 
 import '../shell/slide_up_push_route.dart';
 import '../services/news_service.dart';
@@ -15,6 +15,7 @@ import '../widgets/app_svg_icon.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/quality_network_image.dart';
+import '../widgets/looply_popup.dart';
 import 'news_article_screen.dart';
 import 'news_compose_screen.dart';
 
@@ -148,8 +149,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     }
 
     final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 360), curve: Curves.easeInOutCubicEmphasized,
+    return Container(
       padding: EdgeInsets.fromLTRB(widget.isScrolled ? 18 : 0, 4, widget.isScrolled ? 18 : 0, 5),
       decoration: BoxDecoration(color: surface),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -169,18 +169,14 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
             child: Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
               alignment: Alignment.center,
-              child: Icon(Symbols.edit_rounded, size: 21, color: mainText(context)),
+              child: AppSvgIcon('edit', size: 20, color: mainText(context)),
             ),
           ),
         ])),
         Divider(height: 1, color: lineColor(context)),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 420), reverseDuration: const Duration(milliseconds: 320),
-          switchInCurve: Curves.easeInOutCubicEmphasized, switchOutCurve: Curves.easeInOutCubic,
-          transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, .018), end: Offset.zero).animate(animation), child: child)),
-          child: Column(key: ValueKey<String>(_activeCategory), children: [
+        Column(children: [
             if (count == 0) Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
               const SizedBox(height: 8), TextButton.icon(onPressed: refresh, icon: AppSvgIcon('refresh', size: 22, color: muted), label: Text('Atualizar notícias', style: TextStyle(color: text, fontWeight: FontWeight.w500))),
@@ -196,7 +192,6 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               if (index < count - 1) Divider(height: 1, indent: 1, endIndent: 1, color: lineColor(context)),
             ],
           ]),
-        ),
       ]),
     );
   }
@@ -234,6 +229,7 @@ class _NewsTile extends StatefulWidget {
 
 class _NewsTileState extends State<_NewsTile> {
   bool _liked = false;
+  bool _faviconFailed = false;
   int _likes = 0;
   int _views = 0;
   int _comments = 0;
@@ -241,6 +237,13 @@ class _NewsTileState extends State<_NewsTile> {
 
   @override
   void initState() { super.initState(); _restore(); }
+
+  @override
+  void didUpdateWidget(covariant _NewsTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.article.url != widget.article.url) _faviconFailed = false;
+  }
+
   Future<void> _restore() async {
     final prefs = await SharedPreferences.getInstance();
     final rawComments = prefs.getString('browseit_news_comments_${base64Url.encode(utf8.encode(widget.article.id))}');
@@ -276,101 +279,185 @@ class _NewsTileState extends State<_NewsTile> {
     if (mounted) await _restore();
   }
 
+  Uri? get _articleUri => Uri.tryParse(widget.article.url);
+
   String? _faviconUrl(String rawUrl) {
     final uri = Uri.tryParse(rawUrl);
     final host = uri?.host.toLowerCase();
-    if (host == null || host.isEmpty) return null;
+    if (host == null || host.isEmpty || rawUrl.startsWith('browseit://')) return null;
     return 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
   }
 
-  Widget _publisherAvatar(BuildContext context) {
+  double _clampSize(double width, double min, double factor, double max) =>
+      (width * factor).clamp(min, max).toDouble();
+
+  Widget? _publisherAvatar(double size) {
     final favicon = _faviconUrl(widget.article.url);
-    final letter = widget.article.publisher.trim().isEmpty
-        ? 'B'
-        : widget.article.publisher.trim().substring(0, 1).toUpperCase();
+    if (favicon == null || _faviconFailed) return null;
     return ClipOval(
       child: SizedBox(
-        width: 38,
-        height: 38,
-        child: favicon == null
-            ? _avatarFallback(context, letter)
-            : QualityNetworkImage(
-                url: favicon,
-                width: 38,
-                height: 38,
-                fit: BoxFit.cover,
-                minWidth: 1,
-                minHeight: 1,
-                fallback: _avatarFallback(context, letter),
-              ),
+        width: size,
+        height: size,
+        child: QualityNetworkImage(
+          url: favicon,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          minWidth: 1,
+          minHeight: 1,
+          fallback: const SizedBox.expand(),
+          onError: () {
+            if (mounted && !_faviconFailed) {
+              setState(() => _faviconFailed = true);
+            }
+          },
+        ),
       ),
     );
   }
 
-  Widget _avatarFallback(BuildContext context, String letter) => ColoredBox(
-        color: pillColor(context),
-        child: Center(child: Text(letter, style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14))),
-      );
+  String _hostLabel() {
+    final uri = _articleUri;
+    if (uri == null || uri.host.isEmpty) return '@browseit';
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    return '@$host';
+  }
+
+  String _urlLabel() {
+    final uri = _articleUri;
+    if (uri == null || uri.host.isEmpty) return 'browseit';
+    final path = uri.path == '/' ? '' : uri.path;
+    final query = uri.hasQuery ? '?${uri.query}' : '';
+    final raw = '${uri.host}$path$query';
+    return raw.length > 62 ? '${raw.substring(0, 59)}…' : raw;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final cardWidth = math.min(screenWidth, 720.0);
+    final avatarSize = _clampSize(cardWidth, 42, .1064, 73);
+    final gap = _clampSize(cardWidth, 9, .022, 15);
+    final horizontal = _clampSize(cardWidth, 17, .0437, 30);
+    final vertical = _clampSize(cardWidth, 13, .035, 23);
     final text = mainText(context);
     final muted = mutedText(context);
-    final accent = accentColor(context);
     final summary = widget.article.summary.trim();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          _publisherAvatar(context),
-          const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 2),
-            Text('${widget.article.url.startsWith('browseit://') ? 'BrowseIt' : (Uri.tryParse(widget.article.url)?.host ?? widget.article.publisher)}  ·  ${widget.relativeDate}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11.5)),
-          ])),
-          if (widget.isBookmarked)
-            Padding(padding: const EdgeInsets.only(left: 8), child: Icon(Symbols.bookmark_rounded, size: 19, color: accent)),
-        ]),
-        const SizedBox(height: 12),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => unawaited(_open()),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(widget.article.title, style: TextStyle(color: text, fontSize: 16, height: 1.36, fontWeight: FontWeight.w500)),
-            if (summary.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(summary, style: TextStyle(color: text, fontSize: 15.5, height: 1.4)),
-            ],
-            if (widget.article.imageUrl != null && widget.article.imageUrl!.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(17),
-                child: QualityNetworkImage(
-                  url: widget.article.imageUrl!,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  fallback: ColoredBox(
-                    color: pillColor(context),
-                    child: Center(child: Icon(Symbols.image_not_supported_rounded, size: 28, color: muted)),
-                  ),
+    final publisher = widget.article.publisher.trim().isEmpty ? 'BrowseIt News' : widget.article.publisher.trim();
+    final nameSize = _clampSize(cardWidth, 15, .0378, 26);
+    final handleSize = _clampSize(cardWidth, 14, .0355, 24);
+    final copySize = _clampSize(cardWidth, 16, .0395, 27);
+    final metricSize = _clampSize(cardWidth, 13, .031, 21);
+    final iconSize = _clampSize(cardWidth, 22, .042, 29);
+    final corner = _clampSize(cardWidth, 17, .039, 27);
+    final publisherAvatar = _publisherAvatar(avatarSize);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(horizontal, vertical, horizontal, _clampSize(cardWidth, 14, .03, 20)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (publisherAvatar != null) ...[
+                publisherAvatar,
+                SizedBox(width: gap),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: _clampSize(cardWidth, 27, .045, 32)),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 7,
+                              runSpacing: 2,
+                              children: [
+                                Text(publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: nameSize, fontWeight: FontWeight.w700, letterSpacing: -.45, height: 1.15)),
+                                Text(_hostLabel(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: handleSize, fontWeight: FontWeight.w400, height: 1.15)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(widget.relativeDate, style: TextStyle(color: muted, fontSize: handleSize, height: 1.1), maxLines: 1),
+                          LooplyPopupMenuButton<String>(
+                            tooltip: 'Mais opções',
+                            menuWidth: 190,
+                            svgIcon: 'more-vertical',
+                            actions: <LooplyPopupAction<String>>[
+                              LooplyPopupAction(value: 'bookmark', label: widget.isBookmarked ? 'Remover favorito' : 'Guardar favorito', svgIcon: widget.isBookmarked ? 'bookmark-filled' : 'bookmark'),
+                              const LooplyPopupAction(value: 'share', label: 'Partilhar', svgIcon: 'share'),
+                            ],
+                            onSelected: (value) {
+                              if (value == 'bookmark') widget.onBookmark();
+                              if (value == 'share') widget.onShare();
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: _clampSize(cardWidth, 5, .0115, 8)),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => unawaited(_open()),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(widget.article.title, style: TextStyle(color: text, fontSize: copySize, fontWeight: FontWeight.w400, height: 1.32, letterSpacing: -.2)),
+                          if (summary.isNotEmpty) ...[
+                            SizedBox(height: _clampSize(cardWidth, 25, .055, 38)),
+                            Text(summary, style: TextStyle(color: text, fontSize: copySize, fontWeight: FontWeight.w400, height: 1.32, letterSpacing: -.2)),
+                          ],
+                          SizedBox(height: _clampSize(cardWidth, 25, .055, 38)),
+                          Text(_urlLabel(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: const Color(0xFF1D9BF0), fontSize: copySize, height: 1.25, letterSpacing: -.25)),
+                          if (widget.article.imageUrl != null && widget.article.imageUrl!.trim().isNotEmpty) ...[
+                            SizedBox(height: _clampSize(cardWidth, 18, .041, 28)),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(corner),
+                              child: QualityNetworkImage(
+                                url: widget.article.imageUrl!,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                minWidth: 1,
+                                minHeight: 1,
+                                preserveOriginalAspectRatio: true,
+                                fallback: SizedBox(
+                                  width: double.infinity,
+                                  child: AspectRatio(
+                                    aspectRatio: 1,
+                                    child: ColoredBox(color: pillColor(context)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: _clampSize(cardWidth, 16, .035, 24)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _FeedAction(icon: 'comment', label: _compact(_comments), color: muted, size: iconSize, labelSize: metricSize, onTap: () { unawaited(_openComments()); }),
+                        _FeedAction(icon: 'repost', label: '', color: muted, size: iconSize, labelSize: metricSize, onTap: widget.onRepost),
+                        _FeedAction(icon: _liked ? 'heart-filled' : 'heart', label: _compact(_likes), color: _liked ? const Color(0xFFE85D93) : muted, size: iconSize, labelSize: metricSize, onTap: _toggleLike),
+                        _FeedAction(icon: 'chart', label: _compact(_views), color: muted, size: iconSize, labelSize: metricSize, onTap: null),
+                        _FeedAction(icon: 'share', label: '', color: muted, size: iconSize, labelSize: metricSize, onTap: widget.onShare),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
-          ]),
+          ),
         ),
-        const SizedBox(height: 11),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _FeedAction(icon: Symbols.chat_bubble_outline_rounded, label: _compact(_comments), color: muted, onTap: () { unawaited(_openComments()); }),
-            _FeedAction(icon: Symbols.repeat_rounded, label: '', color: muted, onTap: widget.onRepost),
-            _FeedAction(icon: _liked ? Symbols.favorite_rounded : Symbols.favorite_border_rounded, label: _compact(_likes), color: _liked ? const Color(0xFFE85D93) : muted, onTap: _toggleLike),
-            _FeedAction(icon: Symbols.bar_chart_rounded, label: _compact(_views), color: muted, onTap: null),
-            _FeedAction(icon: Symbols.share_rounded, label: '', color: muted, onTap: widget.onShare),
-          ],
-        ),
-      ]),
+      ),
     );
   }
 
@@ -378,10 +465,12 @@ class _NewsTileState extends State<_NewsTile> {
 }
 
 class _FeedAction extends StatelessWidget {
-  const _FeedAction({required this.icon, required this.label, required this.color, required this.onTap});
-  final IconData icon;
+  const _FeedAction({required this.icon, required this.label, required this.color, required this.size, required this.labelSize, required this.onTap});
+  final String icon;
   final String label;
   final Color color;
+  final double size;
+  final double labelSize;
   final VoidCallback? onTap;
 
   @override
@@ -389,12 +478,12 @@ class _FeedAction extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 21, color: color),
+            AppSvgIcon(icon, size: size, color: color),
             if (label.isNotEmpty) ...[
               const SizedBox(width: 5),
-              Text(label, style: TextStyle(color: color, fontSize: 11.5)),
+              Text(label, style: TextStyle(color: color, fontSize: labelSize, height: 1)),
             ],
           ]),
         ),

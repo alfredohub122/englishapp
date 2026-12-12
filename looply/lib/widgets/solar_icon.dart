@@ -16,6 +16,7 @@ class SolarIcon extends StatefulWidget {
     required this.fallbackAsset,
     this.size = 24,
     this.color,
+    this.preserveDuotone = false,
     this.fit = BoxFit.contain,
     this.semanticLabel,
   });
@@ -24,6 +25,7 @@ class SolarIcon extends StatefulWidget {
   final String fallbackAsset;
   final double size;
   final Color? color;
+  final bool preserveDuotone;
   final BoxFit fit;
   final String? semanticLabel;
 
@@ -117,10 +119,20 @@ class _SolarIconState extends State<SolarIcon> {
 
   Widget _fallback() => SizedBox(width: widget.size, height: widget.size);
 
+  String _duotoneMarkupForTheme(String source, Brightness brightness) {
+    if (!widget.preserveDuotone || brightness != Brightness.dark) return source;
+    // Keep the Solar secondary fill/opacities, but lift the primary fill so
+    // duotone icons remain legible on the dark profile surface.
+    return source
+        .replaceAll('currentColor', '#E8E8EA')
+        .replaceAll(RegExp(r'''fill\s*=\s*["']#(?:000|000000|1c1c1e|1C1C1E)["']'''), 'fill="#E8E8EA"');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final svg = _svgMarkup;
-    if (svg == null || _failed) return _fallback();
+    final source = _svgMarkup;
+    if (source == null || _failed) return _fallback();
+    final svg = _duotoneMarkupForTheme(source, Theme.of(context).brightness);
     return SvgPicture.string(
       svg,
       width: widget.size,

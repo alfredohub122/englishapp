@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:material_symbols_icons/symbols.dart';
 
 import '../services/news_service.dart';
 import '../browser_library.dart';
@@ -16,7 +15,6 @@ import '../widgets/looply_loader.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/quality_network_image.dart';
 import '../widgets/looply_popup.dart';
-import '../widgets/material_symbols.dart';
 
 /// Leitor de notícias do BrowseIt. O desenho é intencionalmente editorial:
 /// título e origem no topo, fotografia larga, texto corrido e ações fixas em baixo.
@@ -242,13 +240,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
   Widget _moreMenu() => LooplyPopupMenuButton<String>(
         tooltip: 'Mais opções',
-        icon: AppIcons.dotsThreeVertical,
         svgIcon: 'more-vertical',
         menuWidth: 218,
         actions: const <LooplyPopupAction<String>>[
-          LooplyPopupAction(value: 'share', label: 'Partilhar', icon: AppIcons.redo),
-          LooplyPopupAction(value: 'copy', label: 'Copiar ligação', icon: AppIcons.copy),
-          LooplyPopupAction(value: 'original', label: 'Abrir publicação original', icon: AppIcons.link),
+          LooplyPopupAction(value: 'share', label: 'Partilhar', svgIcon: 'share'),
+          LooplyPopupAction(value: 'copy', label: 'Copiar ligação', svgIcon: 'copy'),
+          LooplyPopupAction(value: 'original', label: 'Abrir publicação original', svgIcon: 'open-in-new'),
         ],
         onSelected: (value) {
           switch (value) {
@@ -335,7 +332,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     );
   }
 
-  Widget _detailAction({required IconData icon, required String label, required VoidCallback onTap, bool active = false, Color? color}) {
+  Widget _detailAction({required String icon, required String label, required VoidCallback onTap, bool active = false, Color? color}) {
     final foreground = color ?? (active ? const Color(0xFFE85D93) : mutedText(context));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -343,7 +340,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 22, color: foreground),
+          AppSvgIcon(icon, size: 22, color: foreground),
           if (label.isNotEmpty) ...[
             const SizedBox(width: 5),
             Text(label, style: TextStyle(color: foreground, fontSize: 12)),
@@ -544,11 +541,11 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _detailAction(icon: Symbols.chat_bubble_outline_rounded, label: '${_comments.length}', onTap: _scrollToComments),
-                _detailAction(icon: Symbols.repeat_rounded, label: '', onTap: _repostArticle),
-                _detailAction(icon: _liked ? Symbols.favorite_rounded : Symbols.favorite_border_rounded, label: '$_likes', onTap: _toggleLike, active: _liked),
-                _detailAction(icon: isBookmarked ? Symbols.bookmark_rounded : Symbols.bookmark_border_rounded, label: '', onTap: _toggleBookmark, active: isBookmarked, color: isBookmarked ? accentColor(context) : muted),
-                _detailAction(icon: Symbols.share_rounded, label: '', onTap: _shareLink),
+                _detailAction(icon: 'comment', label: '${_comments.length}', onTap: _scrollToComments),
+                _detailAction(icon: 'repost', label: '', onTap: _repostArticle),
+                _detailAction(icon: _liked ? 'heart-filled' : 'heart', label: '$_likes', onTap: _toggleLike, active: _liked),
+                _detailAction(icon: isBookmarked ? 'bookmark-filled' : 'bookmark', label: '', onTap: _toggleBookmark, active: isBookmarked, color: isBookmarked ? accentColor(context) : muted),
+                _detailAction(icon: 'share', label: '', onTap: _shareLink),
               ],
             ),
             Divider(height: 20, color: lineColor(context).withOpacity(.55)),
@@ -637,8 +634,8 @@ class _NewsImageViewerState extends State<_NewsImageViewer> {
                 fit: BoxFit.contain,
                 minWidth: 1,
                 minHeight: 1,
-                fallback: const Icon(
-                  Icons.broken_image_outlined,
+                fallback: const AppSvgIcon(
+                  'broken-image',
                   color: Colors.white54,
                   size: 46,
                 ),
@@ -646,7 +643,18 @@ class _NewsImageViewerState extends State<_NewsImageViewer> {
             ),
           ),
         ),
-        Positioned(top: MediaQuery.paddingOf(context).top + 10, right: 12, child: IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded, color: Colors.white, size: 26))),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 10,
+          right: 12,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(context).pop(),
+            child: const Padding(
+              padding: EdgeInsets.all(10),
+              child: AppSvgIcon('close', color: Colors.white, size: 24),
+            ),
+          ),
+        ),
       ]),
     ),
   );

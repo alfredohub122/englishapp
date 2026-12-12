@@ -79,6 +79,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterFragmentActivity() {
@@ -94,6 +95,13 @@ class MainActivity : FlutterFragmentActivity() {
         private const val ORBIT_TAB_STATE_PREFS = "looply_orbit_native_tab_state_v1"
         private const val MAX_ORBIT_STATE_CHARS = 3_000_000
         private var nativeDownloadChannel: MethodChannel? = null
+        @Volatile private var activeMainActivity: WeakReference<MainActivity>? = null
+
+        /** Completes the Flutter call when a retained live WebView returns to the Flutter shell. */
+        fun completeRetainedOrbitBrowser(payload: HashMap<String, Any?>): Boolean {
+            val activity = activeMainActivity?.get() ?: return false
+            return activity.deliverRetainedOrbitBrowser(payload)
+        }
         private var nativeDownloadBridgeReady = false
         private val pendingNativeDownloadEvents = java.util.ArrayDeque<HashMap<String, Any?>>()
 
@@ -135,6 +143,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
     private val runtimePermissionRequestCode = 7401
     private var pendingOrbitBrowserResult: MethodChannel.Result? = null
+    private var pendingOrbitBrowserInstanceId: String? = null
     private var pendingDocumentsTreeResult: MethodChannel.Result? = null
     private var pendingDocumentsOffset: Int = 0
     private var pendingDocumentsLimit: Int = 80
@@ -174,6 +183,10 @@ class MainActivity : FlutterFragmentActivity() {
         val initialHtmlDocument = extractHtmlDocumentUri(intent)
         extractBrowsableUrl(intent)?.let(pendingExternalUrls::addLast)
         super.onCreate(savedInstanceState)
+        // Keep a live reference to the Flutter host while OrbitBrowserActivity
+        // is temporarily placed above it. The retained WebView returns through
+        // this exact Activity instead of being destroyed and re-created.
+        activeMainActivity = WeakReference(this)
         NativeCrashReporter.install(applicationContext)
         NativeCrashReporter.capturePreviousExit(applicationContext)
 
@@ -600,7 +613,13 @@ class MainActivity : FlutterFragmentActivity() {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        activeMainActivity = WeakReference(this)
+    }
+
     override fun onDestroy() {
+        if (activeMainActivity?.get() === this) activeMainActivity = null
         deviceAuthenticationResult?.success(false)
         deviceAuthenticationResult = null
         deviceBiometricPrompt = null
@@ -618,6 +637,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        activeMainActivity = WeakReference(this)
         setIntent(intent)
         val htmlDocument = extractHtmlDocumentUri(intent)
         if (htmlDocument != null) {
@@ -645,17 +665,46 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun openHtmlDocumentInOrbit(uri: Uri, source: Intent?): Boolean {
+        val htmlTabId = "html_${java.util.UUID.nameUUIDFromBytes(uri.toString().toByteArray()).toString()}"
+        val labelsJson = "{}"
         try {
+            // If this exact HTML document is already retained under the app
+            // shell, bring its existing WebView forward instead of opening a
+            // second copy and losing its live DOM/scroll position.
+            val retained = OrbitBrowserActivity.createRetainedResumeIntent(
+                this,
+                htmlTabId,
+                requestedIncognito = false,
+                count = 1,
+                labelsJson = labelsJson,
+            )
+            if (retained != null) {
+                startActivity(retained)
+                overridePendingTransition(0, 0)
+                return true
+            }
+
+            val instanceId = java.util.UUID.randomUUID().toString()
+            val grantFlags = (source?.flags ?: 0) and
+                (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            if (((source?.flags ?: 0) and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                runCatching { contentResolver.takePersistableUriPermission(uri, grantFlags) }
+            }
             val launch = Intent(this, OrbitBrowserActivity::class.java).apply {
+                putExtra(OrbitBrowserActivity.EXTRA_INSTANCE_ID, instanceId)
                 putExtra(OrbitBrowserActivity.EXTRA_URL, uri.toString())
                 putExtra(OrbitBrowserActivity.EXTRA_HTML_DOCUMENT_URI, uri.toString())
-                putExtra(OrbitBrowserActivity.EXTRA_TAB_ID, "html_${System.currentTimeMillis()}")
+                putExtra(OrbitBrowserActivity.EXTRA_TAB_ID, htmlTabId)
                 putExtra(OrbitBrowserActivity.EXTRA_TAB_COUNT, 1)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (grantFlags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0) {
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                }
                 data = uri
                 clipData = source?.clipData ?: ClipData.newUri(contentResolver, "HTML document", uri)
             }
             startActivity(launch)
+            overridePendingTransition(0, 0)
             return true
         } catch (error: Exception) {
             android.widget.Toast.makeText(
@@ -1070,6 +1119,14 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         if (requestCode != ORBIT_BROWSER_REQUEST_CODE) return
+        val callback = pendingOrbitBrowserResult ?: return
+        val returnedInstanceId = data?.getStringExtra(OrbitBrowserActivity.RESULT_INSTANCE_ID)
+        if (returnedInstanceId.isNullOrBlank() || returnedInstanceId != pendingOrbitBrowserInstanceId) {
+            // A retained/evicted Activity may finish after a newer tab has
+            // opened. Ignore its result instead of completing the newer call
+            // or recording a false browser-crash report.
+            return
+        }
         if (resultCode != android.app.Activity.RESULT_OK) {
             NativeCrashReporter.recordIssue(
                 context = applicationContext,
@@ -1081,9 +1138,8 @@ class MainActivity : FlutterFragmentActivity() {
             )
         }
         NativeCrashReporter.clearActiveArea(applicationContext, "browser")
-        val callback = pendingOrbitBrowserResult
         pendingOrbitBrowserResult = null
-        if (callback == null) return
+        pendingOrbitBrowserInstanceId = null
         if (resultCode == android.app.Activity.RESULT_OK) {
             callback.success(hashMapOf<String, Any?>(
                 "url" to data?.getStringExtra(OrbitBrowserActivity.RESULT_URL),
@@ -1097,6 +1153,17 @@ class MainActivity : FlutterFragmentActivity() {
         } else callback.success(hashMapOf("action" to "home"))
     }
 
+    private fun deliverRetainedOrbitBrowser(payload: HashMap<String, Any?>): Boolean {
+        val callback = pendingOrbitBrowserResult ?: return false
+        val instanceId = payload["instanceId"]?.toString()
+        if (instanceId.isNullOrBlank() || instanceId != pendingOrbitBrowserInstanceId) return false
+        pendingOrbitBrowserResult = null
+        pendingOrbitBrowserInstanceId = null
+        NativeCrashReporter.clearActiveArea(applicationContext, "browser")
+        callback.success(payload)
+        return true
+    }
+
     /**
      * Menu popup 100% nativo do Android: usa androidx.appcompat.widget.PopupMenu,
      * o mesmo componente usado nos menus de overflow do sistema. A animação de
@@ -1108,10 +1175,6 @@ class MainActivity : FlutterFragmentActivity() {
      * interativo dentro de um item de menu nativo.
      */
     private fun openNativeBrowser(call: MethodCall, result: MethodChannel.Result) {
-        if (pendingOrbitBrowserResult != null) {
-            result.error("browser_already_open", "O browser nativo já está aberto.", null)
-            return
-        }
         val rawUrl = call.argument<String>("url")?.trim().takeUnless { it.isNullOrEmpty() }
             ?: "https://www.google.com"
         val uri = runCatching { Uri.parse(rawUrl) }.getOrNull()
@@ -1119,18 +1182,64 @@ class MainActivity : FlutterFragmentActivity() {
             result.error("invalid_native_browser_url", "O endereço do browser é inválido.", null)
             return
         }
+        val requestedTabId = call.argument<String>("tabId") ?: ""
+        val requestedIncognito = call.argument<Boolean>("isIncognito") ?: false
+        val requestedTabCount = call.argument<Int>("tabCount") ?: 1
+        val labels = call.argument<Map<String, String>>("menuLabels") ?: emptyMap()
+        val labelsJson = JSONObject(labels).toString()
+
+        // If the exact same normal tab is still alive under MainActivity, bring
+        // that Activity forward instead of constructing a new WebView and
+        // reloading the current page.
+        val retainedIntent = OrbitBrowserActivity.createRetainedResumeIntent(
+            this,
+            requestedTabId,
+            requestedIncognito,
+            requestedTabCount,
+            labelsJson,
+        )
+        if (retainedIntent != null) {
+            if (pendingOrbitBrowserResult != null) {
+                result.error("browser_already_open", "O browser nativo já está aberto.", null)
+                return
+            }
+            // Keep this MethodChannel call pending until the retained Activity
+            // returns to Flutter. The same contract is used for new WebViews,
+            // so the Dart route can process its normal `home` result exactly once.
+            pendingOrbitBrowserResult = result
+            pendingOrbitBrowserInstanceId = retainedIntent.getStringExtra(OrbitBrowserActivity.EXTRA_INSTANCE_ID)
+            try {
+                NativeCrashReporter.setActiveArea(applicationContext, "browser")
+                startActivity(retainedIntent)
+                overridePendingTransition(0, 0)
+            } catch (error: Exception) {
+                pendingOrbitBrowserResult = null
+                pendingOrbitBrowserInstanceId = null
+                NativeCrashReporter.clearActiveArea(applicationContext, "browser")
+                result.error("native_browser_resume_failed", error.message, null)
+            }
+            return
+        }
+
+        if (pendingOrbitBrowserResult != null) {
+            result.error("browser_already_open", "O browser nativo já está aberto.", null)
+            return
+        }
+
+        val instanceId = java.util.UUID.randomUUID().toString()
         val intent = Intent(this, OrbitBrowserActivity::class.java).apply {
+            putExtra(OrbitBrowserActivity.EXTRA_INSTANCE_ID, instanceId)
             putExtra(OrbitBrowserActivity.EXTRA_URL, uri.toString())
-            putExtra(OrbitBrowserActivity.EXTRA_TAB_ID, call.argument<String>("tabId") ?: "")
-            putExtra(OrbitBrowserActivity.EXTRA_INCOGNITO, call.argument<Boolean>("isIncognito") ?: false)
-            putExtra(OrbitBrowserActivity.EXTRA_TAB_COUNT, call.argument<Int>("tabCount") ?: 1)
+            putExtra(OrbitBrowserActivity.EXTRA_TAB_ID, requestedTabId)
+            putExtra(OrbitBrowserActivity.EXTRA_INCOGNITO, requestedIncognito)
+            putExtra(OrbitBrowserActivity.EXTRA_TAB_COUNT, requestedTabCount)
             putExtra(OrbitBrowserActivity.EXTRA_PREVIEW_ONLY, call.argument<Boolean>("previewOnly") ?: false)
-            val labels = call.argument<Map<String, String>>("menuLabels") ?: emptyMap()
-            putExtra(OrbitBrowserActivity.EXTRA_MENU_LABELS_JSON, JSONObject(labels).toString())
+            putExtra(OrbitBrowserActivity.EXTRA_MENU_LABELS_JSON, labelsJson)
             putExtra("com.looply.browser.app.orbit.SKIP_ENTER_ANIMATION", call.argument<Boolean>("skipNativeEnterAnimation") ?: false)
             putExtra("com.looply.browser.app.orbit.FADE_ENTER_ANIMATION", call.argument<Boolean>("fadeNativeEnterTransition") ?: false)
         }
         pendingOrbitBrowserResult = result
+        pendingOrbitBrowserInstanceId = instanceId
         NativeCrashReporter.setActiveArea(applicationContext, "browser")
         try {
             startActivityForResult(intent, ORBIT_BROWSER_REQUEST_CODE)

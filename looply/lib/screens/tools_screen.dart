@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../widgets/recent_tab_previews_card.dart';
+import '../widgets/staggered_tab_item.dart';
 import 'downloads_screen.dart';
 import 'media_library_screen.dart';
 import 'documents_screen.dart';
@@ -18,9 +19,11 @@ class ToolsScreen extends StatefulWidget {
   const ToolsScreen({
     super.key,
     this.previewKeys = const <String, GlobalKey>{},
+    this.isActive = true,
   });
 
   final Map<String, GlobalKey> previewKeys;
+  final bool isActive;
   @override
   State<ToolsScreen> createState() => _ToolsScreenState();
 }
@@ -102,22 +105,30 @@ class _ToolsScreenState extends State<ToolsScreen> {
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(child: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(19, 14, 15, 12), child: Row(children: [
-          Expanded(child: Text('Ferramentas', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
-          if (!_searchOpen) GestureDetector(onTap: () { _searchController.clear(); setState(() { _searchOpen = true; _query = ''; }); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
-        ])),
-        if (_searchOpen) Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-          child: LibrarySearchField(
-            controller: _searchController,
-            hintText: 'Pesquisar ferramentas',
-            height: 40,
-            onChanged: (value) => setState(() => _query = value),
-            onBack: () {
-              _searchController.clear();
-              FocusScope.of(context).unfocus();
-              setState(() { _searchOpen = false; _query = ''; });
-            },
+        StaggeredTabItem(
+          active: widget.isActive,
+          index: 0,
+          child: Padding(padding: const EdgeInsets.fromLTRB(19, 14, 15, 12), child: Row(children: [
+            Expanded(child: Text('Ferramentas', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+            if (!_searchOpen) GestureDetector(onTap: () { _searchController.clear(); setState(() { _searchOpen = true; _query = ''; }); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
+          ])),
+        ),
+        if (_searchOpen) StaggeredTabItem(
+          active: widget.isActive,
+          index: 1,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: LibrarySearchField(
+              controller: _searchController,
+              hintText: 'Pesquisar ferramentas',
+              height: 40,
+              onChanged: (value) => setState(() => _query = value),
+              onBack: () {
+                _searchController.clear();
+                FocusScope.of(context).unfocus();
+                setState(() { _searchOpen = false; _query = ''; });
+              },
+            ),
           ),
         ),
         Expanded(
@@ -129,13 +140,13 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
                 children: [
               if (show('Recentes')) ...[
-                RecentTabPreviewsCard(previewKeys: widget.previewKeys),
+                StaggeredTabItem(active: widget.isActive, index: 2, child: RecentTabPreviewsCard(previewKeys: widget.previewKeys)),
                 const SizedBox(height: 16),
               ],
-              if (show('Música')) _musicCard(context),
+              if (show('Música')) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
               if (show('Ficheiros Downloads Música Vídeos Documentos Galeria Status Saver Calculadora Conversor Cronómetro')) ...[
                 const SizedBox(height: 16),
-                _filesCard(context),
+                StaggeredTabItem(active: widget.isActive, index: 4, child: _filesCard(context)),
               ],
                 ],
               ),

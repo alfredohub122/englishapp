@@ -17,6 +17,8 @@ class QualityNetworkImage extends StatefulWidget {
     this.fallback,
     this.width,
     this.height,
+    this.preserveOriginalAspectRatio = false,
+    this.onError,
   });
 
   final String url;
@@ -26,6 +28,8 @@ class QualityNetworkImage extends StatefulWidget {
   final Widget? fallback;
   final double? width;
   final double? height;
+  final bool preserveOriginalAspectRatio;
+  final VoidCallback? onError;
 
   @override
   State<QualityNetworkImage> createState() => _QualityNetworkImageState();
@@ -120,6 +124,7 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
           _resolved = true;
           _isLargeEnough = false;
         });
+        widget.onError?.call();
         _removeListener();
       },
     );
@@ -164,7 +169,9 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
 
     if (widget.height != null) return image;
     return AspectRatio(
-      aspectRatio: (_imageWidth / _imageHeight).clamp(.35, 3.0).toDouble(),
+      aspectRatio: widget.preserveOriginalAspectRatio
+          ? (_imageWidth / _imageHeight).toDouble()
+          : (_imageWidth / _imageHeight).clamp(.35, 3.0).toDouble(),
       child: image,
     );
   }

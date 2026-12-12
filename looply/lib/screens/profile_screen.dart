@@ -4,6 +4,7 @@ import '../shell/slide_up_push_route.dart';
 import '../auth_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/staggered_tab_item.dart';
 import 'error_reports_screen.dart';
 import 'activity_screen.dart';
 import 'auth_screen.dart';
@@ -15,7 +16,9 @@ import 'games_screen.dart';
 import 'settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.isActive = true});
+
+  final bool isActive;
 
   void _open(BuildContext context, Widget page) => Navigator.of(context).push<void>(
         BrowseItSlideUpRoute<void>(builder: (_) => page),
@@ -30,17 +33,21 @@ class ProfileScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(19, 18, 19, 30),
           children: [
-            Text('Perfil', style: TextStyle(color: text, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.6)),
+            StaggeredTabItem(active: isActive, index: 0, child: Text('Perfil', style: TextStyle(color: text, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.6))),
             const SizedBox(height: 17),
-            ValueListenableBuilder<LooplyUser?>(
-              valueListenable: authController,
-              builder: (context, user, _) => _AccountCard(
-                user: user,
-                onTap: () => _open(context, user == null ? const AuthScreen() : const SettingsScreen()),
+            StaggeredTabItem(
+              active: isActive,
+              index: 1,
+              child: ValueListenableBuilder<LooplyUser?>(
+                valueListenable: authController,
+                builder: (context, user, _) => _AccountCard(
+                  user: user,
+                  onTap: () => _open(context, user == null ? const AuthScreen() : const SettingsScreen()),
+                ),
               ),
             ),
             const SizedBox(height: 18),
-            _ProfileGroup(children: [
+            StaggeredTabItem(active: isActive, index: 2, child: _ProfileGroup(children: [
               _ProfileOption(icon: 'bookmarks', title: 'Favoritos', onTap: () => _open(context, const BookmarksScreen())),
               _ProfileOption(icon: 'history', title: 'Histórico', onTap: () => _open(context, const HistoryScreen())),
               _ProfileOption(icon: 'activity', title: 'Atividade do navegador', onTap: () => _open(context, const ActivityScreen())),
@@ -48,11 +55,11 @@ class ProfileScreen extends StatelessWidget {
               _ProfileOption(icon: 'extensions', title: 'Extensões', onTap: () => _open(context, const ExtensionsScreen())),
               _ProfileOption(icon: 'games', title: 'Jogos', onTap: () => _open(context, const GamesScreen())),
               _ProfileOption(icon: 'settings', title: 'Definições', onTap: () => _open(context, const SettingsScreen())),
-            ]),
+            ])),
             const SizedBox(height: 12),
-            _ProfileGroup(children: [
+            StaggeredTabItem(active: isActive, index: 3, child: _ProfileGroup(children: [
               _ProfileOption(icon: 'warning', title: 'Relatórios de erros', onTap: () => _open(context, const ErrorReportsScreen())),
-            ]),
+            ])),
           ],
         ),
       ),
@@ -77,7 +84,7 @@ class _AccountCard extends StatelessWidget {
           radius: 37,
           backgroundColor: lineColor(context).withOpacity(.45),
           foregroundImage: user?.photoUrl != null ? NetworkImage(user!.photoUrl!) : null,
-          child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 45) : null,
+          child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 45, preserveDuotone: true) : null,
         ),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -117,7 +124,7 @@ class _ProfileOption extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(height: 62, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 15), child: Row(children: [
-          AppSvgIcon(icon, size: 27),
+          AppSvgIcon(icon, size: 27, preserveDuotone: true),
           const SizedBox(width: 16),
           Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 15.5, fontWeight: FontWeight.w400))),
           AppSvgIcon('chevron-right', size: 19, color: mutedText(context)),

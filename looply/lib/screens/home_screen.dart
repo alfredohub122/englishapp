@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import '../shell/slide_up_push_route.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:material_symbols_icons/symbols.dart';
 
 import '../auth_service.dart';
 import '../localization.dart';
@@ -26,6 +25,7 @@ import 'media_library_screen.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/search_engine_picker.dart';
 import '../widgets/category_pill.dart';
+import '../widgets/staggered_tab_item.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -74,11 +74,12 @@ class HomeScreenState extends State<HomeScreen> {
         index: _section,
         children: [
           _HomeLanding(
+            isActive: _section == 0,
             tabCounterKey: widget.newTabButtonKey,
             onOpenTabs: widget.onOpenTabs,
           ),
-          ToolsScreen(previewKeys: widget.recentTabPreviewKeys),
-          const ProfileScreen(),
+          ToolsScreen(previewKeys: widget.recentTabPreviewKeys, isActive: _section == 1),
+          ProfileScreen(isActive: _section == 2),
         ],
       ),
       bottomNavigationBar: _PrimaryBottomBar(
@@ -91,9 +92,11 @@ class HomeScreenState extends State<HomeScreen> {
 
 class _HomeLanding extends StatefulWidget {
   const _HomeLanding({
+    required this.isActive,
     this.tabCounterKey,
     this.onOpenTabs,
   });
+  final bool isActive;
   final GlobalKey? tabCounterKey;
   final VoidCallback? onOpenTabs;
 
@@ -185,9 +188,10 @@ class _HomeLandingState extends State<_HomeLanding> {
       bottom: false,
       child: Column(
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
+          StaggeredTabItem(
+            active: widget.isActive,
+            index: 0,
+            child: Container(
             decoration: BoxDecoration(
               border: _hasScrolled
                   ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7))
@@ -263,6 +267,7 @@ class _HomeLandingState extends State<_HomeLanding> {
               ],
             ),
           ),
+          ),
           Expanded(
             child: CustomScrollView(
                 controller: _homeScroll,
@@ -271,7 +276,10 @@ class _HomeLandingState extends State<_HomeLanding> {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
                     sliver: SliverToBoxAdapter(
-                      child: _HomeSitesSection(
+                      child: StaggeredTabItem(
+                        active: widget.isActive,
+                        index: 1,
+                        child: _HomeSitesSection(
                         onOpenSite: (site) {
                           if (site.url == 'browseit://ai') {
                             Navigator.of(context).push<void>(
@@ -293,6 +301,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                           ),
                         ),
                       ),
+                      ),
                     ),
                   ),
                   SliverPersistentHeader(
@@ -301,7 +310,10 @@ class _HomeLandingState extends State<_HomeLanding> {
                       height: 52,
                       backgroundColor: bg,
                       dividerColor: line.withOpacity(_hasScrolled ? .65 : .18),
-                      child: Row(children: [
+                      child: StaggeredTabItem(
+                        active: widget.isActive,
+                        index: 2,
+                        child: Row(children: [
                         Expanded(
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
@@ -330,31 +342,34 @@ class _HomeLandingState extends State<_HomeLanding> {
                               height: 40,
                               decoration: BoxDecoration(
                                 color: pillColor(context),
-                                borderRadius: BorderRadius.circular(14),
+                                shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
-                              child: Icon(Symbols.edit_rounded, size: 21, color: mainText(context)),
+                              child: AppSvgIcon('edit', size: 20, color: mainText(context)),
                             ),
                           ),
                         ),
                       ]),
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: AnimatedPadding(
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeInOutCubic,
+                    child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         _hasScrolled ? 0 : 18,
                         18,
                         _hasScrolled ? 0 : 18,
                         0,
                       ),
-                      child: NewsFeedSection(
+                      child: StaggeredTabItem(
+                        active: widget.isActive,
+                        index: 3,
+                        child: NewsFeedSection(
                         key: _newsFeedKey,
                         isScrolled: _hasScrolled,
                         category: _newsCategory,
                         showCategoryBar: false,
+                      ),
                       ),
                     ),
                   ),

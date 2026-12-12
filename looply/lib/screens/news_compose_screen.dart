@@ -18,7 +18,6 @@ class NewsComposeScreen extends StatefulWidget {
 
 class _NewsComposeScreenState extends State<NewsComposeScreen> {
   final _title = TextEditingController();
-  final _summary = TextEditingController();
   final _content = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   String? _imagePath;
@@ -28,7 +27,6 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
   @override
   void dispose() {
     _title.dispose();
-    _summary.dispose();
     _content.dispose();
     super.dispose();
   }
@@ -69,6 +67,12 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
     return RegExp(r'^[a-z0-9]{2,5}$').hasMatch(extension) ? extension : 'jpg';
   }
 
+  String _makeSummary(String content) {
+    final normalized = content.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (normalized.length <= 220) return normalized;
+    return '${normalized.substring(0, 217).trimRight()}…';
+  }
+
   Future<void> _publish() async {
     final title = _title.text.trim();
     final content = _content.text.trim();
@@ -82,7 +86,7 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
     try {
       final article = await NewsService.publishLocalArticle(
         title: title,
-        summary: _summary.text.trim(),
+        summary: _makeSummary(content),
         content: content,
         imageUrl: _imagePath == null ? null : Uri.file(_imagePath!).toString(),
       );
@@ -137,21 +141,38 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
         title: Text('Novo artigo', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)),
         actions: [
           Padding(
+            padding: const EdgeInsets.only(right: 7, top: 8, bottom: 8),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _pickingImage ? null : _pickImage,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: _pickingImage
+                    ? BrowseItLoader(size: 17, strokeWidth: 2, color: text)
+                    : AppSvgIcon('photo', size: 19, color: text),
+              ),
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.only(right: 13, top: 8, bottom: 8),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _publishing ? null : _publish,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(horizontal: 19),
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   color: publishBackground.withOpacity(_publishing ? .65 : 1),
-                  borderRadius: BorderRadius.circular(10),
+                  shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
                 child: _publishing
-                    ? SizedBox(width: 19, height: 19, child: BrowseItLoader(size: 19, strokeWidth: 2, color: publishForeground))
-                    : Text('Publicar', style: TextStyle(color: publishForeground, fontSize: 13, fontWeight: FontWeight.w700)),
+                    ? SizedBox(width: 17, height: 17, child: BrowseItLoader(size: 17, strokeWidth: 2, color: publishForeground))
+                    : AppSvgIcon('check', size: 19, color: publishForeground),
               ),
             ),
           ),
@@ -171,17 +192,6 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, height: 1.25),
                 decoration: _decoration('Escreve o título da publicação'),
-              ),
-              Divider(color: lineColor(context).withOpacity(.65), height: 25),
-              _fieldLabel('Descrição'),
-              TextField(
-                controller: _summary,
-                maxLength: 220,
-                minLines: 2,
-                maxLines: 4,
-                textCapitalization: TextCapitalization.sentences,
-                style: TextStyle(color: text, fontSize: 15, height: 1.45),
-                decoration: _decoration('Resume a notícia em poucas linhas'),
               ),
               Divider(color: lineColor(context).withOpacity(.65), height: 25),
               _fieldLabel('Publicação'),
@@ -206,40 +216,6 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
                 ),
                 const SizedBox(height: 10),
               ],
-              Row(children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _pickingImage ? null : _pickImage,
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(13)),
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        if (_pickingImage)
-                          const BrowseItLoader(size: 19, strokeWidth: 2)
-                        else
-                          AppSvgIcon('image', size: 21, color: text),
-                        const SizedBox(width: 9),
-                        Text(_imagePath == null ? 'Adicionar imagem' : 'Alterar imagem', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
-                      ]),
-                    ),
-                  ),
-                ),
-                if (_imagePath != null) ...[
-                  const SizedBox(width: 9),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _imagePath = null),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(13)),
-                      alignment: Alignment.center,
-                      child: AppSvgIcon('trash', size: 21, color: muted),
-                    ),
-                  ),
-                ],
-              ]),
               const SizedBox(height: 16),
               Text(
                 'Esta publicação será guardada localmente neste dispositivo. Para publicação pública é necessário ligar um serviço de publicação.',

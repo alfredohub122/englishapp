@@ -307,7 +307,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           const SizedBox(height: 18),
           Row(children: [
             Expanded(child: Text('Buscar na conversa', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
-            _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: SvgPicture.asset('assets/icons/nexa/close.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(mutedText(sheetContext), BlendMode.srcIn))),
+            _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: AppSvgIcon('close', size: 20, color: mutedText(sheetContext))),
           ]),
           const SizedBox(height: 14),
           Container(
@@ -350,7 +350,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(9))),
           Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 12), child: Row(children: [
             Expanded(child: Text('${matches.length} resultado(s)', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
-            _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: SvgPicture.asset('assets/icons/nexa/close.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(mutedText(sheetContext), BlendMode.srcIn))),
+            _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: AppSvgIcon('close', size: 20, color: mutedText(sheetContext))),
           ])),
           Expanded(child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
@@ -414,7 +414,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                             ),
                           ),
                           if (controller.text.isNotEmpty)
-                            _NexaPressable(onTap: () { controller.clear(); setDialogState(() {}); }, child: SvgPicture.asset('assets/icons/nexa/close.svg', width: 18, height: 18, colorFilter: ColorFilter.mode(mutedText(dialogContext), BlendMode.srcIn))),
+                            _NexaPressable(onTap: () { controller.clear(); setDialogState(() {}); }, child: AppSvgIcon('close', size: 18, color: mutedText(dialogContext))),
                         ]),
                       ),
                     ),
@@ -571,24 +571,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   }
 
   Widget _drawerSquareAction(BuildContext context, String icon, String label, FutureOr<void> Function() onTap) {
-    final asset = switch (icon) {
-      'settings' => 'settings.svg',
-      'folder-open' => 'library.svg',
-      _ => null,
-    };
-    final iconWidget = asset == null
-        ? AppSvgIcon(icon, size: 22, color: mainText(context))
-        : SvgPicture.asset(
-            'assets/icons/nexa/$asset',
-            width: 22,
-            height: 22,
-            colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn),
-          );
     return Expanded(
       child: _BrowseItDrawerQuickAction(
         label: label,
         onTap: onTap,
-        icon: iconWidget,
+        icon: AppSvgIcon(icon, size: 22, color: mainText(context)),
       ),
     );
   }
@@ -616,12 +603,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             turns: expanded ? .5 : 0,
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
-            child: SvgPicture.asset(
-              'assets/icons/nexa/chevron_down.svg',
-              width: 14,
-              height: 14,
-              colorFilter: ColorFilter.mode(mutedText(context), BlendMode.srcIn),
-            ),
+            child: AppSvgIcon('chevron-down', size: 16, color: mutedText(context)),
           ),
         ]),
       ),
@@ -695,7 +677,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                   _NexaPressable(
                     onTap: _showAddSiteShortcut,
                     scale: .92,
-                    child: Container(width: 39, height: 39, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle, border: Border.all(color: lineColor(context).withOpacity(.6))), child: SvgPicture.asset('assets/icons/nexa/add.svg', width: 19, height: 19, colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn))),
+                    child: Container(width: 39, height: 39, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle, border: Border.all(color: lineColor(context).withOpacity(.6))), child: AppSvgIcon('plus', size: 19, color: mainText(context))),
                   ),
                 ],
               ),
@@ -798,26 +780,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   }
 
   Widget _chatActionIcon(String name, {required double size, required Color color}) {
-    final asset = switch (name) {
-      'new-chat' => 'new_chat.svg',
-      'pin' => 'pin.svg',
-      'search' => 'search.svg',
-      'close' => 'close.svg',
-      'trash' => 'trash.svg',
-      'edit' => 'pencil.svg',
-      'copy' => 'copy.svg',
-      'refresh' => 'refresh.svg',
-      'thumbs_up' => 'thumbs_up.svg',
-      'thumbs_down' => 'thumbs_down.svg',
-      _ => null,
+    final solarName = switch (name) {
+      'thumbs_up' => 'heart',
+      'thumbs_down' => 'heart-filled',
+      _ => name,
     };
-    if (asset == null) return AppSvgIcon(name, size: size, color: color);
-    return SvgPicture.asset(
-      'assets/icons/nexa/$asset',
-      width: size,
-      height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-    );
+    return AppSvgIcon(solarName, size: size, color: color);
   }
 
   Widget _sheetItem(BuildContext context, String icon, String label, String value, {bool danger = false}) {
@@ -1027,7 +995,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                       const SizedBox(width: 10),
                       _NexaPressable(
                         onTap: _closeDrawer,
-                        child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: SvgPicture.asset('assets/icons/nexa/double_chevron_right.svg', width: 16, height: 16, colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn))),
+                        child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: AppSvgIcon('chevron-right', size: 17, color: mainText(context))),
                       ),
                     ]),
                   ),
@@ -1046,7 +1014,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final newChatColor = isDark ? Colors.white : accentColor(context);
     final newChatIconColor = isDark ? Colors.black : Colors.white;
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + MediaQuery.paddingOf(context).bottom),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       child: Row(children: [
         Expanded(
           child: GestureDetector(
@@ -1059,7 +1027,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
               height: 48,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999)),
-              child: Row(children: [SvgPicture.asset('assets/icons/nexa/search.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(mutedText(context), BlendMode.srcIn)), const SizedBox(width: 10), Text('Pesquisar', style: TextStyle(color: mutedText(context), fontSize: 15))]),
+              child: Row(children: [AppSvgIcon('search', size: 20, color: mutedText(context)), const SizedBox(width: 10), Text('Pesquisar', style: TextStyle(color: mutedText(context), fontSize: 15))]),
             ),
           ),
         ),
@@ -1070,7 +1038,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           child: Container(
             width: 48, height: 48, alignment: Alignment.center,
             decoration: BoxDecoration(color: newChatColor, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 14, offset: const Offset(0, 4))]),
-            child: SvgPicture.asset('assets/icons/nexa/new_chat.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(newChatIconColor, BlendMode.srcIn)),
+            child: AppSvgIcon('new-chat', size: 20, color: newChatIconColor),
           ),
         ),
       ]),
@@ -1348,14 +1316,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         circleButton(
           label: 'Abrir conversas',
           onTap: () => unawaited(_openDrawer()),
-          icon: SvgPicture.asset('assets/icons/nexa/menu.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(color, BlendMode.srcIn)),
+          icon: AppSvgIcon('menu', size: 22, color: color),
         ),
         const Spacer(),
         circleButton(
           key: _conversationMenuKey,
           label: 'Opções da conversa',
           onTap: () => unawaited(_showHeaderMenu()),
-          icon: SvgPicture.asset('assets/icons/nexa/more_vert.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(color, BlendMode.srcIn)),
+          icon: AppSvgIcon('more-vertical', size: 22, color: color),
         ),
       ]),
     );
@@ -1566,12 +1534,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                     onTap: _showComposerActions,
                     child: Padding(
                       padding: const EdgeInsets.all(8),
-                      child: SvgPicture.asset(
-                        'assets/icons/nexa/add.svg',
-                        width: 22,
-                        height: 22,
-                        colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn),
-                      ),
+                      child: AppSvgIcon('plus', size: 22, color: mainText(context)),
                     ),
                   ),
                   const Spacer(),
@@ -1613,18 +1576,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                                 : pillColor(context),
                         shape: BoxShape.circle,
                       ),
-                      child: SvgPicture.asset(
-                        _isLoading ? 'assets/icons/nexa/pause.svg' : 'assets/icons/nexa/arrow_up.svg',
-                        width: _isLoading ? 16 : 20,
-                        height: _isLoading ? 16 : 20,
-                        colorFilter: ColorFilter.mode(
-                          _isLoading
-                              ? (isDark ? accentColor(context) : Colors.white)
-                              : hasText
-                                  ? Colors.white
-                                  : mutedText(context).withOpacity(.45),
-                          BlendMode.srcIn,
-                        ),
+                      child: AppSvgIcon(
+                        _isLoading ? 'pause' : 'arrow-up',
+                        size: _isLoading ? 16 : 20,
+                        color: _isLoading
+                            ? (isDark ? accentColor(context) : Colors.white)
+                            : hasText
+                                ? Colors.white
+                                : mutedText(context).withOpacity(.45),
                       ),
                     ),
                   ),
@@ -1632,7 +1591,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
               ),
             ]),
           ),
-          SizedBox(height: (bottomInset > 0 ? 16 : safeBottom + 16)),
+          SizedBox(height: (bottomInset > 0 ? 8 : safeBottom + 6)),
         ]),
       ),
     );
@@ -1891,21 +1850,14 @@ class _BrowseItMessageActionState extends State<_BrowseItMessageAction> {
   }
 
   Widget _iconForAction(String name, Color color) {
-    final asset = switch (name) {
-      'thumbs_up' => 'thumbs_up.svg',
-      'thumbs_down' => 'thumbs_down.svg',
-      'copy' => 'copy.svg',
-      'refresh' => 'refresh.svg',
-      _ => null,
+    final solarName = switch (name) {
+      'thumbs_up' => 'heart',
+      'thumbs_down' => 'heart-filled',
+      _ => name,
     };
-    if (asset == null) return AppSvgIcon(name, size: 16, color: color);
-    return SvgPicture.asset(
-      'assets/icons/nexa/$asset',
-      width: 16,
-      height: 16,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-    );
+    return AppSvgIcon(solarName, size: 16, color: color);
   }
+
 }
 
 class _BrowseItConversationTile extends StatefulWidget {

@@ -13,6 +13,7 @@ class AppSvgIcon extends StatelessWidget {
     this.color,
     this.fit = BoxFit.contain,
     this.semanticLabel,
+    this.preserveDuotone = false,
   });
 
   final String name;
@@ -20,6 +21,7 @@ class AppSvgIcon extends StatelessWidget {
   final Color? color;
   final BoxFit fit;
   final String? semanticLabel;
+  final bool preserveDuotone;
 
   static const Map<String, String> _solar = <String, String>{
     // Navegação e identidade.
@@ -119,7 +121,7 @@ class AppSvgIcon extends StatelessWidget {
     'pause': 'pause-bold',
     'previous': 'skip-previous-bold',
     'next': 'skip-next-bold',
-    'more': 'menu-dots-bold',
+    'more': 'menu-dots-vertical-bold-duotone',
     'more-vertical': 'menu-dots-vertical-bold-duotone',
     'pin': 'pin-linear',
     'menu': 'menu-2-linear',
@@ -181,7 +183,8 @@ class AppSvgIcon extends StatelessWidget {
         name: solarName,
         fallbackAsset: 'none',
         size: iconSize,
-        color: iconColor,
+        color: preserveDuotone ? null : iconColor,
+        preserveDuotone: preserveDuotone,
         fit: fit,
         semanticLabel: semanticLabel,
       );

@@ -11,11 +11,13 @@ class LooplyPopupAction<T> {
     required this.value,
     required this.label,
     this.icon,
+    this.svgIcon,
   });
 
   final T value;
   final String label;
   final IconData? icon;
+  final String? svgIcon;
 }
 
 /// Menu contextual flutuante, ancorado ao botão e animado como o popup HTML.
@@ -27,7 +29,7 @@ class LooplyPopupMenuButton<T> extends StatefulWidget {
     this.tooltip = 'Mais opções',
     this.icon,
     this.iconColor,
-    this.svgIcon = 'more',
+    this.svgIcon = 'more-vertical',
     this.menuWidth = 180,
   });
 
@@ -241,49 +243,63 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             for (var index = 0; index < widget.actions.length; index++) ...[
-                              SizedBox(
-                                height: 44,
-                                width: double.infinity,
-                                child: InkWell(
-                                  onTap: () => _dismiss(
-                                    selected: widget.actions[index].value,
-                                    hasSelection: true,
-                                  ),
-                                  hoverColor: pillColor(context),
-                                  splashColor: pillColor(context).withOpacity(.55),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                                    child: Row(
-                                      children: [
-                                        if (widget.actions[index].icon != null) ...[
-                                          SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: AppMaterialIcon(
-                                              widget.actions[index].icon!,
-                                              size: 19,
-                                              color: mutedText(context),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                        ],
-                                        Expanded(
-                                          child: Text(
-                                            widget.actions[index].label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: mainText(context),
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w500,
-                                            ),
+                              Builder(builder: (itemContext) {
+                                final begin = (index * .12).clamp(0.0, .72).toDouble();
+                                final itemAnimation = CurvedAnimation(
+                                  parent: _controller,
+                                  curve: Interval(begin, 1, curve: Curves.easeOutCubic),
+                                );
+                                return FadeTransition(
+                                  opacity: itemAnimation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, -.12),
+                                      end: Offset.zero,
+                                    ).animate(itemAnimation),
+                                    child: SizedBox(
+                                      height: 44,
+                                      width: double.infinity,
+                                      child: InkWell(
+                                        onTap: () => _dismiss(
+                                          selected: widget.actions[index].value,
+                                          hasSelection: true,
+                                        ),
+                                        hoverColor: pillColor(itemContext),
+                                        splashColor: pillColor(itemContext).withOpacity(.55),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                                          child: Row(
+                                            children: [
+                                              if (widget.actions[index].svgIcon != null || widget.actions[index].icon != null) ...[
+                                                SizedBox(
+                                                  width: 20,
+                                                  height: 20,
+                                                  child: widget.actions[index].svgIcon != null
+                                                      ? AppSvgIcon(widget.actions[index].svgIcon!, size: 19, color: mutedText(itemContext))
+                                                      : AppMaterialIcon(widget.actions[index].icon!, size: 19, color: mutedText(itemContext)),
+                                                ),
+                                                const SizedBox(width: 12),
+                                              ],
+                                              Expanded(
+                                                child: Text(
+                                                  widget.actions[index].label,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: mainText(itemContext),
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                      ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
+                                );
+                              }),
                               if (index != widget.actions.length - 1)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 12),
