@@ -177,9 +177,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   int _selectedFileSize(PlatformFile file) {
-    final bytes = file.bytes;
-    if (bytes != null) return bytes.length;
-
+    // file_picker 13.x / platform interface 4.5.0 não expõe `bytes`
+    // quando o seletor é chamado sem withData. O caminho temporário é a
+    // fonte compatível e evita carregar ficheiros inteiros apenas para
+    // apresentar o tamanho na lista.
     final path = file.path;
     if (path == null || path.isEmpty) return 0;
 
