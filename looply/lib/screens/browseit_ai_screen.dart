@@ -3,22 +3,26 @@ import 'dart:convert';
 import 'dart:ui' show ImageFilter;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart' show TickerCanceled;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:speech_to_text/speech_recognition_result.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 
 import '../localization.dart';
+import '../auth_service.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../services/local_ai_models_service.dart';
 import '../services/browseit_notifications.dart';
 import '../services/diagnostics_service.dart';
-import '../widgets/material_symbols.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../shell/slide_up_push_route.dart';
+import '../shell/browser_navigation.dart';
 import 'settings_screen.dart';
 import 'documents_screen.dart';
 import 'ai_models_screen.dart';
@@ -48,18 +52,22 @@ class BrowseItAiScreen extends StatefulWidget {
   State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
 }
 
-class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
+class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerProviderStateMixin {
   late final TextEditingController _controller;
   final stt.SpeechToText _speech = stt.SpeechToText();
   bool _isSpeechListening = false;
   bool _speechAutoSubmit = false;
   String _speechBaseText = '';
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  final GlobalKey _headerMenuAnchorKey = GlobalKey();
-  late final FocusNode _composerFocusNode;
+  late final AnimationController _drawerController;
+  final FocusNode _inputFocus = FocusNode();
+  final GlobalKey _conversationMenuKey = GlobalKey();
+  final GlobalKey _composerKey = GlobalKey();
   bool _pinnedExpanded = true;
-  bool _allExpanded = true;
-  String? _currentConversationTitle;
+  bool _recentExpanded = true;
+  bool _shortcutsExpanded = true;
+  final Map<int, bool> _messageLiked = <int, bool>{};
+  final Map<int, bool> _messageDisliked = <int, bool>{};
+  double _composerHeight = 128;
   late Future<List<Map<String, dynamic>>> _historyFuture;
   String? _currentConversationId;
   bool _isCurrentConversationPinned = false;
@@ -75,7 +83,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
   void initState() {
     super.initState();
     _controller = TextEditingController();
-    _composerFocusNode = FocusNode()..addListener(_onComposerFocusChanged);
+    _drawerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      value: 0,
+    );
+    _inputFocus.addListener(_onComposerFocusChanged);
     _historyFuture = _loadConversations();
 
     final initial = widget.initialQuery.trim();
@@ -108,8 +121,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     _streamUpdateTimer?.cancel();
     _streamBuffer.clear();
     _controller.dispose();
-    _composerFocusNode.removeListener(_onComposerFocusChanged);
-    _composerFocusNode.dispose();
+    _inputFocus.removeListener(_onComposerFocusChanged);
+    _inputFocus.dispose();
+    _drawerController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -145,7 +159,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     if (_isLoading) {
       await LocalAiModelsService.stopGeneration();
       if (LocalAiModelsService.isGenerating) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('generation_stopping'))));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A IA ainda está a parar a resposta anterior. Tenta novamente dentro de alguns segundos.')));
         return;
       }
     }
@@ -158,10 +172,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     _controller.clear();
     setState(() {
       _messages.clear();
+      _messageLiked.clear();
+      _messageDisliked.clear();
       _isLoading = false;
     });
     _currentConversationId = null;
-    _currentConversationTitle = null;
     _isCurrentConversationPinned = false;
   }
 
@@ -194,7 +209,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
       _currentConversationId ??= DateTime.now().microsecondsSinceEpoch.toString();
       final snapshot = <String, Object>{
         'id': _currentConversationId!,
-        'title': (_currentConversationTitle ?? entries.firstWhere((m) => m.role == _AiChatRole.user, orElse: () => entries.first).text).trim(),
+        'title': (entries.firstWhere((m) => m.role == _AiChatRole.user, orElse: () => entries.first).text).trim(),
         'updatedAt': DateTime.now().toIso8601String(),
         'pinned': _isCurrentConversationPinned,
         'messages': entries.map((m) => <String, String>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList(growable: false),
@@ -226,6 +241,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     _streamUpdateTimer = null;
     _streamBuffer.clear();
     setState(() {
+      _messageLiked.clear();
+      _messageDisliked.clear();
       _messages
         ..clear()
         ..addAll(rawMessages.whereType<Map>().map((message) => _AiChatMessage(
@@ -235,15 +252,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
       _isLoading = false;
     });
     _currentConversationId = item['id']?.toString();
-    _currentConversationTitle = item['title']?.toString();
     _isCurrentConversationPinned = item['pinned'] == true;
-    _scaffoldKey.currentState?.closeDrawer();
+    await _closeDrawer();
     _scrollToBottom();
   }
 
   Future<void> _togglePinnedConversation() async {
     if (_messages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('empty_pin_message'))));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ainda não existe uma conversa para fixar.')));
       return;
     }
     await _saveConversation();
@@ -271,81 +287,201 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
   }
 
   Future<void> _searchInConversation() async {
-    if (_messages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('empty_search_message'))));
-      return;
-    }
+    if (_messages.isEmpty) return;
     final searchController = TextEditingController();
-    final query = await showDialog<String>(
+    final query = await showModalBottomSheet<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: popupSurfaceColor(dialogContext),
-        surfaceTintColor: Colors.transparent,
-        title: Text(appText('search_in_conversation'), style: TextStyle(color: mainText(dialogContext))),
-        content: TextField(
-          controller: searchController,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-          style: TextStyle(color: mainText(dialogContext)),
-          decoration: InputDecoration(hintText: appText('search_message_hint'), hintStyle: TextStyle(color: mutedText(dialogContext))),
+      backgroundColor: popupSurfaceColor(context),
+      barrierColor: Colors.black.withOpacity(.38),
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          18, 12, 18, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(appText('cancel'))),
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(searchController.text), child: Text(appText('search'))),
-        ],
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(9))),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: Text('Buscar na conversa', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
+            _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: SvgPicture.asset('assets/icons/nexa/close.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(mutedText(sheetContext), BlendMode.srcIn))),
+          ]),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(16)),
+            child: TextField(
+              controller: searchController,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (value) => Navigator.of(sheetContext).pop(value),
+              style: TextStyle(color: mainText(sheetContext), fontSize: 15),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                hintText: 'Pesquisar mensagem',
+                hintStyle: TextStyle(color: mutedText(sheetContext)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _NexaTextAction(label: 'Pesquisar', primary: true, onTap: () => Navigator.of(sheetContext).pop(searchController.text)),
+        ]),
       ),
     );
     searchController.dispose();
     if (query == null || query.trim().isEmpty || !mounted) return;
     final needle = query.trim().toLowerCase();
     final matches = _messages.where((message) => message.text.toLowerCase().contains(needle)).toList(growable: false);
-    if (matches.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('empty_search_results'))));
-      return;
-    }
-    await showDialog<void>(
+    if (matches.isEmpty) return;
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: popupSurfaceColor(dialogContext),
-        surfaceTintColor: Colors.transparent,
-        title: Text('${matches.length} ${appText('search_results')}', style: TextStyle(color: mainText(dialogContext))),
-        content: SizedBox(
-          width: 360,
-          height: 300,
-          child: ListView.separated(
+      backgroundColor: popupSurfaceColor(context),
+      barrierColor: Colors.black.withOpacity(.38),
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .66,
+        child: Column(children: [
+          const SizedBox(height: 12),
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(9))),
+          Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 12), child: Row(children: [
+            Expanded(child: Text('${matches.length} resultado(s)', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
+            _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: SvgPicture.asset('assets/icons/nexa/close.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(mutedText(sheetContext), BlendMode.srcIn))),
+          ])),
+          Expanded(child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
             itemCount: matches.length,
-            separatorBuilder: (_, __) => Divider(color: lineColor(dialogContext)),
-            itemBuilder: (context, index) => Text(matches[index].text, style: TextStyle(color: mainText(context), fontSize: 13, height: 1.4)),
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(appText('close')))],
+            separatorBuilder: (_, __) => Divider(color: lineColor(sheetContext).withOpacity(.6), height: 18),
+            itemBuilder: (ctx, index) => SelectableText(matches[index].text, style: TextStyle(color: mainText(ctx), fontSize: 13.5, height: 1.45)),
+          )),
+        ]),
       ),
     );
   }
 
+  Future<void> _searchSavedConversations() async {
+    final saved = await _historyFuture;
+    if (!mounted) return;
+    final controller = TextEditingController();
+    final selected = await showGeneralDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Fechar pesquisa',
+      barrierColor: Colors.black.withOpacity(.35),
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final query = controller.text.trim().toLowerCase();
+          final matches = saved.where((item) {
+            final title = item['title']?.toString().toLowerCase() ?? '';
+            final messages = item['messages'];
+            final content = messages is List
+                ? messages.whereType<Map>().map((m) => m['text']?.toString() ?? '').join(' ').toLowerCase()
+                : '';
+            return query.isEmpty || title.contains(query) || content.contains(query);
+          }).toList(growable: false);
+          return Material(
+            color: pageBg(dialogContext),
+            child: SafeArea(
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Row(children: [
+                    _NexaPressable(
+                      onTap: () => Navigator.of(dialogContext).pop(),
+                      child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(dialogContext), shape: BoxShape.circle), child: AppSvgIcon('back', size: 20, color: mainText(dialogContext))),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(color: settingsCardColor(dialogContext), borderRadius: BorderRadius.circular(999)),
+                        child: Row(children: [
+                          AppSvgIcon('search', size: 19, color: mutedText(dialogContext)),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: TextField(
+                              controller: controller,
+                              autofocus: true,
+                              onChanged: (_) => setDialogState(() {}),
+                              style: TextStyle(color: mainText(dialogContext), fontSize: 15),
+                              decoration: InputDecoration(border: InputBorder.none, hintText: 'Pesquisar conversas', hintStyle: TextStyle(color: mutedText(dialogContext), fontSize: 15), isDense: true),
+                            ),
+                          ),
+                          if (controller.text.isNotEmpty)
+                            _NexaPressable(onTap: () { controller.clear(); setDialogState(() {}); }, child: SvgPicture.asset('assets/icons/nexa/close.svg', width: 18, height: 18, colorFilter: ColorFilter.mode(mutedText(dialogContext), BlendMode.srcIn))),
+                        ]),
+                      ),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: matches.isEmpty
+                      ? Center(child: Text(saved.isEmpty ? 'Sem conversas guardadas' : 'Nenhuma conversa encontrada', style: TextStyle(color: mutedText(dialogContext), fontSize: 14)))
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
+                          itemCount: matches.length,
+                          itemBuilder: (ctx, index) {
+                            final item = matches[index];
+                            final title = item['title']?.toString().trim();
+                            final messages = item['messages'];
+                            final preview = messages is List && messages.isNotEmpty && messages.last is Map
+                                ? ((messages.last as Map)['text']?.toString() ?? '')
+                                : '';
+                            return _NexaPressable(
+                              onTap: () => Navigator.of(dialogContext).pop(item),
+                              scale: .985,
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                                decoration: BoxDecoration(color: pillColor(dialogContext), borderRadius: BorderRadius.circular(14)),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(title == null || title.isEmpty ? 'Conversa' : title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(dialogContext), fontSize: 14.5, fontWeight: FontWeight.w600)),
+                                  if (preview.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(dialogContext), fontSize: 12, height: 1.35)),
+                                  ],
+                                ]),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: .94, end: 1).animate(curved), child: child));
+      },
+    );
+    controller.dispose();
+    if (selected != null && mounted) await _openSavedConversation(selected);
+  }
+
   Future<void> _shareConversation() async {
     if (_messages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('empty_share_message'))));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ainda não existe uma conversa para partilhar.')));
       return;
     }
     final transcript = _messages
         .where((message) => !message.isStreaming && message.text.trim().isNotEmpty)
-        .map((message) => '${message.role == _AiChatRole.user ? appText('user_label') : appText('assistant_label')}:\n${message.text}')
+        .map((message) => '${message.role == _AiChatRole.user ? 'Utilizador' : 'BrowseIt AI'}:\n${message.text}')
         .join('\n\n');
-    await SharePlus.instance.share(ShareParams(text: transcript, title: appText('share_conversation')));
+    await SharePlus.instance.share(ShareParams(text: transcript, title: 'Conversa BrowseIt AI'));
   }
 
   Future<void> _handleConversationMenu(String value) async {
     switch (value) {
       case 'new':
         await _startNewConversation();
-        break;
-      case 'rename':
-        await _renameCurrentConversation();
-        break;
-      case 'delete':
-        await _deleteCurrentConversation();
         break;
       case 'pin':
         await _togglePinnedConversation();
@@ -363,794 +499,603 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     }
   }
 
-  Future<void> _renameCurrentConversation() async {
-    if (_messages.isEmpty) return;
-    await _saveConversation();
-    final id = _currentConversationId;
-    if (id == null) return;
-    await _renameSavedConversation(<String, dynamic>{
-      'id': id,
-      'title': _currentConversationTitle ?? _messages.first.text,
-    });
+  Future<void> _openDrawer() async {
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    _historyFuture = _loadConversations();
+    try {
+      await _drawerController.animateTo(1, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    } on TickerCanceled {
+      // Um gesto de arrasto pode substituir a animação programática.
+    }
   }
 
-  Future<void> _deleteCurrentConversation() async {
-    if (_messages.isEmpty) return;
-    await _saveConversation();
-    final id = _currentConversationId;
-    if (id == null) return;
-    await _deleteSavedConversation(<String, dynamic>{
-      'id': id,
-      'title': _currentConversationTitle ?? _messages.first.text,
-    });
+  Future<void> _closeDrawer() async {
+    if (!mounted || _drawerController.value <= 0) return;
+    try {
+      await _drawerController.animateTo(0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    } on TickerCanceled {
+      // Outro gesto pode cancelar a animação sem constituir uma falha.
+    }
   }
 
-  void _openDrawerPage(Widget page) {
-    _scaffoldKey.currentState?.closeDrawer();
-    Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => page));
+  void _updateDrawerDrag(DragUpdateDetails details) {
+    if (!mounted) return;
+    try {
+      final width = MediaQuery.sizeOf(context).width;
+      if (width <= 0) return;
+      _drawerController.stop();
+      _drawerController.value = (_drawerController.value + details.delta.dx / width).clamp(0.0, 1.0).toDouble();
+    } catch (error, stackTrace) {
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha durante o gesto de arrastar o drawer',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': 'drawer_horizontal_drag'},
+      ));
+    }
   }
 
-  Widget _drawerQuickAction(
-    BuildContext context, {
-    required String icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
+  void _settleDrawerDrag(DragEndDetails details) {
+    if (!mounted) return;
+    try {
+      final velocity = details.velocity.pixelsPerSecond.dx;
+      final shouldOpen = velocity.abs() > 300 ? velocity > 0 : _drawerController.value > .5;
+      unawaited(_settleDrawerAnimation(shouldOpen));
+    } catch (error, stackTrace) {
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha ao terminar o gesto do drawer',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': 'drawer_horizontal_drag_end'},
+      ));
+    }
+  }
+
+  Future<void> _settleDrawerAnimation(bool open) async {
+    if (!mounted) return;
+    try {
+      await _drawerController.animateTo(open ? 1 : 0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    } on TickerCanceled {
+      // O utilizador iniciou um novo gesto antes de terminar a animação.
+    }
+  }
+
+  Future<void> _openDrawerPage(Widget page) async {
+    final navigator = Navigator.of(context);
+    await _closeDrawer();
+    if (!mounted || !navigator.mounted) return;
+    await navigator.push<void>(BrowseItSlideUpRoute<void>(builder: (_) => page));
+  }
+
+  Widget _drawerSquareAction(BuildContext context, String icon, String label, FutureOr<void> Function() onTap) {
+    final asset = switch (icon) {
+      'settings' => 'settings.svg',
+      'folder-open' => 'library.svg',
+      _ => null,
+    };
+    final iconWidget = asset == null
+        ? AppSvgIcon(icon, size: 22, color: mainText(context))
+        : SvgPicture.asset(
+            'assets/icons/nexa/$asset',
+            width: 22,
+            height: 22,
+            colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn),
+          );
     return Expanded(
-      child: Material(
-        color: panelColor(context),
-        borderRadius: BorderRadius.circular(17),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(17),
-          onTap: onTap,
-          child: SizedBox(
-            height: 82,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppSvgIcon(icon, size: 22, color: accentColor(context)),
-                  const SizedBox(height: 8),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: mainText(context),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      child: _BrowseItDrawerQuickAction(
+        label: label,
+        onTap: onTap,
+        icon: iconWidget,
       ),
     );
   }
 
-  Widget _drawerSectionHeader(
-    BuildContext context,
-    String label,
-    bool expanded,
-    VoidCallback onTap,
-  ) {
-    return InkWell(
+  String _conversationTimeLabel(Object? raw) {
+    final date = DateTime.tryParse(raw?.toString() ?? '');
+    if (date == null) return '';
+    final delta = DateTime.now().difference(date);
+    if (delta.inMinutes < 1) return 'Agora';
+    if (delta.inHours < 1) return 'Há ${delta.inMinutes} min';
+    if (delta.inDays < 1) return 'Há ${delta.inHours} h';
+    if (delta.inDays < 7) return 'Há ${delta.inDays} d';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  Widget _drawerGroupHeader(String label, bool expanded, VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        child: Row(
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: mutedText(context),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: .35,
-              ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(children: [
+          Expanded(child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .4))),
+          AnimatedRotation(
+            turns: expanded ? .5 : 0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: SvgPicture.asset(
+              'assets/icons/nexa/chevron_down.svg',
+              width: 14,
+              height: 14,
+              colorFilter: ColorFilter.mode(mutedText(context), BlendMode.srcIn),
             ),
-            const Spacer(),
-            AnimatedRotation(
-              turns: expanded ? .5 : 0,
-              duration: const Duration(milliseconds: 200),
-              child: AppSvgIcon(
-                'chevron-down',
-                size: 16,
-                color: mutedText(context),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
-  }
-
-  String _conversationTimeLabel(Map<String, dynamic> item) {
-    final date = DateTime.tryParse(item['updatedAt']?.toString() ?? '');
-    if (date == null) return '';
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(date.year, date.month, date.day);
-    final difference = today.difference(day).inDays;
-    if (difference == 0) {
-      return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-    }
-    if (difference == 1) return appText('yesterday');
-    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
 
   Widget _drawerConversationTile(BuildContext context, Map<String, dynamic> item) {
     final id = item['id']?.toString();
     final rawTitle = item['title']?.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
-    final title = rawTitle == null || rawTitle.isEmpty
-        ? appText('new_conversation')
-        : rawTitle;
+    final title = rawTitle == null || rawTitle.isEmpty ? 'Conversa' : rawTitle;
     final selected = id != null && id == _currentConversationId;
-    final timeLabel = _conversationTimeLabel(item);
+    final time = _conversationTimeLabel(item['updatedAt']);
+    return _BrowseItConversationTile(
+      title: title,
+      timeLabel: time,
+      active: selected,
+      onTap: () => _openSavedConversation(item),
+      onLongPress: () => _showConversationOptions(item),
+    );
+  }
 
-    return Material(
-      color: selected
-          ? (Theme.of(context).brightness == Brightness.dark
-              ? pillColor(context)
-              : accentColor(context).withOpacity(.09))
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => unawaited(_openSavedConversation(item)),
-        onLongPress: () => unawaited(_showConversationOptions(item)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: mainText(context),
-                  fontSize: 14.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-              if (timeLabel.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(
-                  timeLabel,
-                  style: TextStyle(
-                    color: mutedText(context),
-                    fontSize: 11.5,
+  List<QuickSite> _drawerShortcutSites() {
+    final result = <QuickSite>[];
+    final seen = <String>{};
+    void add(QuickSite site) {
+      final uri = Uri.tryParse(site.url);
+      if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) return;
+      final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+      if (seen.add(host) && result.length < 8) result.add(site);
+    }
+    for (final site in customSitesController.sites) {
+      add(site);
+    }
+    for (final entry in activityController.entries) {
+      if (entry.kind == ActivityKind.site) add(QuickSite(name: entry.title, url: entry.url));
+      if (result.length >= 8) break;
+    }
+    return result;
+  }
+
+  Widget _drawerShortcutsSection(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([activityController, customSitesController]),
+      builder: (context, _) {
+        final sites = _drawerShortcutSites();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _drawerGroupHeader('Atalhos de sites', _shortcutsExpanded, () => setState(() => _shortcutsExpanded = !_shortcutsExpanded)),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 260),
+            sizeCurve: Curves.easeOutCubic,
+            crossFadeState: _shortcutsExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+            firstChild: SizedBox(
+              height: 47,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                children: [
+                  for (final site in sites)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: _NexaPressable(
+                        onTap: () => openOrbitTab(context, site.url, title: site.name),
+                        scale: .92,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(width: 39, height: 39, child: _drawerShortcutImage(site)),
+                        ),
+                      ),
+                    ),
+                  _NexaPressable(
+                    onTap: _showAddSiteShortcut,
+                    scale: .92,
+                    child: Container(width: 39, height: 39, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle, border: Border.all(color: lineColor(context).withOpacity(.6))), child: SvgPicture.asset('assets/icons/nexa/add.svg', width: 19, height: 19, colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn))),
                   ),
-                ),
-              ],
-            ],
+                ],
+              ),
+            ),
+            secondChild: const SizedBox(width: double.infinity, height: 0),
           ),
-        ),
+        ]);
+      },
+    );
+  }
+
+  Widget _drawerShortcutImage(QuickSite site) {
+    final fallback = Container(color: settingsCardColor(context), alignment: Alignment.center, child: Text(site.name.isEmpty ? '?' : site.name.substring(0, 1).toUpperCase(), style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700)));
+    if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
+      try {
+        final raw = site.iconBase64!;
+        final comma = raw.indexOf(',');
+        final bytes = base64Decode(raw.startsWith('data:') && comma >= 0 ? raw.substring(comma + 1) : raw);
+        return Image.memory(bytes, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback);
+      } catch (_) {}
+    }
+    if (site.faviconUrl != null && site.faviconUrl!.startsWith('http')) {
+      return Image.network(site.faviconUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback);
+    }
+    final uri = Uri.tryParse(site.url);
+    final host = uri?.host ?? '';
+    return Image.asset(
+      faviconAssetForUrl(site.url),
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => host.isEmpty
+          ? fallback
+          : Image.network('https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=64', fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+    );
+  }
+
+  Future<void> _showAddSiteShortcut() async {
+    final controller = TextEditingController();
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: popupSurfaceColor(context),
+      barrierColor: Colors.black.withOpacity(.35),
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 12, 18, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
+          const SizedBox(height: 16),
+          Align(alignment: Alignment.centerLeft, child: Text('Adicionar atalho', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
+          const SizedBox(height: 12),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(14)), child: TextField(controller: controller, autofocus: true, keyboardType: TextInputType.url, textInputAction: TextInputAction.done, onSubmitted: (value) => Navigator.pop(sheetContext, value), style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: 'https://exemplo.com', hintStyle: TextStyle(color: mutedText(sheetContext))))),
+          const SizedBox(height: 12),
+          _NexaTextAction(label: 'Adicionar', primary: true, onTap: () => Navigator.pop(sheetContext, controller.text.trim())),
+        ]),
+      ),
+    );
+    controller.dispose();
+    if (url == null || url.trim().isEmpty || !mounted) return;
+    final candidate = url.trim();
+    final uri = Uri.tryParse(candidate.contains('://') ? candidate : 'https://$candidate');
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) return;
+    final name = uri.host.replaceFirst(RegExp(r'^www\.'), '');
+    await customSitesController.add(QuickSite(name: name, url: uri.toString()));
+  }
+
+  Future<void> _showConversationOptions(Map<String, dynamic> item) async {
+    final id = item['id']?.toString();
+    final pinned = item['pinned'] == true;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: popupSurfaceColor(context),
+      barrierColor: Colors.black.withOpacity(.38),
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
+          const SizedBox(height: 15),
+          Text((item['title']?.toString() ?? 'Conversa').trim(), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          _sheetItem(sheetContext, 'new-chat', 'Abrir conversa', 'open'),
+          _sheetItem(sheetContext, 'pin', pinned ? 'Desafixar' : 'Fixar', 'pin'),
+          _sheetItem(sheetContext, 'edit', 'Renomear', 'rename'),
+          _sheetItem(sheetContext, 'trash', 'Eliminar', 'delete', danger: true),
+        ]),
+      ),
+    );
+    if (!mounted || choice == null || id == null) return;
+    if (choice == 'open') {
+      await _openSavedConversation(item);
+    } else if (choice == 'pin') {
+      await _setConversationPinned(id, !pinned);
+    } else if (choice == 'rename') {
+      await _renameSavedConversation(item);
+    } else if (choice == 'delete') {
+      await _deleteSavedConversation(item);
+    }
+  }
+
+  Widget _chatActionIcon(String name, {required double size, required Color color}) {
+    final asset = switch (name) {
+      'new-chat' => 'new_chat.svg',
+      'pin' => 'pin.svg',
+      'search' => 'search.svg',
+      'close' => 'close.svg',
+      'trash' => 'trash.svg',
+      'edit' => 'pencil.svg',
+      'copy' => 'copy.svg',
+      'refresh' => 'refresh.svg',
+      'thumbs_up' => 'thumbs_up.svg',
+      'thumbs_down' => 'thumbs_down.svg',
+      _ => null,
+    };
+    if (asset == null) return AppSvgIcon(name, size: size, color: color);
+    return SvgPicture.asset(
+      'assets/icons/nexa/$asset',
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+
+  Widget _sheetItem(BuildContext context, String icon, String label, String value, {bool danger = false}) {
+    final color = danger ? Theme.of(context).colorScheme.error : mainText(context);
+    return _NexaPressable(
+      onTap: () => Navigator.of(context).pop(value),
+      scale: .985,
+      child: Container(
+        height: 48,
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(13)),
+        child: Row(children: [_chatActionIcon(icon, size: 19, color: color), const SizedBox(width: 12), Text(label, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w500))]),
       ),
     );
   }
 
-  Widget _buildDrawerBottomBar(BuildContext context) {
-    final bottom = MediaQuery.of(context).padding.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + bottom),
-      child: Row(
-        children: [
-          Expanded(
-            child: Material(
-              color: panelColor(context),
-              borderRadius: BorderRadius.circular(999),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: _showHistorySearch,
-                child: SizedBox(
-                  height: 48,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      children: [
-                        AppSvgIcon('search', size: 20, color: mutedText(context)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            appText('search_conversations'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: mutedText(context), fontSize: 14),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Material(
-            color: accentColor(context),
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () {
-                _scaffoldKey.currentState?.closeDrawer();
-                unawaited(_startNewConversation());
-              },
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Center(
-                  child: AppSvgIcon(
-                    'new-chat',
-                    size: 21,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+  Future<void> _setConversationPinned(String id, bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    final values = prefs.getStringList(_historyKey) ?? <String>[];
+    final updated = <String>[];
+    for (final encoded in values) {
+      try {
+        final decoded = jsonDecode(encoded);
+        if (decoded is Map && decoded['id']?.toString() == id) {
+          final mutable = Map<String, dynamic>.from(decoded)..['pinned'] = value;
+          updated.add(jsonEncode(mutable));
+        } else {
+          updated.add(encoded);
+        }
+      } catch (_) {}
+    }
+    await prefs.setStringList(_historyKey, updated);
+    if (id == _currentConversationId) _isCurrentConversationPinned = value;
+    if (!mounted) return;
+    setState(() => _historyFuture = _loadConversations());
+  }
+
+  Future<void> _renameSavedConversation(Map<String, dynamic> item) async {
+    final controller = TextEditingController(text: item['title']?.toString() ?? '');
+    final title = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: popupSurfaceColor(context),
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 16, 18, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
+          const SizedBox(height: 16),
+          Text('Renomear conversa', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(14)), child: TextField(controller: controller, autofocus: true, style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: 'Nome da conversa', hintStyle: TextStyle(color: mutedText(sheetContext))))),
+          const SizedBox(height: 12),
+          _NexaTextAction(label: 'Guardar', primary: true, onTap: () => Navigator.of(sheetContext).pop(controller.text.trim())),
+        ]),
       ),
     );
+    controller.dispose();
+    if (title == null || title.trim().isEmpty || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    final values = prefs.getStringList(_historyKey) ?? <String>[];
+    final updated = <String>[];
+    for (final encoded in values) {
+      try {
+        final decoded = jsonDecode(encoded);
+        if (decoded is Map && decoded['id']?.toString() == item['id']?.toString()) {
+          final mutable = Map<String, dynamic>.from(decoded)..['title'] = title.trim();
+          updated.add(jsonEncode(mutable));
+          item['title'] = title.trim();
+        } else {
+          updated.add(encoded);
+        }
+      } catch (_) {}
+    }
+    await prefs.setStringList(_historyKey, updated);
+    if (mounted) setState(() => _historyFuture = _loadConversations());
+  }
+
+  Future<void> _deleteSavedConversation(Map<String, dynamic> item) async {
+    final id = item['id']?.toString();
+    if (id == null) return;
+    final confirm = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: popupSurfaceColor(context),
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
+          const SizedBox(height: 16),
+          Text('Eliminar conversa?', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          Text('Esta ação remove o histórico guardado neste dispositivo.', textAlign: TextAlign.center, style: TextStyle(color: mutedText(sheetContext), fontSize: 13)),
+          const SizedBox(height: 16),
+          Row(children: [Expanded(child: _NexaTextAction(label: 'Cancelar', onTap: () => Navigator.pop(sheetContext, false))), const SizedBox(width: 10), Expanded(child: _NexaTextAction(label: 'Eliminar', danger: true, onTap: () => Navigator.pop(sheetContext, true)))]),
+        ]),
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    final values = prefs.getStringList(_historyKey) ?? <String>[];
+    final updated = <String>[];
+    for (final encoded in values) {
+      try {
+        final decoded = jsonDecode(encoded);
+        if (decoded is Map && decoded['id']?.toString() != id) updated.add(encoded);
+      } catch (_) {}
+    }
+    await prefs.setStringList(_historyKey, updated);
+    if (_currentConversationId == id) {
+      _currentConversationId = null;
+      _isCurrentConversationPinned = false;
+      setState(() => _messages.clear());
+    }
+    if (mounted) setState(() => _historyFuture = _loadConversations());
   }
 
   Widget _buildDrawer(BuildContext context) {
-    final drawerWidth = MediaQuery.sizeOf(context).width;
-
-    return Drawer(
-      width: drawerWidth,
-      elevation: 0,
-      backgroundColor: pageBg(context),
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      child: SafeArea(
-        child: Stack(
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 52),
-                Expanded(
-                  child: FutureBuilder<List<Map<String, dynamic>>>(
-                    future: _historyFuture,
-                    builder: (context, snapshot) {
-                      final allItems = snapshot.data ?? const <Map<String, dynamic>>[];
-                      if (snapshot.connectionState == ConnectionState.waiting && allItems.isEmpty) {
-                        return const Center(child: BrowseItLoader(size: 22, strokeWidth: 2));
-                      }
-
-                      final pinned = allItems.where((item) => item['pinned'] == true).toList(growable: false);
-                      final recent = allItems.where((item) => item['pinned'] != true).toList(growable: false);
-                      final hasConversations = allItems.isNotEmpty;
-
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
-                        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
-                            child: Row(
-                              children: [
-                                _drawerQuickAction(
-                                  context,
-                                  icon: 'ai-models',
-                                  label: appText('ai_models'),
-                                  onTap: () => _openDrawerPage(const AiModelsScreen()),
-                                ),
-                                const SizedBox(width: 10),
-                                _drawerQuickAction(
-                                  context,
-                                  icon: 'folder-open',
-                                  label: appText('library'),
-                                  onTap: () => _openDrawerPage(const DocumentsScreen()),
-                                ),
-                                const SizedBox(width: 10),
-                                _drawerQuickAction(
-                                  context,
-                                  icon: 'settings',
-                                  label: appText('personalize'),
-                                  onTap: () => _openDrawerPage(const SettingsScreen()),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!hasConversations)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 22, bottom: 24),
-                              child: Center(
-                                child: Text(
-                                  appText('empty_conversations'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: mutedText(context), fontSize: 13),
-                                ),
-                              ),
-                            ),
-                          if (pinned.isNotEmpty) ...[
-                            _drawerSectionHeader(
-                              context,
-                              appText('pinned_conversations'),
-                              _pinnedExpanded,
-                              () => setState(() => _pinnedExpanded = !_pinnedExpanded),
-                            ),
-                            AnimatedCrossFade(
-                              duration: const Duration(milliseconds: 260),
-                              sizeCurve: Curves.easeOutCubic,
-                              firstCurve: Curves.easeOut,
-                              secondCurve: Curves.easeOut,
-                              crossFadeState: _pinnedExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-                              firstChild: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: pinned.map((item) => _drawerConversationTile(context, item)).toList(growable: false),
-                              ),
-                              secondChild: const SizedBox(width: double.infinity, height: 0),
-                            ),
-                          ],
-                          if (recent.isNotEmpty) ...[
-                            _drawerSectionHeader(
-                              context,
-                              appText('all_conversations'),
-                              _allExpanded,
-                              () => setState(() => _allExpanded = !_allExpanded),
-                            ),
-                            AnimatedCrossFade(
-                              duration: const Duration(milliseconds: 260),
-                              sizeCurve: Curves.easeOutCubic,
-                              firstCurve: Curves.easeOut,
-                              secondCurve: Curves.easeOut,
-                              crossFadeState: _allExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-                              firstChild: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: recent.map((item) => _drawerConversationTile(context, item)).toList(growable: false),
-                              ),
-                              secondChild: const SizedBox(width: double.infinity, height: 0),
-                            ),
-                          ],
+    final user = authController.value;
+    final name = user?.displayName?.trim().isNotEmpty == true ? user!.displayName!.trim() : (user?.email ?? 'BrowseIt AI');
+    final photo = user?.photoUrl;
+    return SizedBox(
+      width: MediaQuery.sizeOf(context).width,
+      child: ColoredBox(
+        color: pageBg(context),
+        child: SafeArea(
+          child: Stack(children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const SizedBox(height: 52),
+              Expanded(
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _historyFuture,
+                  builder: (context, snapshot) {
+                    final items = snapshot.data ?? const <Map<String, dynamic>>[];
+                    final pinned = items.where((item) => item['pinned'] == true).toList(growable: false);
+                    final recent = items.where((item) => item['pinned'] != true).toList(growable: false);
+                    return ListView(
+                      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                      children: [
+                        if (snapshot.connectionState == ConnectionState.waiting && items.isEmpty)
+                          const _BrowseItDrawerSkeleton()
+                        else ...[
+                          Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), child: Row(children: [
+                            _drawerSquareAction(context, 'settings', 'Personalizar', () => _openDrawerPage(const SettingsScreen())),
+                            const SizedBox(width: 10),
+                            _drawerSquareAction(context, 'folder-open', 'Biblioteca', () => _openDrawerPage(const DocumentsScreen())),
+                            const SizedBox(width: 10),
+                            _drawerSquareAction(context, 'ai-models', 'Modelos de IA', () => _openDrawerPage(const AiModelsScreen())),
+                          ])),
+                          _drawerShortcutsSection(context),
+                          if (items.isEmpty)
+                            Padding(padding: const EdgeInsets.fromLTRB(24, 36, 24, 24), child: Text('Sem conversas ainda', textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 14))),
                         ],
-                      );
-                    },
-                  ),
+                        if (pinned.isNotEmpty) ...[
+                          _drawerGroupHeader('Conversas fixadas', _pinnedExpanded, () => setState(() => _pinnedExpanded = !_pinnedExpanded)),
+                          AnimatedCrossFade(
+                            duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
+                            crossFadeState: _pinnedExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+                            firstChild: Column(children: [for (var i = 0; i < pinned.length; i++) _DrawerStaggeredItem(key: ValueKey('pinned-${pinned[i]['id']}'), index: i, child: _drawerConversationTile(context, pinned[i]))]),
+                            secondChild: const SizedBox(width: double.infinity, height: 0),
+                          ),
+                        ],
+                        if (recent.isNotEmpty) ...[
+                          _drawerGroupHeader('Todas as conversas', _recentExpanded, () => setState(() => _recentExpanded = !_recentExpanded)),
+                          AnimatedCrossFade(
+                            duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
+                            crossFadeState: _recentExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+                            firstChild: Column(children: [for (var i = 0; i < recent.length; i++) _DrawerStaggeredItem(key: ValueKey('recent-${recent[i]['id']}'), index: i, child: _drawerConversationTile(context, recent[i]))]),
+                            secondChild: const SizedBox(width: double.infinity, height: 0),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
-                const SizedBox(height: 64),
-              ],
-            ),
+              ),
+              const SizedBox(height: 84),
+            ]),
             Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
+              top: 0, left: 0, right: 0,
               child: ClipRect(
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                   child: Container(
                     height: 52,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: pageBg(context).withOpacity(.78),
-                      border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10))),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accentColor(context),
-                          ),
-                          child: Center(
-                            child: AppSvgIcon('ai-models', size: 22, color: Colors.white),
+                    decoration: BoxDecoration(color: pageBg(context).withOpacity(.78), border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10)))),
+                    child: Row(children: [
+                      _NexaPressable(
+                        onTap: () => _openDrawerPage(const SettingsScreen()),
+                        scale: .92,
+                        child: ClipOval(
+                          child: SizedBox(
+                            width: 40, height: 40,
+                            child: photo != null && photo.startsWith('http')
+                                ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('images/avatar.png', fit: BoxFit.cover))
+                                : Image.asset('images/avatar.png', fit: BoxFit.cover),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'BrowseIt AI',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: mainText(context), fontSize: 15, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        Material(
-                          color: panelColor(context),
-                          shape: const CircleBorder(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () => _scaffoldKey.currentState?.closeDrawer(),
-                            child: SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: Center(child: AppSvgIcon('close', size: 18, color: mainText(context))),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 15, fontWeight: FontWeight.w600))),
+                      const SizedBox(width: 10),
+                      _NexaPressable(
+                        onTap: _closeDrawer,
+                        child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: SvgPicture.asset('assets/icons/nexa/double_chevron_right.svg', width: 16, height: 16, colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn))),
+                      ),
+                    ]),
                   ),
                 ),
               ),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _buildDrawerBottomBar(context),
-            ),
-          ],
+            Positioned(left: 0, right: 0, bottom: 0, child: _drawerBottomBar(context)),
+          ]),
         ),
       ),
     );
   }
 
-  Future<void> _showHistorySearch() async {
-    final items = await _historyFuture;
-    if (!mounted) return;
-    final controller = TextEditingController();
-    final selected = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: popupSurfaceColor(context),
-      barrierColor: Colors.black.withOpacity(.35),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) {
-          final query = controller.text.trim().toLowerCase();
-          final matches = items.where((item) {
-            final title = item['title']?.toString().toLowerCase() ?? '';
-            return query.isEmpty || title.contains(query);
-          }).toList(growable: false);
-          return SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
-              child: SizedBox(
-                height: MediaQuery.sizeOf(sheetContext).height * .68,
-                child: Column(
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99)),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(appText('search_conversations'), style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w600)),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: controller,
-                      autofocus: true,
-                      onChanged: (_) => setSheetState(() {}),
-                      style: TextStyle(color: mainText(sheetContext), fontSize: 15),
-                      decoration: InputDecoration(
-                        hintText: appText('search_conversations'),
-                        hintStyle: TextStyle(color: mutedText(sheetContext)),
-                        prefixIcon: Padding(
-                          padding: const EdgeInsets.all(13),
-                          child: AppSvgIcon('search', size: 20, color: mutedText(sheetContext)),
-                        ),
-                        filled: true,
-                        fillColor: pillColor(sheetContext),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: accentColor(sheetContext), width: 1)),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: matches.isEmpty
-                          ? Center(child: Text(appText('empty_search_results'), style: TextStyle(color: mutedText(sheetContext), fontSize: 13)))
-                          : ListView.separated(
-                              itemCount: matches.length,
-                              separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(sheetContext)),
-                              itemBuilder: (_, index) {
-                                final item = matches[index];
-                                final title = item['title']?.toString() ?? appText('new_conversation');
-                                return ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                                  title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(sheetContext), fontSize: 14)),
-                                  subtitle: Text(_conversationTimeLabel(item), style: TextStyle(color: mutedText(sheetContext), fontSize: 12)),
-                                  onTap: () => Navigator.pop(sheetContext, item),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ),
+  Widget _drawerBottomBar(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final newChatColor = isDark ? Colors.white : accentColor(context);
+    final newChatIconColor = isDark ? Colors.black : Colors.white;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + MediaQuery.paddingOf(context).bottom),
+      child: Row(children: [
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.lightImpact();
+              unawaited(_searchSavedConversations());
+            },
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999)),
+              child: Row(children: [SvgPicture.asset('assets/icons/nexa/search.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(mutedText(context), BlendMode.srcIn)), const SizedBox(width: 10), Text('Pesquisar', style: TextStyle(color: mutedText(context), fontSize: 15))]),
             ),
-          );
-        },
-      ),
-    );
-    controller.dispose();
-    if (selected != null && mounted) await _openSavedConversation(selected);
-  }
-
-  Future<void> _showConversationOptions(Map<String, dynamic> item) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: popupSurfaceColor(context),
-      barrierColor: Colors.black.withOpacity(.35),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) {
-        final isPinned = item['pinned'] == true;
-        final title = item['title']?.toString() ?? appText('new_conversation');
-        Widget option(String icon, String label, String value, {bool destructive = false}) {
-          final color = destructive ? Theme.of(sheetContext).colorScheme.error : mainText(sheetContext);
-          return InkWell(
-            onTap: () => Navigator.pop(sheetContext, value),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  AppSvgIcon(icon, size: 19, color: color),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(label, style: TextStyle(color: color, fontSize: 14.5, fontWeight: FontWeight.w500))),
-                ],
-              ),
-            ),
-          );
-        }
-        return SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 7),
-                child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(sheetContext), fontSize: 13, fontWeight: FontWeight.w600)),
-              ),
-              option('open-in-new', appText('open_conversation'), 'open'),
-              option('pin', appText(isPinned ? 'unpin_conversation' : 'pin_conversation'), 'pin'),
-              option('edit', appText('rename_conversation'), 'rename'),
-              option('trash', appText('delete_conversation'), 'delete', destructive: true),
-              SizedBox(height: MediaQuery.of(sheetContext).padding.bottom),
-            ],
-          ),
-        );
-      },
-    );
-
-    if (!mounted || action == null) return;
-    switch (action) {
-      case 'open':
-        await _openSavedConversation(item);
-        break;
-      case 'pin':
-        await _setConversationPinned(item, item['pinned'] != true);
-        break;
-      case 'rename':
-        await _renameSavedConversation(item);
-        break;
-      case 'delete':
-        await _deleteSavedConversation(item);
-        break;
-    }
-  }
-
-  Future<void> _setConversationPinned(Map<String, dynamic> item, bool pinned) async {
-    final id = item['id']?.toString();
-    if (id == null || id.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    final values = prefs.getStringList(_historyKey) ?? <String>[];
-    final updated = <String>[];
-    for (final value in values) {
-      try {
-        final decoded = jsonDecode(value);
-        if (decoded is Map && decoded['id']?.toString() == id) {
-          final mutable = Map<String, dynamic>.from(decoded)..['pinned'] = pinned;
-          updated.add(jsonEncode(mutable));
-        } else {
-          updated.add(value);
-        }
-      } catch (_) {
-        updated.add(value);
-      }
-    }
-    await prefs.setStringList(_historyKey, updated);
-    if (_currentConversationId == id) _isCurrentConversationPinned = pinned;
-    _historyFuture = _loadConversations();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _renameSavedConversation(Map<String, dynamic> item) async {
-    final id = item['id']?.toString();
-    if (id == null || id.isEmpty) return;
-    if (id == _currentConversationId) await _saveConversation();
-    final controller = TextEditingController(text: item['title']?.toString() ?? '');
-    final newTitle = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: popupSurfaceColor(context),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99)))),
-              const SizedBox(height: 18),
-              Text(appText('rename_conversation'), style: TextStyle(color: mainText(sheetContext), fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (value) => Navigator.pop(sheetContext, value.trim()),
-                style: TextStyle(color: mainText(sheetContext), fontSize: 15),
-                decoration: InputDecoration(
-                  hintText: appText('conversation_name'),
-                  hintStyle: TextStyle(color: mutedText(sheetContext), fontSize: 14),
-                  filled: true,
-                  fillColor: pillColor(sheetContext),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => Navigator.pop(sheetContext, controller.text.trim()),
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
-                child: Text(appText('confirm')),
-              ),
-            ],
           ),
         ),
-      ),
-    );
-    controller.dispose();
-    if (newTitle == null || newTitle.trim().isEmpty || !mounted) return;
-
-    final prefs = await SharedPreferences.getInstance();
-    final values = prefs.getStringList(_historyKey) ?? <String>[];
-    final updated = <String>[];
-    for (final value in values) {
-      try {
-        final decoded = jsonDecode(value);
-        if (decoded is Map && decoded['id']?.toString() == id) {
-          final mutable = Map<String, dynamic>.from(decoded)..['title'] = newTitle.trim();
-          updated.add(jsonEncode(mutable));
-        } else {
-          updated.add(value);
-        }
-      } catch (_) {
-        updated.add(value);
-      }
-    }
-    await prefs.setStringList(_historyKey, updated);
-    if (_currentConversationId == id) _currentConversationTitle = newTitle.trim();
-    _historyFuture = _loadConversations();
-    if (mounted) {
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('conversation_renamed'))));
-    }
-  }
-
-  Future<void> _deleteSavedConversation(Map<String, dynamic> item) async {
-    final id = item['id']?.toString();
-    if (id == null || id.isEmpty) return;
-    final accepted = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: popupSurfaceColor(context),
-      barrierColor: Colors.black.withOpacity(.35),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.of(sheetContext).padding.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99)))),
-              const SizedBox(height: 18),
-              Text('${appText('delete_conversation_question')} “${item['title'] ?? ''}”?', textAlign: TextAlign.center, style: TextStyle(color: mainText(sheetContext), fontSize: 14, fontWeight: FontWeight.w500)),
-              const SizedBox(height: 7),
-              Text(appText('delete_confirmation'), textAlign: TextAlign.center, style: TextStyle(color: mutedText(sheetContext), fontSize: 12.5)),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(sheetContext, false), style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), shape: const StadiumBorder(), side: BorderSide(color: lineColor(sheetContext))), child: Text(appText('cancel'), style: TextStyle(color: mainText(sheetContext))))),
-                  const SizedBox(width: 10),
-                  Expanded(child: FilledButton(onPressed: () => Navigator.pop(sheetContext, true), style: FilledButton.styleFrom(backgroundColor: Theme.of(sheetContext).colorScheme.error, foregroundColor: Theme.of(sheetContext).colorScheme.onError, minimumSize: const Size.fromHeight(46), shape: const StadiumBorder()), child: Text(appText('delete_conversation')))),
-                ],
-              ),
-            ],
+        const SizedBox(width: 10),
+        _NexaPressable(
+          onTap: () async { await _closeDrawer(); await _startNewConversation(); },
+          scale: .92,
+          child: Container(
+            width: 48, height: 48, alignment: Alignment.center,
+            decoration: BoxDecoration(color: newChatColor, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 14, offset: const Offset(0, 4))]),
+            child: SvgPicture.asset('assets/icons/nexa/new_chat.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(newChatIconColor, BlendMode.srcIn)),
           ),
         ),
-      ),
+      ]),
     );
-    if (accepted != true || !mounted) return;
-
-    if (_currentConversationId == id && _isLoading) {
-      _requestId++;
-      _streamUpdateTimer?.cancel();
-      _streamUpdateTimer = null;
-      _streamBuffer.clear();
-      await LocalAiModelsService.stopGeneration();
-      if (!mounted) return;
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final values = prefs.getStringList(_historyKey) ?? <String>[];
-    final updated = <String>[];
-    for (final value in values) {
-      try {
-        final decoded = jsonDecode(value);
-        if (decoded is Map && decoded['id']?.toString() != id) updated.add(value);
-      } catch (_) {
-        updated.add(value);
-      }
-    }
-    await prefs.setStringList(_historyKey, updated);
-    if (_currentConversationId == id) {
-      _currentConversationId = null;
-      _currentConversationTitle = null;
-      _isCurrentConversationPinned = false;
-      setState(() {
-        _messages.clear();
-        _isLoading = false;
-      });
-    }
-    _historyFuture = _loadConversations();
-    if (mounted) {
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('conversation_deleted'))));
-    }
   }
 
   Future<void> _showComposerActions() async {
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: popupSurfaceColor(context),
-      barrierColor: Colors.black.withOpacity(.35),
+      barrierColor: Colors.black.withOpacity(.38),
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(padding: const EdgeInsets.only(top: 10, bottom: 14), child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99)))),
-            ListTile(leading: AppSvgIcon('ai-models', size: 22, color: mainText(sheetContext)), title: Text(appText('ai_models'), style: TextStyle(color: mainText(sheetContext))), onTap: () => Navigator.pop(sheetContext, 'models')),
-            ListTile(leading: AppSvgIcon('folder-open', size: 22, color: mainText(sheetContext)), title: Text(appText('library'), style: TextStyle(color: mainText(sheetContext))), onTap: () => Navigator.pop(sheetContext, 'library')),
-            ListTile(leading: AppSvgIcon('settings', size: 22, color: mainText(sheetContext)), title: Text(appText('personalize'), style: TextStyle(color: mainText(sheetContext))), onTap: () => Navigator.pop(sheetContext, 'settings')),
-            SizedBox(height: MediaQuery.of(sheetContext).padding.bottom),
-          ],
-        ),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
+          const SizedBox(height: 15),
+          _sheetItem(sheetContext, 'folder-open', 'Biblioteca', 'library'),
+          _sheetItem(sheetContext, 'settings', 'Personalizar', 'settings'),
+        ]),
       ),
     );
     if (!mounted || action == null) return;
-    switch (action) {
-      case 'models':
-        _openDrawerPage(const AiModelsScreen());
-        break;
-      case 'library':
-        _openDrawerPage(const DocumentsScreen());
-        break;
-      case 'settings':
-        _openDrawerPage(const SettingsScreen());
-        break;
-    }
+    await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
   }
 
   void _queueStreamToken(String token, int request) {
@@ -1187,47 +1132,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     }
   }
 
-  String _localizedGenerationError(Object error) {
-    final message = error.toString().toLowerCase();
-    if (message.contains(appText('no_model_selected').toLowerCase()) ||
-        message.contains('no_model_selected') ||
-        message.contains('ainda não selecionaste um modelo') ||
-        message.contains('no local model') ||
-        message.contains('download a model')) {
-      return appText('no_model_selected');
-    }
-    if (message.contains(appText('generation_stopping').toLowerCase()) ||
-        message.contains('já existe uma resposta local') ||
-        message.contains('ainda está a parar') ||
-        message.contains('already exists') ||
-        message.contains('still stopping')) {
-      return appText('generation_stopping');
-    }
-    if (message.contains(appText('generation_cancelled').toLowerCase()) ||
-        message.contains('geração cancelada') ||
-        message.contains('generation cancelled')) {
-      return appText('generation_cancelled');
-    }
-    if (message.contains('demasiado pesado') ||
-        message.contains('memória não') ||
-        message.contains('memória suficiente') ||
-        message.contains('out of memory') ||
-        message.contains('allocation failed') ||
-        message.contains('too large for the available memory')) {
-      return appText('model_too_heavy');
-    }
-    if (message.contains('incompleto') ||
-        message.contains('inválido') ||
-        message.contains('invalid') ||
-        message.contains('not a valid gguf')) {
-      return appText('model_invalid');
-    }
-    if (message.contains('apenas no android') || message.contains('only on android')) {
-      return appText('ai_android_only');
-    }
-    return appText('ai_response_error');
-  }
-
   Future<void> _runSearch(String query) async {
     if (_isLoading || !mounted) return;
     final clean = query.trim();
@@ -1242,15 +1146,16 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
     });
-    _currentConversationTitle ??= clean;
     _scrollToBottom();
 
-    await DiagnosticsService.setActiveArea('ai');
+    var diagnosticAreaActivated = false;
     try {
+      await DiagnosticsService.setActiveArea('ai');
+      diagnosticAreaActivated = true;
       await LocalAiModelsService.restoreSelected();
       final localModelId = LocalAiModelsService.activeModelId.value;
       if (localModelId == null) {
-        throw StateError(appText('no_model_selected'));
+        throw StateError('Para usar a IA, abre Definições > Modelos de IA, descarrega um modelo e seleciona-o. As perguntas ficam no dispositivo.');
       }
       final previousMessages = _messages.length > 2
           ? _messages.sublist(0, _messages.length - 2)
@@ -1265,7 +1170,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
       final answer = await LocalAiModelsService.generate(
         clean,
         conversation: conversation,
-        responseLanguageCode: appLanguageController.value.code,
         onToken: (token) => _queueStreamToken(token, request),
       );
       if (!mounted || request != _requestId) return;
@@ -1278,6 +1182,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
       unawaited(_saveConversation());
       unawaited(BrowseItNotifications.aiResponse(clean, answer));
     } catch (error, stackTrace) {
+      final failureText = error.toString().toLowerCase();
+      final failurePhase = error is TimeoutException
+          ? (failureText.contains('primeiro token') ? 'first-token-timeout' : 'token-idle-timeout')
+          : 'load-or-inference';
       await DiagnosticsService.record(
         area: 'ai',
         title: 'Falha na geração de resposta',
@@ -1286,41 +1194,49 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
         metadata: <String, Object?>{
           'activeModelId': LocalAiModelsService.activeModelId.value ?? 'none',
           'generationInProgress': LocalAiModelsService.isGenerating,
-          'phase': 'load-or-inference',
+          'phase': failurePhase,
+          'errorType': error.runtimeType.toString(),
+          ...LocalAiModelsService.lastGenerationInfo,
         },
       );
       if (!mounted || request != _requestId) return;
       _flushStreamTokens(request);
-      final message = _localizedGenerationError(error);
+      final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
       setState(() {
         final partial = _messages.last.text.trim();
         if (partial.isNotEmpty) {
-          _messages.last.text = '$partial\n\n[${appText('interrupted_response')}: $message]';
+          _messages.last.text = '$partial\n\n[Resposta interrompida: ${message.isEmpty ? appText('answer_failed') : message}]';
         } else {
-          _messages.last.text = message;
+          _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
         }
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
       unawaited(_saveConversation());
     } finally {
-      await DiagnosticsService.clearActiveArea('ai');
+      if (diagnosticAreaActivated) {
+        try {
+          await DiagnosticsService.clearActiveArea('ai');
+        } catch (_) {
+          // A diagnostic storage failure must not interrupt chat rendering.
+        }
+      }
     }
     _scrollToBottom();
   }
 
-  Widget _buildEmptyState(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ringColor = isDark ? const Color(0xFFA8A8A8) : const Color(0xFFD4D7DB);
-    return Center(
+  Widget _buildEmptyState(BuildContext context, {required double topPadding}) {
+    return Padding(
       key: const ValueKey<String>('browseit-ai-empty'),
-      child: SizedBox(
-        width: 212,
-        height: 212,
-        child: CustomPaint(
-          painter: _LooplySplashRingPainter(ringColor),
-          isComplex: false,
-          willChange: false,
+      padding: EdgeInsets.only(top: topPadding),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _BrowseItShimmerLogo(color: mainText(context), size: 112),
+            const SizedBox(height: 14),
+            Text(_browseItGreetingForNow(), textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w400)),
+          ]),
         ),
       ),
     );
@@ -1330,297 +1246,229 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .75),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: pillColor(context),
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(24),
-            topRight: Radius.circular(24),
-            bottomLeft: Radius.circular(24),
-            bottomRight: Radius.circular(7),
-          ),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .12 : .045), blurRadius: 10, offset: const Offset(0, 3))],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message.text,
-              style: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.4, fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
+        child: SelectableText(message.text, style: TextStyle(color: mainText(context), fontSize: 14, height: 1.4)),
       ),
     );
   }
 
-  Widget _buildAssistantMessage(BuildContext context, _AiChatMessage message) {
-    final muted = mutedText(context);
+  Widget _messageAction(String asset, VoidCallback onTap, {bool selected = false}) {
+    return _BrowseItMessageAction(
+      asset: asset,
+      selected: selected,
+      onTap: onTap,
+    );
+  }
+
+  Future<void> _regenerateAssistant(int index) async {
+    if (_isLoading || index <= 0 || index >= _messages.length) return;
+    final userIndex = index - 1;
+    if (_messages[userIndex].role != _AiChatRole.user) return;
+    final prompt = _messages[userIndex].text;
+    setState(() {
+      _messages.removeRange(userIndex, _messages.length);
+      _messageLiked.removeWhere((key, _) => key >= userIndex);
+      _messageDisliked.removeWhere((key, _) => key >= userIndex);
+    });
+    await _runSearch(prompt);
+  }
+
+  Widget _buildAssistantMessage(BuildContext context, _AiChatMessage message, int index) {
+    final waiting = message.text.isEmpty && message.isStreaming;
     return Align(
       alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: message.text.isEmpty && message.isStreaming
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const BrowseItLoader(size: 23, strokeWidth: 2.4),
-                  const SizedBox(width: 10),
-                  Text(appText('searching_answer'), style: TextStyle(color: muted, fontSize: 13)),
-                ],
-              )
-            : RichAiText(
-                text: message.text,
-                bodyTextStyle: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.5),
-              ),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 18),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .92),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (waiting)
+            Row(mainAxisSize: MainAxisSize.min, children: [const BrowseItLoader(size: 23, strokeWidth: 2.4), const SizedBox(width: 10), Text(appText('searching_answer'), style: TextStyle(color: mutedText(context), fontSize: 13))])
+          else
+            RichAiText(text: message.text, bodyTextStyle: TextStyle(color: mainText(context), fontSize: 15, height: 1.45)),
+          if (!message.isStreaming && message.text.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              _messageAction('thumbs_up', () => setState(() { final next = !(_messageLiked[index] ?? false); _messageLiked[index] = next; if (next) _messageDisliked[index] = false; }), selected: _messageLiked[index] ?? false),
+              const SizedBox(width: 4),
+              _messageAction('thumbs_down', () => setState(() { final next = !(_messageDisliked[index] ?? false); _messageDisliked[index] = next; if (next) _messageLiked[index] = false; }), selected: _messageDisliked[index] ?? false),
+              const SizedBox(width: 4),
+              _messageAction('copy', () => Clipboard.setData(ClipboardData(text: message.text))),
+              const SizedBox(width: 4),
+              _messageAction('refresh', () => unawaited(_regenerateAssistant(index))),
+            ]),
+          ],
+        ]),
       ),
     );
-  }
-
-  Future<void> _showHeaderOptions() async {
-    final anchorBox = _headerMenuAnchorKey.currentContext?.findRenderObject() as RenderBox?;
-    if (anchorBox == null) return;
-    final overlay = Overlay.of(context);
-    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
-    if (overlayBox == null) return;
-
-    final anchor = anchorBox.localToGlobal(Offset.zero, ancestor: overlayBox);
-    const popupWidth = 228.0;
-    final popupLeft = (anchor.dx + anchorBox.size.width - popupWidth)
-        .clamp(8.0, overlayBox.size.width - popupWidth - 8.0).toDouble();
-    final popupTop = anchor.dy + anchorBox.size.height + 6;
-
-    final selected = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: appText('close'),
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        Widget item(String icon, String label, String value, {bool destructive = false}) {
-          final color = destructive
-              ? Theme.of(dialogContext).colorScheme.error
-              : mainText(dialogContext);
-          return InkWell(
-            onTap: () => Navigator.of(dialogContext).pop(value),
-            borderRadius: BorderRadius.circular(14),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  AppSvgIcon(icon, size: 19, color: color),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w500),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
-        return Stack(
-          children: [
-            Positioned(
-              left: popupLeft,
-              top: popupTop,
-              width: popupWidth,
-              child: Material(
-                color: Colors.transparent,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: popupSurfaceColor(dialogContext),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: lineColor(dialogContext).withOpacity(.55)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      item('new-chat', appText('new_conversation'), 'new'),
-                      item('pin', appText(_isCurrentConversationPinned ? 'unpin_conversation' : 'pin_conversation'), 'pin'),
-                      item('search-in-page', appText('search_in_conversation'), 'search'),
-                      item('share', appText('share_conversation'), 'share'),
-                      item('edit', appText('rename_conversation'), 'rename'),
-                      item('trash', appText('delete_conversation'), 'delete', destructive: true),
-                      item('close', appText('close'), 'close'),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: .85, end: 1).animate(curved),
-            alignment: Alignment.topRight,
-            child: child,
-          ),
-        );
-      },
-    );
-
-    if (selected != null && mounted) {
-      await _handleConversationMenu(selected);
-    }
   }
 
   Widget _buildTopBar(BuildContext context) {
-    final topInset = MediaQuery.of(context).padding.top;
-    final iconColor = mainText(context);
-
-    Widget iconButton(String icon, String label, VoidCallback action, {Key? key}) => Semantics(
-      button: true,
-      label: label,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+    final topInset = MediaQuery.paddingOf(context).top;
+    final color = mainText(context);
+    Widget circleButton({required Widget icon, required String label, required VoidCallback onTap, GlobalKey? key}) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(
           key: key,
-          customBorder: const CircleBorder(),
-          onTap: action,
-          child: SizedBox(
-            width: 46,
-            height: 46,
-            child: Center(child: AppSvgIcon(icon, color: iconColor, size: 24)),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: settingsCardColor(context),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .18 : .08),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: icon,
           ),
         ),
-      ),
-    );
+      );
+    }
 
     return Container(
-      padding: EdgeInsets.only(top: topInset),
-      decoration: BoxDecoration(color: pageBg(context)),
-      child: SizedBox(
-        height: 64,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              iconButton('menu', appText('open_conversations'), () {
-                setState(() => _historyFuture = _loadConversations());
-                _scaffoldKey.currentState?.openDrawer();
-              }),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  'BrowseIt AI',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -.2),
-                ),
-              ),
-              iconButton('new-chat', appText('new_conversation'), () => unawaited(_startNewConversation())),
-              const SizedBox(width: 2),
-              iconButton('more-vertical', appText('more_options'), () => unawaited(_showHeaderOptions()), key: _headerMenuAnchorKey),
-            ],
+      color: pageBg(context),
+      padding: EdgeInsets.only(top: topInset + 6, bottom: 10, left: 16, right: 16),
+      child: Row(children: [
+        circleButton(
+          label: 'Abrir conversas',
+          onTap: () => unawaited(_openDrawer()),
+          icon: SvgPicture.asset('assets/icons/nexa/menu.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(color, BlendMode.srcIn)),
+        ),
+        const Spacer(),
+        circleButton(
+          key: _conversationMenuKey,
+          label: 'Opções da conversa',
+          onTap: () => unawaited(_showHeaderMenu()),
+          icon: SvgPicture.asset('assets/icons/nexa/more_vert.svg', width: 20, height: 20, colorFilter: ColorFilter.mode(color, BlendMode.srcIn)),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _showHeaderMenu() async {
+    final anchorContext = _conversationMenuKey.currentContext;
+    final render = anchorContext?.findRenderObject();
+    final overlay = Overlay.of(context);
+    final overlayRender = overlay.context.findRenderObject();
+    if (render is! RenderBox || !render.hasSize || overlayRender is! RenderBox || !overlayRender.hasSize) return;
+    Offset anchor;
+    try { anchor = render.localToGlobal(Offset.zero, ancestor: overlayRender); } catch (_) { return; }
+    const popupWidth = 220.0;
+    const popupHeight = 236.0;
+    final left = (anchor.dx + render.size.width - popupWidth).clamp(8.0, (overlayRender.size.width - popupWidth - 8).clamp(8.0, double.infinity)).toDouble();
+    final top = (anchor.dy + render.size.height + 6).clamp(8.0, (overlayRender.size.height - popupHeight - 8).clamp(8.0, double.infinity)).toDouble();
+    final result = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Fechar menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) => Stack(children: [
+        Positioned(
+          left: left, top: top, width: popupWidth,
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              decoration: BoxDecoration(color: popupSurfaceColor(dialogContext), borderRadius: BorderRadius.circular(22), border: Border.all(color: lineColor(dialogContext).withOpacity(.25)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15), blurRadius: 24, offset: const Offset(0, 8))]),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _popupItem(dialogContext, 'new-chat', 'Nova conversa', 'new'),
+              _popupItem(dialogContext, 'pin', _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', 'pin', disabled: _messages.isEmpty),
+              _popupItem(dialogContext, 'search', 'Buscar na conversa', 'search', disabled: _messages.isEmpty),
+              _popupItem(dialogContext, 'share', 'Compartilhar', 'share', disabled: _messages.isEmpty),
+                _popupItem(dialogContext, 'close', 'Fechar o chat', 'close'),
+              ]),
+            ),
           ),
+        ),
+      ]),
+      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: .85, end: 1).animate(curved), alignment: Alignment.topRight, child: child));
+      },
+    );
+    if (result != null && mounted) await _handleConversationMenu(result);
+  }
+
+  Widget _popupItem(BuildContext context, String icon, String label, String value, {bool disabled = false}) {
+    final color = disabled ? mutedText(context).withOpacity(.4) : mainText(context);
+    return InkWell(
+      onTap: disabled
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              Navigator.of(context).pop(value);
+            },
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 1, horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(14)),
+        child: Row(
+          children: [
+            _chatActionIcon(icon, size: 18, color: color),
+            const SizedBox(width: 10),
+            Text(label, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w500)),
+          ],
         ),
       ),
     );
   }
 
   Future<void> _toggleSpeech({bool autoSubmit = false}) async {
-    if (_speech.isListening) {
-      await _speech.stop();
-      if (mounted) setState(() => _isSpeechListening = false);
-      return;
-    }
-
-    final available = await _speech.initialize(
-      onStatus: (status) {
-        if (!mounted) return;
-        setState(() => _isSpeechListening = _speech.isListening);
-      },
-      onError: (error) {
-        if (!mounted) return;
-        setState(() => _isSpeechListening = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${appText('speech_error_prefix')}: ${error.errorMsg}')),
-        );
-      },
-    );
-    if (!mounted) return;
-    if (!available) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(appText('speech_unavailable'))),
-      );
-      return;
-    }
-
-    String? speechLocaleId;
     try {
-      final installedLocales = await _speech.locales();
-      const preferredLocales = <String, String>{
-        'pt': 'pt_PT',
-        'en': 'en_US',
-        'es': 'es_ES',
-        'fr': 'fr_FR',
-        'de': 'de_DE',
-        'it': 'it_IT',
-        'ar': 'ar_SA',
-        'zh': 'zh_CN',
-        'ja': 'ja_JP',
-        'ru': 'ru_RU',
-        'hi': 'hi_IN',
-        'tr': 'tr_TR',
-      };
-      final languageCode = appLanguageController.value.code.toLowerCase();
-      final preferred = preferredLocales[languageCode]?.toLowerCase();
-      for (final locale in installedLocales) {
-        if (preferred != null && locale.localeId.toLowerCase() == preferred) {
-          speechLocaleId = locale.localeId;
-          break;
-        }
+      if (_speech.isListening) {
+        await _speech.stop();
+        if (mounted) setState(() => _isSpeechListening = false);
+        return;
       }
-      if (speechLocaleId == null) {
-        for (final locale in installedLocales) {
-          final baseCode = locale.localeId.toLowerCase().replaceAll('-', '_').split('_').first;
-          if (baseCode == languageCode) {
-            speechLocaleId = locale.localeId;
-            break;
-          }
-        }
-      }
-    } catch (_) {
-      // Sem uma lista de idiomas acessível, o serviço usa o idioma predefinido.
-    }
-    if (!mounted) return;
 
-    _speechAutoSubmit = autoSubmit;
-    _speechBaseText = _controller.text.trim();
-    await _speech.listen(
-      localeId: speechLocaleId,
-      onResult: (SpeechRecognitionResult result) {
+      final available = await _speech.initialize(
+        onStatus: (status) {
+          if (!mounted) return;
+          setState(() => _isSpeechListening = _speech.isListening);
+        },
+        onError: (error) {
+          if (!mounted) return;
+          setState(() => _isSpeechListening = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Não foi possível usar o reconhecimento de voz: ${error.errorMsg}')),
+          );
+        },
+      );
+      if (!mounted) return;
+      if (!available) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('O serviço de reconhecimento de voz não está disponível neste dispositivo.')),
+        );
+        return;
+      }
+
+      _speechAutoSubmit = autoSubmit;
+      _speechBaseText = _controller.text.trim();
+      await _speech.listen(onResult: (SpeechRecognitionResult result) {
         if (!mounted) return;
         final spoken = result.recognizedWords.trim();
         if (spoken.isEmpty) return;
         final nextText = _speechAutoSubmit
             ? spoken
-            : <String>[_speechBaseText, spoken]
-                .where((value) => value.isNotEmpty)
-                .join(' ');
+            : <String>[_speechBaseText, spoken].where((value) => value.isNotEmpty).join(' ');
         _controller.value = TextEditingValue(
           text: nextText,
           selection: TextSelection.collapsed(offset: nextText.length),
@@ -1631,237 +1479,882 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> {
           unawaited(_speech.stop());
           _submit(nextText);
         }
-      },
-    );
-    if (mounted) setState(() => _isSpeechListening = _speech.isListening);
+      });
+      if (mounted) setState(() => _isSpeechListening = _speech.isListening);
+    } catch (error, stackTrace) {
+      _speechAutoSubmit = false;
+      if (mounted) setState(() => _isSpeechListening = false);
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha no gesto de reconhecimento de voz',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': 'composer_speech_button'},
+      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Não foi possível iniciar o reconhecimento de voz: $error')),
+        );
+      }
+    }
+  }
+
+  void _measureComposer() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final render = _composerKey.currentContext?.findRenderObject();
+      if (render is! RenderBox || !render.hasSize) return;
+      final next = render.size.height;
+      if ((next - _composerHeight).abs() > 1) setState(() => _composerHeight = next);
+    });
   }
 
   Widget _buildComposer(BuildContext context) {
-    final canSubmit = _controller.text.trim().isNotEmpty;
-    final enabled = canSubmit && !_isLoading;
-    final expanded = canSubmit || _composerFocusNode.hasFocus;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final hasText = _controller.text.trim().isNotEmpty;
+    final focused = _inputFocus.hasFocus;
+    final isExpanded = hasText || focused;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    _measureComposer();
 
-    Widget attachButton() => IconButton(
-      tooltip: appText('more_options'),
-      onPressed: _showComposerActions,
-      visualDensity: VisualDensity.compact,
-      icon: AppSvgIcon('plus', size: 23, color: mutedText(context)),
-    );
-
-    Widget microphoneButton() => IconButton(
-      tooltip: _isSpeechListening ? appText('stop_dictation') : appText('voice_dictation'),
-      onPressed: () => _toggleSpeech(),
-      visualDensity: VisualDensity.compact,
-      icon: AppSvgIcon(
-        'microphone',
-        size: 23,
-        color: _isSpeechListening ? accentColor(context) : mutedText(context),
-      ),
-    );
-
-    Widget sendButton() => Material(
-      color: enabled
-          ? accentColor(context)
-          : (dark ? Colors.white : Colors.black),
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: enabled
-            ? () => _submit(_controller.text)
-            : () => _toggleSpeech(autoSubmit: true),
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(
-            child: enabled
-                ? AppMaterialIcon(AppIcons.arrowUp, size: 24, color: Colors.white)
-                : AppSvgIcon('voice', size: 23, color: dark ? Colors.black : Colors.white),
-          ),
-        ),
-      ),
-    );
-
-    Widget textField({required bool multiline}) => TextField(
-      controller: _controller,
-      focusNode: _composerFocusNode,
-      minLines: 1,
-      maxLines: multiline ? 4 : 1,
-      keyboardType: multiline ? TextInputType.multiline : TextInputType.text,
-      textInputAction: TextInputAction.send,
-      textCapitalization: TextCapitalization.sentences,
-      onChanged: (_) => setState(() {}),
-      onSubmitted: _submit,
-      style: TextStyle(color: mainText(context), fontSize: 16, height: 1.35),
-      cursorColor: accentColor(context),
-      decoration: InputDecoration(
-        hintText: appText('message_hint'),
-        hintStyle: TextStyle(color: mutedText(context).withOpacity(.95), fontSize: 16),
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.zero,
-      ),
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            pageBg(context).withOpacity(0),
-            pageBg(context).withOpacity(.94),
-            pageBg(context),
-          ],
-          stops: const [0, .42, 1],
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 26, 16, 8 + (bottomInset > 0 ? 3 : 0)),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 340),
-          curve: Curves.easeOutCubic,
-          constraints: BoxConstraints(
-            minHeight: expanded ? 112 : 56,
-            maxHeight: 220,
-          ),
-          padding: EdgeInsets.fromLTRB(8, expanded ? 12 : 4, 7, expanded ? 7 : 4),
-          decoration: BoxDecoration(
-            color: inputBarTone(context),
-            borderRadius: BorderRadius.circular(expanded ? 26 : 999),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(dark ? .25 : .08),
-                blurRadius: 20,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.black.withOpacity(dark ? .12 : .035),
-                blurRadius: 4,
-                offset: const Offset(0, 1),
-              ),
-            ],
-          ),
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 260),
+    return Positioned(
+      left: 0, right: 0, bottom: bottomInset,
+      child: Container(
+        key: _composerKey,
+        padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
+        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pageBg(context).withOpacity(0), pageBg(context)], stops: const [0, .45])),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 340),
             curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: expanded
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(9, 5, 9, 12),
-                        child: textField(multiline: true),
+            constraints: BoxConstraints(minHeight: isExpanded ? 116 : 52, maxHeight: 220),
+            decoration: BoxDecoration(
+              color: inputBarTone(context),
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(isDark ? .28 : .10), blurRadius: 20, offset: const Offset(0, 6)),
+                BoxShadow(color: Colors.black.withOpacity(isDark ? .14 : .04), blurRadius: 4, offset: const Offset(0, 1)),
+              ],
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                  reverse: true,
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: _inputFocus,
+                    minLines: 1,
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.send,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: _submit,
+                    style: TextStyle(color: mainText(context), fontSize: 16.5, letterSpacing: .15, height: 1.35),
+                    cursorColor: accentColor(context),
+                    decoration: InputDecoration(hintText: 'Pergunte qualquer coisa aqui...', hintStyle: TextStyle(color: mutedText(context), fontSize: 16.5, letterSpacing: .15), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 12, 8),
+                child: Row(children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _showComposerActions,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: SvgPicture.asset(
+                        'assets/icons/nexa/add.svg',
+                        width: 22,
+                        height: 22,
+                        colorFilter: ColorFilter.mode(mainText(context), BlendMode.srcIn),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(1, 0, 3, 0),
-                        child: Row(
-                          children: [
-                            attachButton(),
-                            const Spacer(),
-                            microphoneButton(),
-                            const SizedBox(width: 4),
-                            sendButton(),
-                          ],
+                    ),
+                  ),
+                  const Spacer(),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _isLoading ? null : () => _toggleSpeech(),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _isSpeechListening ? pillColor(context) : Colors.transparent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: AppSvgIcon(
+                        'microphone',
+                        size: 22,
+                        color: _isSpeechListening ? accentColor(context) : mutedText(context),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _isLoading
+                        ? () => unawaited(LocalAiModelsService.stopGeneration())
+                        : (hasText ? () => _submit(_controller.text) : null),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _isLoading
+                            ? (isDark ? Colors.white : accentColor(context))
+                            : hasText
+                                ? accentColor(context)
+                                : pillColor(context),
+                        shape: BoxShape.circle,
+                      ),
+                      child: SvgPicture.asset(
+                        _isLoading ? 'assets/icons/nexa/pause.svg' : 'assets/icons/nexa/arrow_up.svg',
+                        width: _isLoading ? 16 : 20,
+                        height: _isLoading ? 16 : 20,
+                        colorFilter: ColorFilter.mode(
+                          _isLoading
+                              ? (isDark ? accentColor(context) : Colors.white)
+                              : hasText
+                                  ? Colors.white
+                                  : mutedText(context).withOpacity(.45),
+                          BlendMode.srcIn,
                         ),
                       ),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      attachButton(),
-                      const SizedBox(width: 2),
-                      Expanded(child: textField(multiline: false)),
-                      const SizedBox(width: 2),
-                      microphoneButton(),
-                      const SizedBox(width: 3),
-                      sendButton(),
-                    ],
+                    ),
                   ),
+                ]),
+              ),
+            ]),
           ),
-        ),
+          SizedBox(height: (bottomInset > 0 ? 16 : safeBottom + 16)),
+        ]),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      key: _scaffoldKey,
-      backgroundColor: pageBg(context),
-      drawer: _buildDrawer(context),
-      drawerScrimColor: Colors.black.withOpacity(.42),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: SafeArea(
-              child: Column(
-                children: [
-                  const SizedBox(height: 64),
-                  Expanded(
-                    child: _messages.isEmpty
-                        ? _buildEmptyState(context)
-                        : ListView.separated(
-                            controller: _scrollController,
-                            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                            padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
-                            itemCount: _messages.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 22),
-                            itemBuilder: (context, index) {
-                              final message = _messages[index];
-                              return message.role == _AiChatRole.user
-                                  ? _buildUserBubble(context, message)
-                                  : _buildAssistantMessage(context, message);
-                            },
-                          ),
-                  ),
-                  _buildComposer(context),
-                ],
+    final topInset = MediaQuery.paddingOf(context).top;
+    final headerHeight = topInset + 6 + 40 + 10 + 12;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final drawerWidth = MediaQuery.sizeOf(context).width;
+
+    final bodyContent = Stack(children: [
+      Positioned.fill(
+        child: _messages.isEmpty
+            ? _buildEmptyState(context, topPadding: headerHeight)
+            : ListView.separated(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                padding: EdgeInsets.fromLTRB(16, headerHeight, 16, _composerHeight + keyboardInset + 12),
+                itemCount: _messages.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 0),
+                itemBuilder: (context, index) {
+                  final message = _messages[index];
+                  return RepaintBoundary(child: message.role == _AiChatRole.user ? _buildUserBubble(context, message) : _buildAssistantMessage(context, message, index));
+                },
               ),
+      ),
+      _buildComposer(context),
+      Positioned(top: 0, left: 0, right: 0, child: _buildTopBar(context)),
+      if (_messages.length > 3)
+        Positioned(
+          right: 16, bottom: _composerHeight + keyboardInset + 12,
+          child: _NexaPressable(
+            onTap: () => _scrollToBottom(), scale: .90,
+            child: Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 14, offset: const Offset(0, 4))]), child: AppSvgIcon('arrow-down', size: 18, color: mainText(context))),
+          ),
+        ),
+    ]);
+
+    return AnimatedBuilder(
+      animation: _drawerController,
+      builder: (context, _) {
+        final drawerOpen = _drawerController.value > .01;
+        return PopScope(
+          canPop: !drawerOpen,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && drawerOpen) unawaited(_closeDrawer());
+          },
+          child: Scaffold(
+            resizeToAvoidBottomInset: false,
+            backgroundColor: pageBg(context),
+            body: Stack(children: [
+        GestureDetector(
+          behavior: HitTestBehavior.deferToChild,
+          onHorizontalDragStart: (_) => _drawerController.stop(),
+          onHorizontalDragUpdate: _updateDrawerDrag,
+          onHorizontalDragEnd: _settleDrawerDrag,
+          child: AnimatedBuilder(
+            animation: _drawerController,
+            builder: (context, child) => Transform.translate(offset: Offset(drawerWidth * .25 * _drawerController.value, 0), child: child),
+            child: bodyContent,
+          ),
+        ),
+        AnimatedBuilder(
+          animation: _drawerController,
+          builder: (context, _) {
+            final t = _drawerController.value;
+            return Positioned.fill(
+              child: IgnorePointer(
+                ignoring: t < .01,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeDrawer,
+                  onHorizontalDragStart: (_) => _drawerController.stop(),
+                  onHorizontalDragUpdate: _updateDrawerDrag,
+                  onHorizontalDragEnd: _settleDrawerDrag,
+                  child: ColoredBox(color: Colors.black.withOpacity(.30 * t)),
+                ),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          top: 0, bottom: 0, left: 0, width: drawerWidth,
+          child: AnimatedBuilder(
+            animation: _drawerController,
+            builder: (context, child) => Transform.translate(offset: Offset(-drawerWidth * (1 - _drawerController.value), 0), child: child),
+            child: GestureDetector(
+              onHorizontalDragStart: (_) => _drawerController.stop(),
+              onHorizontalDragUpdate: _updateDrawerDrag,
+              onHorizontalDragEnd: _settleDrawerDrag,
+              child: _buildDrawer(context),
             ),
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: _buildTopBar(context),
+        ),
+            ]),
           ),
-        ],
+        );
+      },
+    );
+  }
+
+}
+
+
+
+
+
+class _BrowseItDrawerQuickAction extends StatefulWidget {
+  const _BrowseItDrawerQuickAction({
+    required this.label,
+    required this.onTap,
+    required this.icon,
+  });
+
+  final String label;
+  final FutureOr<void> Function() onTap;
+  final Widget icon;
+
+  @override
+  State<_BrowseItDrawerQuickAction> createState() =>
+      _BrowseItDrawerQuickActionState();
+}
+
+class _BrowseItDrawerQuickActionState extends State<_BrowseItDrawerQuickAction> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (mounted && _pressed != value) setState(() => _pressed = value);
+  }
+
+  Future<void> _invokeTap() async {
+    if (!mounted) return;
+    try {
+      HapticFeedback.lightImpact();
+      await widget.onTap();
+    } catch (error, stackTrace) {
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha ao abrir uma ação do drawer',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': 'drawer_quick_action', 'label': widget.label},
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapCancel: () => _setPressed(false),
+      onTapUp: (_) => _setPressed(false),
+      onTap: () => unawaited(_invokeTap()),
+      child: AnimatedScale(
+        scale: _pressed ? .95 : 1,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.easeOut,
+            decoration: BoxDecoration(
+              color: _pressed ? pillColor(context) : settingsCardColor(context),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                widget.icon,
+                const SizedBox(height: 8),
+                Text(
+                  widget.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: mainText(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BrowseItMessageAction extends StatefulWidget {
+  const _BrowseItMessageAction({
+    required this.asset,
+    required this.onTap,
+    this.selected = false,
+  });
+
+  final String asset;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  State<_BrowseItMessageAction> createState() => _BrowseItMessageActionState();
+}
+
+class _BrowseItMessageActionState extends State<_BrowseItMessageAction> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (mounted && _pressed != value) setState(() => _pressed = value);
+  }
+
+  Future<void> _invokeTap() async {
+    if (!mounted) return;
+    try {
+      await Future<void>.sync(widget.onTap);
+    } catch (error, stackTrace) {
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha numa ação da mensagem da IA',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': 'assistant_message_action', 'asset': widget.asset},
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = mutedText(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapCancel: () => _setPressed(false),
+      onTapUp: (_) => _setPressed(false),
+      onTap: () => unawaited(_invokeTap()),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _pressed ? pillColor(context) : Colors.transparent,
+          shape: BoxShape.circle,
+        ),
+        child: _iconForAction(widget.asset, color),
+      ),
+    );
+  }
+
+  Widget _iconForAction(String name, Color color) {
+    final asset = switch (name) {
+      'thumbs_up' => 'thumbs_up.svg',
+      'thumbs_down' => 'thumbs_down.svg',
+      'copy' => 'copy.svg',
+      'refresh' => 'refresh.svg',
+      _ => null,
+    };
+    if (asset == null) return AppSvgIcon(name, size: 16, color: color);
+    return SvgPicture.asset(
+      'assets/icons/nexa/$asset',
+      width: 16,
+      height: 16,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+}
+
+class _BrowseItConversationTile extends StatefulWidget {
+  const _BrowseItConversationTile({
+    required this.title,
+    required this.timeLabel,
+    required this.active,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final String title;
+  final String timeLabel;
+  final bool active;
+  final Future<void> Function() onTap;
+  final Future<void> Function() onLongPress;
+
+  @override
+  State<_BrowseItConversationTile> createState() =>
+      _BrowseItConversationTileState();
+}
+
+class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (mounted && _pressed != value) setState(() => _pressed = value);
+  }
+
+  Future<void> _invoke(Future<void> Function() action, String gesture) async {
+    if (!mounted) return;
+    try {
+      await action();
+    } catch (error, stackTrace) {
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha ao interagir com uma conversa guardada',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': gesture},
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color background;
+    if (widget.active) {
+      background = isDark ? pillColor(context) : accentColor(context).withOpacity(.10);
+    } else if (_pressed) {
+      background = isDark ? softColor(context) : settingsCardColor(context);
+    } else {
+      background = Colors.transparent;
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapCancel: () => _setPressed(false),
+      onTapUp: (_) => _setPressed(false),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        unawaited(_invoke(widget.onTap, 'tap'));
+      },
+      onLongPress: () {
+        HapticFeedback.lightImpact();
+        unawaited(_invoke(widget.onLongPress, 'long_press'));
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectionContainer.disabled(
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: mainText(context),
+                  fontSize: 15,
+                  fontWeight: widget.active ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+            if (widget.timeLabel.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              SelectionContainer.disabled(
+                child: Text(
+                  widget.timeLabel,
+                  style: TextStyle(
+                    color: mutedText(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BrowseItDrawerSkeleton extends StatelessWidget {
+  const _BrowseItDrawerSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Row(children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              const Expanded(child: _BrowseItShimmerBox(height: 112, radius: 18, delayMs: 0)),
+            ],
+          ]),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: _BrowseItShimmerBox(width: 110, height: 12, radius: 6, delayMs: 160),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: SizedBox(
+            height: 40,
+            child: Row(children: [
+              for (var i = 0; i < 4; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                const _BrowseItShimmerBox(width: 39.2, height: 39.2, radius: 20, delayMs: 180),
+              ],
+            ]),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: _BrowseItShimmerBox(width: 140, height: 12, radius: 6, delayMs: 360),
+        ),
+        for (var i = 0; i < 3; i++)
+          _BrowseItSkeletonConversation(delayMs: 400 + i * 70),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 18, 16, 10),
+          child: _BrowseItShimmerBox(width: 160, height: 12, radius: 6, delayMs: 640),
+        ),
+        for (var i = 0; i < 4; i++)
+          _BrowseItSkeletonConversation(delayMs: 680 + i * 70),
+      ],
+    );
+  }
+}
+
+class _BrowseItSkeletonConversation extends StatelessWidget {
+  const _BrowseItSkeletonConversation({required this.delayMs});
+  final int delayMs;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _BrowseItShimmerBox(width: double.infinity, height: 15, radius: 7, delayMs: delayMs),
+        const SizedBox(height: 6),
+        _BrowseItShimmerBox(width: 60, height: 11, radius: 6, delayMs: delayMs + 40),
+      ]),
+    );
+  }
+}
+
+class _BrowseItShimmerBox extends StatefulWidget {
+  const _BrowseItShimmerBox({
+    this.width,
+    required this.height,
+    required this.radius,
+    required this.delayMs,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+  final int delayMs;
+
+  @override
+  State<_BrowseItShimmerBox> createState() => _BrowseItShimmerBoxState();
+}
+
+class _BrowseItShimmerBoxState extends State<_BrowseItShimmerBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+    Future<void>.delayed(Duration(milliseconds: widget.delayMs), () {
+      if (mounted) _controller.repeat(reverse: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = dark ? Colors.white.withOpacity(.06) : Colors.black.withOpacity(.05);
+    final highlight = dark ? Colors.white.withOpacity(.11) : Colors.black.withOpacity(.09);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: Color.lerp(base, highlight, Curves.easeInOut.transform(_controller.value)),
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerStaggeredItem extends StatefulWidget {
+  const _DrawerStaggeredItem({super.key, required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_DrawerStaggeredItem> createState() => _DrawerStaggeredItemState();
+}
+
+class _DrawerStaggeredItemState extends State<_DrawerStaggeredItem> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _slide = Tween<Offset>(begin: const Offset(0, .08), end: Offset.zero).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+    final delay = Duration(milliseconds: (widget.index * 28).clamp(0, 260));
+    Future.delayed(delay, () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(opacity: _fade, child: SlideTransition(position: _slide, child: widget.child));
+}
+
+class _NexaPressable extends StatefulWidget {
+  const _NexaPressable({super.key, required this.child, this.onTap, this.onLongPress, this.scale = .92});
+  final Widget child;
+  final FutureOr<void> Function()? onTap;
+  final FutureOr<void> Function()? onLongPress;
+  final double scale;
+
+  @override
+  State<_NexaPressable> createState() => _NexaPressableState();
+}
+
+class _NexaPressableState extends State<_NexaPressable> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (mounted && _pressed != value) setState(() => _pressed = value);
+  }
+
+  Future<void> _invoke(FutureOr<void> Function()? action, String gesture) async {
+    if (action == null || !mounted) return;
+    try {
+      await action();
+    } catch (error, stackTrace) {
+      // Gesture callbacks are isolated so a failed navigation or async action
+      // is recorded with a useful control label instead of becoming an
+      // unhandled exception inside GestureBinding.
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: 'Falha numa ação do chat',
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'gesture': gesture},
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null || widget.onLongPress != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => _setPressed(true) : null,
+      onTapUp: enabled ? (_) => _setPressed(false) : null,
+      onTapCancel: enabled ? () => _setPressed(false) : null,
+      onTap: widget.onTap == null ? null : () => unawaited(_invoke(widget.onTap, 'tap')),
+      onLongPress: widget.onLongPress == null ? null : () => unawaited(_invoke(widget.onLongPress, 'long_press')),
+      child: AnimatedScale(
+        scale: _pressed ? widget.scale : 1,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _NexaTextAction extends StatelessWidget {
+  const _NexaTextAction({required this.label, required this.onTap, this.primary = false, this.danger = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = danger ? Theme.of(context).colorScheme.error : (primary ? (isDark ? Colors.black : Colors.white) : mainText(context));
+    final background = primary ? (isDark ? Colors.white : accentColor(context)) : (danger ? Theme.of(context).colorScheme.error.withOpacity(.10) : pillColor(context));
+    return _NexaPressable(
+      onTap: onTap,
+      scale: .97,
+      child: Container(height: 46, alignment: Alignment.center, decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(14)), child: Text(label, style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w700))),
+    );
+  }
+}
+
+class _BrowseItShimmerLogo extends StatefulWidget {
+  const _BrowseItShimmerLogo({required this.color, required this.size});
+  final Color color;
+  final double size;
+  @override
+  State<_BrowseItShimmerLogo> createState() => _BrowseItShimmerLogoState();
+}
+
+class _BrowseItShimmerLogoState extends State<_BrowseItShimmerLogo> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat();
+  }
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final logo = SvgPicture.asset('assets/images/logo.svg', width: widget.size, height: widget.size, colorFilter: ColorFilter.mode(widget.color, BlendMode.srcIn));
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => ShaderMask(
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (bounds) {
+          final shift = (_controller.value * 2 - 1) * bounds.width * 1.5;
+          return LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [widget.color.withOpacity(0), widget.color.withOpacity(0), widget.color.withOpacity(.55), widget.color.withOpacity(0), widget.color.withOpacity(0)], stops: const [0, .35, .5, .65, 1]).createShader(bounds.shift(Offset(shift, 0)));
+        },
+        child: logo,
       ),
     );
   }
 }
 
 
-/// The same neutral circular ring used by the native splash in both themes.
-/// Geometry mirrors the Android VectorDrawable viewport (1000 x 1000).
-class _LooplySplashRingPainter extends CustomPainter {
-  const _LooplySplashRingPainter(this.color);
+String _browseItGreetingForNow() {
+  final now = DateTime.now();
+  final hour = now.hour;
+  final weekday = now.weekday;
+  List<String> pool;
 
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final side = size.shortestSide;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = side * .082
-      ..isAntiAlias = true;
-    canvas.drawCircle(
-      Offset(size.width / 2, size.height / 2),
-      side * .25,
-      paint,
-    );
+  if (hour < 5) {
+    pool = [
+      'Ainda acordado pela madrugada, vamos nessa!',
+      'A esta hora? Respeito. O que criamos?',
+      'Madrugada produtiva. Diz o que precisas.',
+      'A cidade dorme, nós trabalhamos.',
+      'Silêncio lá fora, ideias aqui dentro.',
+    ];
+  } else if (hour < 12) {
+    pool = [
+      'Bom dia! O que vamos criar hoje?',
+      'Café pronto? Vamos a isto.',
+      'Manhã fresca, ideias novas.',
+      'Bom dia! Por onde começamos?',
+      'Começar o dia com o pé direito.',
+    ];
+  } else if (hour < 14) {
+    pool = [
+      'Boa tarde! Já almoçaste? Vamos trabalhar.',
+      'Meio do dia, meio do caminho.',
+      'Boa tarde! O que temos para hoje?',
+    ];
+  } else if (hour < 19) {
+    pool = [
+      'Boa tarde! Em que estamos a trabalhar?',
+      'A tarde é longa, o tempo é curto. Vamos lá.',
+      'Boa tarde! Diz o que precisas.',
+      'A meio da tarde, cheio de ideias?',
+    ];
+  } else if (hour < 23) {
+    pool = [
+      'Boa noite! Vamos fechar o dia com chave de ouro.',
+      'Boa noite! O que criamos agora?',
+      'A noite é jovem, as ideias também.',
+      'Boa noite! Diz-me o que tens em mente.',
+    ];
+  } else {
+    pool = [
+      'É tarde, mas as boas ideias não têm hora.',
+      'Quase meia-noite e ainda a criar. Adoro.',
+      'Última hora do dia, primeira boa ideia.',
+    ];
   }
 
-  @override
-  bool shouldRepaint(covariant _LooplySplashRingPainter oldDelegate) =>
-      oldDelegate.color != color;
+  if (weekday == DateTime.friday && hour >= 16) {
+    pool = [...pool, 'Sexta à tarde! Vamos fechar isto com estilo.'];
+  }
+  if (weekday == DateTime.saturday || weekday == DateTime.sunday) {
+    pool = [...pool, 'Fim de semana e continuas a criar? Isso é dedicação.'];
+  }
+  if (now.month == 1 && now.day == 1) {
+    pool = ['Feliz Ano Novo! Vamos começar bem.'];
+  }
+  if (now.month == 12 && now.day == 25) {
+    pool = ['Feliz Natal! O que vamos criar hoje?'];
+  }
+
+  final seed = now.year * 100000 + now.month * 1000 + now.day * 24 + hour;
+  return pool[seed % pool.length];
 }

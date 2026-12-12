@@ -7,8 +7,6 @@ import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../localization.dart';
-
 class LocalAiModelDefinition {
   const LocalAiModelDefinition({
     required this.id,
@@ -172,6 +170,9 @@ class LocalAiModelsService {
   static bool _generating = false;
   static bool _cancelRequested = false;
   static bool get isGenerating => _generating;
+  /// Hardware and generation settings for the last inference, copied into
+  /// error reports without recording the user's prompt or conversation.
+  static Map<String, Object?> lastGenerationInfo = <String, Object?>{};
   static Completer<void>? _generationDone;
   static Future<void>? _disposeInFlight;
 
@@ -392,7 +393,10 @@ class LocalAiModelsService {
         // The model's native training window is a hard ceiling, even when the
         // phone has enough RAM for a larger KV cache.
         'tinyllama_11b' => 2048,
-        'smollm2_360m' || 'smollm2_17b' || 'gemma2_2b' => 8192,
+        // Keep the tiny model on a smaller KV cache. A long context adds
+        // prefill latency disproportionate to a 360M parameter model.
+        'smollm2_360m' => 4096,
+        'smollm2_17b' || 'gemma2_2b' => 8192,
         'mistral_7b' => 8192,
         _ => maximumContextTokens,
       };
@@ -409,6 +413,15 @@ class LocalAiModelsService {
     final desired = freeBytes >= 4200 * _mb ? 6 : freeBytes >= 2600 * _mb ? 4 : freeBytes >= 1300 * _mb ? 2 : 1;
     final cores = Platform.numberOfProcessors.clamp(1, 6).toInt();
     return desired.clamp(1, cores).toInt();
+  }
+
+  static int _threadCountForModel(String modelId, int freeBytes) {
+    final availableThreads = _threadCount(freeBytes);
+    // SmolLM2 360M is small enough to run efficiently on CPU. Limiting it to
+    // two cores avoids Vulkan/driver overhead and CPU oversubscription on
+    // entry-level phones, both of which can delay the first token.
+    if (modelId == 'smollm2_360m') return availableThreads.clamp(1, 2).toInt();
+    return availableThreads;
   }
 
   /// Shorter output budgets reduce long waits on low-memory Android devices.
@@ -454,32 +467,16 @@ class LocalAiModelsService {
     required String prompt,
     required List<Map<String, String>> conversation,
     required int contextSize,
-    required String responseLanguageCode,
   }) {
     // Reserve roughly a quarter of the context for the model's own reply and
     // keep the most recent turns, trimming older history first if needed.
     final reserved = (_outputForContext(contextSize) + 256).clamp(256, contextSize - 256);
     final budget = (contextSize - reserved).clamp(256, contextSize);
     var approxChars = 0;
-    const languageNames = <String, String>{
-      'pt': 'Portuguese',
-      'en': 'English',
-      'es': 'Spanish',
-      'fr': 'French',
-      'de': 'German',
-      'it': 'Italian',
-      'ar': 'Arabic',
-      'zh': 'Simplified Chinese',
-      'ja': 'Japanese',
-      'ru': 'Russian',
-      'hi': 'Hindi',
-      'tr': 'Turkish',
-    };
-    final preferredLanguage = languageNames[responseLanguageCode] ?? 'Portuguese';
     final messages = <ChatMessage>[
       ChatMessage(
         role: 'system',
-        content: 'You are BrowseIt, a multilingual assistant. Answer the latest user request in the same language used by that request. Never default to English when the user writes in another language. If the message is too short or ambiguous to identify its language, use $preferredLanguage, the app language selected by the user. If the user explicitly requests an output language, follow that request. Keep the entire answer in one language unless translation or multilingual output is explicitly requested. Preserve accents, native scripts, and natural grammar. Answer only what was asked; use the conversation history only when relevant. Do not invent facts, sources, intentions, or missing details. Do not change the subject, repeat the question, or add unrequested introductions, conclusions, warnings, or suggestions. Keep simple answers concise and organize complex tasks only as needed. Clearly say when you do not know.',
+        content: 'És o assistente do BrowseIt. Responde exclusivamente ao pedido atual e usa o histórico apenas quando for relevante. Não inventes factos, fontes, intenções nem detalhes ausentes. Não mudes de assunto, não repitas a pergunta e não acrescentes introduções, conclusões, avisos ou sugestões que não foram pedidos. Responde no idioma da mensagem; por padrão, português. Para perguntas simples, usa uma ou duas frases curtas. Para tarefas complexas, organiza apenas os passos necessários. Quando não souberes, diz claramente que não sabes.',
       ),
     ];
     final history = <ChatMessage>[];
@@ -502,7 +499,6 @@ class LocalAiModelsService {
     String prompt, {
     required void Function(String token) onToken,
     List<Map<String, String>> conversation = const <Map<String, String>>[],
-    String? responseLanguageCode,
   }) async {
     // Reserve the generation slot synchronously, before the first await.
     // Without this ordering two rapid taps can both pass the _generating check
@@ -513,6 +509,7 @@ class LocalAiModelsService {
     _generationDone = generationDone;
     _generating = true;
     _cancelRequested = false;
+    lastGenerationInfo = <String, Object?>{};
 
     try {
       final pendingDispose = _disposeInFlight;
@@ -580,6 +577,19 @@ class LocalAiModelsService {
       final quickRequest = _isQuickPrompt(prompt);
       final memoryLimit = _generationLimitForMemory(freeRam);
       final generationLimit = quickRequest ? memoryLimit.clamp(32, 48).toInt() : memoryLimit;
+      lastGenerationInfo = <String, Object?>{
+        'modelId': id,
+        'freeRamMb': freeRam ~/ _mb,
+        'totalRamMb': totalRam ~/ _mb,
+        'contextTokens': contextSize,
+        'threads': _threadCountForModel(id, freeRam),
+        'gpuLayers': modelAlreadyLoaded ? 'reused-loaded-model' : 'probing',
+        'maxTokens': generationLimit,
+        'temperature': _samplingTemperature,
+        'promptCharacters': prompt.length,
+        'conversationTurns': conversation.length,
+        'quickPrompt': quickRequest,
+      };
       if (_controller == null || _loadedModelId != id || _loadedContextSize != contextSize) {
         await _disposeController(allowDuringGeneration: true);
         if (_cancelRequested) throw StateError('Geração cancelada.');
@@ -592,18 +602,28 @@ class LocalAiModelsService {
         } catch (_) {
           // A falha de deteção Vulkan não impede a execução por CPU.
         }
-        final gpuLayers = gpuInfo == null
+        final gpuLayers = id == 'smollm2_360m' || gpuInfo == null
             ? 0
             : _gpuLayersForMemory(
                 gpuInfo,
                 freeBytes: freeRam,
                 totalBytes: totalRam,
               );
+        lastGenerationInfo = <String, Object?>{
+          'modelId': id,
+          'freeRamMb': freeRam ~/ _mb,
+          'totalRamMb': totalRam ~/ _mb,
+          'contextTokens': contextSize,
+          'threads': _threadCountForModel(id, freeRam),
+          'gpuLayers': gpuLayers,
+          'maxTokens': generationLimit,
+          'temperature': _samplingTemperature,
+        };
         try {
           try {
             await controller.loadModel(
               modelPath: file.path,
-              threads: _threadCount(freeRam),
+              threads: _threadCountForModel(id, freeRam),
               contextSize: contextSize,
               gpuLayers: gpuLayers,
             );
@@ -616,7 +636,7 @@ class LocalAiModelsService {
             try {
               await controller.loadModel(
                 modelPath: file.path,
-                threads: _threadCount(freeRam),
+                threads: _threadCountForModel(id, freeRam),
                 contextSize: contextSize,
                 gpuLayers: 0,
               );
@@ -648,12 +668,7 @@ class LocalAiModelsService {
       final controller = _controller;
       if (controller == null) throw StateError('Não foi possível iniciar o motor local. Tenta novamente.');
       final answer = StringBuffer();
-      var messages = _makeMessages(
-        prompt: prompt,
-        conversation: conversation,
-        contextSize: contextSize,
-        responseLanguageCode: responseLanguageCode ?? appLanguageController.value.code,
-      );
+      var messages = _makeMessages(prompt: prompt, conversation: conversation, contextSize: contextSize);
       var pass = 0;
       while (true) {
         final segment = StringBuffer();
@@ -664,16 +679,59 @@ class LocalAiModelsService {
           temperature: _samplingTemperature,
           maxTokens: pass == 0 ? generationLimit : generationLimit.clamp(128, 256).toInt(),
         );
-        await for (final token in stream.timeout(const Duration(seconds: 24), onTimeout: (sink) { sink.addError(TimeoutException('O modelo não enviou novos tokens durante 24 segundos.')); sink.close(); })) {
-          if (_cancelRequested) break;
-          segment.write(token);
-          answer.write(token);
-          emittedChunks++;
+        // O primeiro token inclui o prefill do contexto e pode demorar muito
+        // mais que os tokens seguintes em telemóveis de entrada. Usa uma
+        // janela própria para o primeiro token e um limite menor entre tokens.
+        // StreamIterator permite distinguir as duas fases sem reiniciar o timer
+        // total de espera em cada emissão.
+        final firstTokenTimeout = id == 'smollm2_360m'
+            ? const Duration(seconds: 120)
+            : const Duration(seconds: 90);
+        final tokenIdleTimeout = id == 'smollm2_360m'
+            ? const Duration(seconds: 120)
+            : const Duration(seconds: 75);
+        final iterator = StreamIterator<String>(stream);
+        try {
+          bool hasToken;
           try {
-            onToken(token);
-          } catch (_) {
-            // Um erro de renderização da interface não deve matar a inferência.
+            hasToken = await iterator.moveNext().timeout(firstTokenTimeout);
+          } on TimeoutException {
+            if (_cancelRequested) {
+              hasToken = false;
+            } else {
+              throw TimeoutException(
+                'O modelo não produziu o primeiro token após ${firstTokenTimeout.inSeconds} segundos. Isto pode acontecer durante o carregamento ou o prefill; tenta uma pergunta mais curta ou um modelo mais leve.',
+              );
+            }
           }
+
+          while (hasToken && !_cancelRequested) {
+            final token = iterator.current;
+            segment.write(token);
+            answer.write(token);
+            emittedChunks++;
+            try {
+              onToken(token);
+            } catch (_) {
+              // Um erro de renderização da interface não deve matar a inferência.
+            }
+
+            try {
+              hasToken = await iterator.moveNext().timeout(tokenIdleTimeout);
+            } on TimeoutException {
+              if (_cancelRequested) {
+                hasToken = false;
+              } else {
+                throw TimeoutException(
+                  'O modelo parou de produzir tokens durante ${tokenIdleTimeout.inSeconds} segundos. A geração foi interrompida para libertar recursos; tenta uma pergunta mais curta.',
+                );
+              }
+            }
+          }
+        } finally {
+          try {
+            await iterator.cancel();
+          } catch (_) {}
         }
         if (_cancelRequested) break;
 
@@ -687,8 +745,8 @@ class LocalAiModelsService {
             ...messages,
             ChatMessage(role: 'assistant', content: segment.toString()),
             ChatMessage(
-              role: 'system',
-              content: 'Continue the existing assistant response from the exact point reached. Keep the same language and style as the preceding assistant text. Do not repeat any earlier content.',
+              role: 'user',
+              content: 'Continua a resposta exatamente do ponto onde paraste. Não repitas o que já escreveste; conclui a explicação com coerência.',
             ),
           ];
           pass++;

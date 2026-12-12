@@ -10,8 +10,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_localizations:
-    sdk: flutter
 
   material_symbols_icons: ^4.2815.0
   cupertino_icons: ^1.0.8
@@ -56,6 +54,8 @@ flutter:
     - assets/icons/favicons/
     - assets/icons/svg/search-engines/
     - assets/icons/svg/ai-models/
+    - assets/icons/nexa/
+    - assets/images/
     - assets/games/
     - assets/games/covers/
     - assets/images/looply_icon.png

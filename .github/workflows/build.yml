@@ -328,6 +328,20 @@ jobs:
           echo "BrowseIt APKs successfully generated:"
           ls -lh "${APKS[@]}"
 
+      # Keep the symbol map for obfuscated release crashes. The matching file
+      # can later translate _kDartSnapshotText offsets into the real Dart stack.
+      - name: Upload Dart obfuscation symbols
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: browseit-dart-symbols-${{ github.run_number }}
+          path: |
+            build/debug-info/
+            looply/build/debug-info/
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Rename APKs with run number
         id: rename
         if: github.event_name != 'pull_request'
