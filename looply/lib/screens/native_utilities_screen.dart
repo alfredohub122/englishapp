@@ -110,20 +110,30 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           IconButton(tooltip: 'Histórico', onPressed: _openHistory, icon: AppSvgIcon('history', color: text, size: 23)),
           IconButton(tooltip: 'Fechar', onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('close', color: text, size: 23)),
         ])),
-        Expanded(flex: 4, child: Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 18), child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.end, children: [
-          if (_expression.isNotEmpty) Text(_expression, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 21, fontWeight: FontWeight.w400)),
-          const SizedBox(height: 7),
-          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(_display, style: TextStyle(color: text, fontSize: 65, fontWeight: FontWeight.w600, letterSpacing: -1.5))),
-        ]))),
-        Container(height: 1, color: lineColor(context).withOpacity(.45)),
-        SizedBox(height: 58, child: Row(children: [
-          for (final key in const ['MC', 'M+', 'M−', 'MR']) Expanded(child: TextButton(onPressed: () => _press(key), style: TextButton.styleFrom(foregroundColor: text, shape: const RoundedRectangleBorder()), child: Text(key.toLowerCase(), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: muted)))),
-        ])),
-        Container(height: 1, color: lineColor(context).withOpacity(.45)),
-        Expanded(flex: 5, child: Padding(padding: const EdgeInsets.fromLTRB(11, 10, 11, 13), child: LayoutBuilder(builder: (context, constraints) {
-          final cellHeight = (constraints.maxHeight - 16) / 5;
-          return Column(children: [for (final row in keys) Expanded(child: Row(children: [for (var i = 0; i < row.length; i++) Expanded(child: Center(child: _CalculatorKey(label: row[i], accent: ['C', '%', '⌫', '÷', '×', '−', '+', '='].contains(row[i]), highlighted: row[i] == '7', size: cellHeight.clamp(42.0, 76.0), onTap: () => _press(row[i]))))]))]);
-        }))),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: ColoredBox(
+              color: softColor(context),
+              child: Column(children: [
+                Expanded(flex: 4, child: Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 18), child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  if (_expression.isNotEmpty) Text(_expression, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 21, fontWeight: FontWeight.w400)),
+                  const SizedBox(height: 7),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(_display, style: TextStyle(color: text, fontSize: 65, fontWeight: FontWeight.w600, letterSpacing: -1.5))),
+                ]))),
+                Container(height: 1, color: lineColor(context).withOpacity(.45)),
+                SizedBox(height: 58, child: Row(children: [
+                  for (final key in const ['MC', 'M+', 'M−', 'MR']) Expanded(child: TextButton(onPressed: () => _press(key), style: TextButton.styleFrom(foregroundColor: text, shape: const RoundedRectangleBorder()), child: Text(key.toLowerCase(), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: muted)))),
+                ])),
+                Container(height: 1, color: lineColor(context).withOpacity(.45)),
+                Expanded(flex: 5, child: Padding(padding: const EdgeInsets.fromLTRB(11, 10, 11, 13), child: LayoutBuilder(builder: (context, constraints) {
+                  final cellHeight = (constraints.maxHeight - 16) / 5;
+                  return Column(children: [for (final row in keys) Expanded(child: Row(children: [for (var i = 0; i < row.length; i++) Expanded(child: Center(child: _CalculatorKey(label: row[i], accent: ['C', '%', '⌫', '÷', '×', '−', '+', '='].contains(row[i]), highlighted: row[i] == '7', size: cellHeight.clamp(42.0, 76.0), onTap: () => _press(row[i]))))]))]);
+                }))),
+              ]),
+            ),
+          ),
+        ),
       ])),
     );
   }
@@ -357,6 +367,14 @@ class _UtilityPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(backgroundColor: pageBg(context), body: SafeArea(child: Column(children: [
     Padding(padding: const EdgeInsets.fromLTRB(18, 15, 18, 18), child: Row(children: [GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: mainText(context), size: 24)), const SizedBox(width: 14), Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 25, fontWeight: FontWeight.w700))), AppSvgIcon(icon, color: mainText(context), size: 23)])),
-    Expanded(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 28), child: child)),
+    Expanded(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        child: ColoredBox(
+          color: softColor(context),
+          child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(18, 16, 18, 28), child: child),
+        ),
+      ),
+    ),
   ])));
 }

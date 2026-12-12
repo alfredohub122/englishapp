@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../shell/slide_up_push_route.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../auth_service.dart';
 import '../localization.dart';
@@ -321,20 +322,18 @@ class _HomeLandingState extends State<_HomeLanding> {
                         const SizedBox(width: 7),
                         Padding(
                           padding: const EdgeInsets.only(right: 12),
-                          child: Material(
-                            color: accentColor(context).withOpacity(.12),
-                            borderRadius: BorderRadius.circular(22),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(22),
-                              onTap: _publishNewsArticle,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  AppSvgIcon('plus', size: 18, color: accentColor(context)),
-                                  const SizedBox(width: 4),
-                                  Text('Publicar', style: TextStyle(color: accentColor(context), fontSize: 11.5, fontWeight: FontWeight.w700)),
-                                ]),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _publishNewsArticle,
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: pillColor(context),
+                                borderRadius: BorderRadius.circular(14),
                               ),
+                              alignment: Alignment.center,
+                              child: Icon(Symbols.edit_rounded, size: 21, color: mainText(context)),
                             ),
                           ),
                         ),

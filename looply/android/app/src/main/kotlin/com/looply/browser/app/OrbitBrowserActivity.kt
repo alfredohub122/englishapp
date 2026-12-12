@@ -102,6 +102,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "com.looply.browser.app.orbit.URL"
+        const val EXTRA_HTML_DOCUMENT_URI = "com.looply.browser.app.orbit.HTML_DOCUMENT_URI"
         const val EXTRA_TAB_ID = "com.looply.browser.app.orbit.TAB_ID"
         const val EXTRA_INCOGNITO = "com.looply.browser.app.orbit.INCOGNITO"
         const val EXTRA_TAB_COUNT = "com.looply.browser.app.orbit.TAB_COUNT"
@@ -243,8 +244,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             "googleadservices.com", "google-analytics.com",
             "googletagmanager.com", "googletagservices.com",
             "adservice.google.com", "adsystem.com",
-            "amazon-adsystem.com", "facebook.net",
-            "connect.facebook.net", "fbcdn.net",
+            "amazon-adsystem.com",
             "ads.facebook.com", "taboola.com",
             "outbrain.com", "criteo.com",
             "criteo.net", "adroll.com",
@@ -346,6 +346,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private var textSizePercent = 100
     private var pageZoomPercent = 100
     private var appliedPageZoomPercent = 100
+    private var localHtmlDocumentUri: Uri? = null
     private var pendingRestoredScrollX: Int? = null
     private var pendingRestoredScrollY: Int? = null
     private var appBarAnimator: ValueAnimator? = null
@@ -458,7 +459,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
             android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         )
 
+        localHtmlDocumentUri = intent.getStringExtra(EXTRA_HTML_DOCUMENT_URI)
+            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
         currentUrl = savedInstanceState?.getString(STATE_URL)
+            ?: localHtmlDocumentUri?.toString()
             ?: intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
             ?: "https://www.google.com"
 
@@ -912,7 +916,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
             applyWebsiteDarkMode(webView.settings)
             webView.settings.cacheMode = when {
                 incognito -> WebSettings.LOAD_NO_CACHE
-                navigationAcceleratorEnabled -> WebSettings.LOAD_CACHE_ELSE_NETWORK
                 else -> WebSettings.LOAD_DEFAULT
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -1017,10 +1020,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
         settings.displayZoomControls = false
         settings.textZoom = textSizePercent
 
-        settings.cacheMode = when {
-            incognito -> WebSettings.LOAD_NO_CACHE
-            navigationAcceleratorEnabled -> WebSettings.LOAD_CACHE_ELSE_NETWORK
-            else -> WebSettings.LOAD_DEFAULT
+        settings.cacheMode = if (incognito) {
+            WebSettings.LOAD_NO_CACHE
+        } else {
+            // LOAD_CACHE_ELSE_NETWORK can replay expired login/redirect pages.
+            // Chromium's default mode still uses HTTP cache validation correctly.
+            WebSettings.LOAD_DEFAULT
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             // Pré-renderização ajuda a reduzir o atraso visual ao voltar a uma
@@ -1036,7 +1041,15 @@ class OrbitBrowserActivity : AppCompatActivity() {
         settings.mediaPlaybackRequiresUserGesture = true
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(true)
-        settings.allowFileAccess = false
+        // Only grant file:// access when the user explicitly opened an HTML
+        // document. File-to-file and file-to-network script access stay disabled.
+        val openedLocalFile = localHtmlDocumentUri?.scheme.equals("file", ignoreCase = true)
+        settings.allowFileAccess = openedLocalFile
+        // The selected HTML can be opened from file://, but scripts are not
+        // allowed to read other file:// URLs. This keeps local HTML rendering
+        // available without granting cross-file JavaScript access.
+        settings.allowFileAccessFromFileURLs = false
+        settings.allowUniversalAccessFromFileURLs = false
         settings.allowContentAccess = true
 
         if (Build.VERSION.SDK_INT >= 26) {
@@ -1069,7 +1082,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     finishToFlutter("home")
                     return true
                 }
+                if ((scheme == "http" || scheme == "https") &&
+                    request.isForMainFrame && isGoogleAuthenticationUri(uri)) {
+                    return openGoogleAuthenticationExternally(uri)
+                }
                 if (scheme == "http" || scheme == "https") return false
+                if (localHtmlDocumentUri != null && scheme in setOf("file", "content", "about", "data")) return false
 
                 return openExternalUri(uri)
             }
@@ -1088,9 +1106,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     finishToFlutter("home")
                     return true
                 }
-                if (uri.scheme == "http" || uri.scheme == "https") {
-                    return false
+                if ((uri.scheme == "http" || uri.scheme == "https") && isGoogleAuthenticationUri(uri)) {
+                    return openGoogleAuthenticationExternally(uri)
                 }
+                if (uri.scheme == "http" || uri.scheme == "https") return false
+                if (localHtmlDocumentUri != null && uri.scheme in setOf("file", "content", "about", "data")) return false
 
                 return openExternalUri(uri)
             }
@@ -1273,13 +1293,20 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 popupWebView.settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = !incognito
+                    databaseEnabled = !incognito
                     loadsImagesAutomatically = true
                     blockNetworkImage = false
+                    cacheMode = if (incognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
                     mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    javaScriptCanOpenWindowsAutomatically = true
                     setSupportMultipleWindows(false)
                     allowFileAccess = false
+                    allowFileAccessFromFileURLs = false
+                    allowUniversalAccessFromFileURLs = false
                     allowContentAccess = true
+                    userAgentString = webView.settings.userAgentString
                 }
+                CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, !incognito)
                 var forwarded = false
                 popupWebView.webViewClient = object : WebViewClient() {
                     override fun onPageStarted(
@@ -1289,6 +1316,16 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     ) {
                         super.onPageStarted(popup, url, favicon)
                         val target = url.orEmpty()
+                        val targetUri = runCatching { Uri.parse(target) }.getOrNull()
+                        if (!forwarded && targetUri != null && isGoogleAuthenticationUri(targetUri)) {
+                            forwarded = true
+                            popup.stopLoading()
+                            runOnUiThread {
+                                if (!isFinishing && !isFinishingWithResult) openGoogleAuthenticationExternally(targetUri)
+                                popup.post { runCatching { popup.destroy() } }
+                            }
+                            return
+                        }
                         if (!forwarded && (target.startsWith("https://") || target.startsWith("http://"))) {
                             forwarded = true
                             popup.stopLoading()
@@ -1304,6 +1341,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
                         request: WebResourceRequest,
                     ): Boolean {
                         val scheme = request.url.scheme?.lowercase(Locale.ROOT).orEmpty()
+                        if ((scheme == "http" || scheme == "https") && request.isForMainFrame && isGoogleAuthenticationUri(request.url)) {
+                            openGoogleAuthenticationExternally(request.url)
+                            return true
+                        }
                         if (scheme == "http" || scheme == "https" || scheme == "about") return false
                         runOnUiThread { if (!isFinishing) openExternalUri(request.url) }
                         return true
@@ -2351,7 +2392,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             // Chrome-compatible mode lets publishers load HTTP images/resources inside HTTPS pages
         // while the WebView still upgrades/blocks content according to its mixed-content rules.
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            settings.cacheMode = if (incognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_CACHE_ELSE_NETWORK
+            settings.cacheMode = if (incognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
             if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -3227,15 +3268,84 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun isGoogleAuthenticationUri(uri: Uri): Boolean {
+        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+        if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return false
+        return host == "accounts.google.com" ||
+            host.endsWith(".accounts.google.com") ||
+            host == "accounts.youtube.com"
+    }
+
+    private fun openGoogleAuthenticationExternally(uri: Uri): Boolean {
+        return try {
+            val external = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+
+            // BrowseIt pode ser o navegador predefinido. Um ACTION_VIEW sem
+            // destino explícito pode então reabrir a própria BrowseIt e criar
+            // um ciclo de redireccionamento. Seleccionamos apenas handlers
+            // externos conhecidos/visíveis e nunca lançamos esta Activity.
+            val installedHandlers = packageManager
+                .queryIntentActivities(
+                    external,
+                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
+                )
+                .mapNotNull { it.activityInfo?.packageName }
+                .filter { it != packageName }
+                .distinct()
+
+            val preferredBrowsers = listOf(
+                "com.android.chrome",
+                "org.mozilla.firefox",
+                "com.brave.browser",
+                "com.microsoft.emmx",
+                "com.sec.android.app.sbrowser",
+                "com.opera.browser",
+            )
+            val targetPackage = preferredBrowsers.firstOrNull { it in installedHandlers }
+                ?: installedHandlers.firstOrNull()
+
+            if (targetPackage == null) {
+                showBrowserSnackbar("Instala ou escolhe outro navegador para concluir a autenticação Google.")
+                return true
+            }
+
+            external.setPackage(targetPackage)
+            startActivity(external)
+            showBrowserSnackbar("A autenticação Google foi aberta fora do BrowseIt. O site poderá pedir que confirmes a sessão ao regressar.")
+            true
+        } catch (_: Exception) {
+            showBrowserSnackbar("Não foi possível abrir a autenticação Google no navegador externo.")
+            true
+        }
+    }
+
+    private fun isPassiveMediaRequest(request: WebResourceRequest?): Boolean {
+        if (request == null) return false
+        val destination = request.requestHeaders.entries
+            .firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
+            ?.value?.lowercase(Locale.ROOT).orEmpty()
+        if (destination in setOf("image", "video", "audio", "track", "font")) return true
+        val accept = request.requestHeaders.entries
+            .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
+            ?.value?.lowercase(Locale.ROOT).orEmpty()
+        return accept.startsWith("image/") || accept.startsWith("font/") ||
+            accept.contains("video/") || accept.contains("audio/")
+    }
+
     private fun isBlocked(uri: Uri, request: WebResourceRequest? = null): Boolean {
         val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
 
-        if (blockedDomains.any { host == it || host.endsWith(".$it") }) return true
+        // Explicit EasyList/EasyPrivacy rules remain authoritative for all
+        // resource types. Heuristic host/path filters are not applied to
+        // passive media: legitimate CDN images often contain ad-like labels.
         if (adBlockRules.shouldBlock(uri, currentUrl, request)) return true
+        if (isPassiveMediaRequest(request)) return false
 
+        if (blockedDomains.any { host == it || host.endsWith(".$it") }) return true
         val labels = host.split('.').flatMap { it.split('-') }
         if (labels.any { it in blockedHostLabels }) return true
-
         return adPathPattern.containsMatchIn(uri.encodedPath.orEmpty())
     }
 

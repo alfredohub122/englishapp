@@ -248,7 +248,15 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
                 ),
               ]),
             ),
-            Expanded(child: RefreshIndicator.adaptive(onRefresh: _load, child: body)),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                child: ColoredBox(
+                  color: softColor(context),
+                  child: RefreshIndicator.adaptive(onRefresh: _load, child: body),
+                ),
+              ),
+            ),
 
           ],
         ),

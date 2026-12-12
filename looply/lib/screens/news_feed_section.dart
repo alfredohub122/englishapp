@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../shell/slide_up_push_route.dart';
 import '../services/news_service.dart';
@@ -130,14 +131,15 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-    final surface = widget.isScrolled ? pageBg(context) : settingsCardColor(context);
+    // O feed é uma timeline, não um card de sites: usa o fundo da página.
+    final surface = pageBg(context);
     final visibleArticles = _articles.where(_matchesCategory).toList(growable: false);
 
     if (_loading && _articles.isEmpty) {
-      return Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 35), decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)), child: const Center(child: BrowseItLoader(size: 42, strokeWidth: 3.5)));
+      return Container(width: double.infinity, color: surface, padding: const EdgeInsets.symmetric(vertical: 35), child: const Center(child: BrowseItLoader(size: 42, strokeWidth: 3.5)));
     }
     if (_failed) {
-      return Container(width: double.infinity, padding: const EdgeInsets.fromLTRB(18, 22, 18, 18), decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(23)), child: Column(children: [
+      return Container(width: double.infinity, color: surface, padding: const EdgeInsets.fromLTRB(18, 22, 18, 18), child: Column(children: [
         AppSvgIcon('search-engine', size: 25, color: muted), const SizedBox(height: 9),
         Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4), Text('Verifica a ligação ou tenta atualizar o feed.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
@@ -148,8 +150,8 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
     return AnimatedContainer(
       duration: const Duration(milliseconds: 360), curve: Curves.easeInOutCubicEmphasized,
-      padding: EdgeInsets.fromLTRB(widget.isScrolled ? 18 : 12, 4, widget.isScrolled ? 18 : 12, 5),
-      decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(widget.isScrolled ? 0 : 13)),
+      padding: EdgeInsets.fromLTRB(widget.isScrolled ? 18 : 0, 4, widget.isScrolled ? 18 : 0, 5),
+      decoration: BoxDecoration(color: surface),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.showCategoryBar) SizedBox(height: 38, child: Row(children: [
           Expanded(child: ListView.separated(
@@ -161,10 +163,17 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
             },
           )),
           const SizedBox(width: 7),
-          Material(color: accentColor(context).withOpacity(.12), borderRadius: BorderRadius.circular(22), child: InkWell(
-            borderRadius: BorderRadius.circular(22), onTap: _publish,
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Row(mainAxisSize: MainAxisSize.min, children: [AppSvgIcon('plus', color: accentColor(context), size: 18), const SizedBox(width: 4), Text('Publicar', style: TextStyle(color: accentColor(context), fontSize: 11.5, fontWeight: FontWeight.w700))])),
-          )),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _publish,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(14)),
+              alignment: Alignment.center,
+              child: Icon(Symbols.edit_rounded, size: 21, color: mainText(context)),
+            ),
+          ),
         ])),
         Divider(height: 1, color: lineColor(context)),
         AnimatedSwitcher(
@@ -267,51 +276,102 @@ class _NewsTileState extends State<_NewsTile> {
     if (mounted) await _restore();
   }
 
+  String? _faviconUrl(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl);
+    final host = uri?.host.toLowerCase();
+    if (host == null || host.isEmpty) return null;
+    return 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
+  }
+
+  Widget _publisherAvatar(BuildContext context) {
+    final favicon = _faviconUrl(widget.article.url);
+    final letter = widget.article.publisher.trim().isEmpty
+        ? 'B'
+        : widget.article.publisher.trim().substring(0, 1).toUpperCase();
+    return ClipOval(
+      child: SizedBox(
+        width: 38,
+        height: 38,
+        child: favicon == null
+            ? _avatarFallback(context, letter)
+            : QualityNetworkImage(
+                url: favicon,
+                width: 38,
+                height: 38,
+                fit: BoxFit.cover,
+                minWidth: 1,
+                minHeight: 1,
+                fallback: _avatarFallback(context, letter),
+              ),
+      ),
+    );
+  }
+
+  Widget _avatarFallback(BuildContext context, String letter) => ColoredBox(
+        color: pillColor(context),
+        child: Center(child: Text(letter, style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14))),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final text = mainText(context); final muted = mutedText(context); final accent = accentColor(context);
-    return Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 10), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Container(width: 34, height: 34, decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle), alignment: Alignment.center, child: Text(widget.article.publisher.trim().isEmpty ? 'B' : widget.article.publisher.trim().substring(0, 1).toUpperCase(), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
-        const SizedBox(width: 9),
-        Expanded(child: Row(children: [
-          Flexible(child: Text(widget.article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 12.5, fontWeight: FontWeight.w700))),
-          Text('  ·  ${widget.relativeDate}', style: TextStyle(color: muted, fontSize: 11.5)),
-        ])),
-        IconButton(visualDensity: VisualDensity.compact, tooltip: widget.isBookmarked ? 'Remover dos favoritos' : 'Guardar nos favoritos', onPressed: widget.onBookmark, icon: AppSvgIcon(widget.isBookmarked ? 'bookmark-filled' : 'bookmark', size: 20, color: widget.isBookmarked ? accent : muted)),
-      ]),
-      const SizedBox(height: 8),
-      InkWell(onTap: () { unawaited(_open()); }, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(widget.article.title, style: TextStyle(color: text, fontSize: 15, height: 1.34, fontWeight: FontWeight.w700)),
-        if (widget.article.summary.trim().isNotEmpty) ...[const SizedBox(height: 5), Text(widget.article.summary, style: TextStyle(color: text.withOpacity(.88), fontSize: 13, height: 1.4))],
-        if (widget.article.imageUrl != null && widget.article.imageUrl!.trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: QualityNetworkImage(
-                url: widget.article.imageUrl!,
-                fallback: ColoredBox(
-                  color: pillColor(context),
-                  child: Center(
-                    child: AppSvgIcon('image-error', size: 28, color: muted),
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final accent = accentColor(context);
+    final summary = widget.article.summary.trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          _publisherAvatar(context),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text('${widget.article.url.startsWith('browseit://') ? 'BrowseIt' : (Uri.tryParse(widget.article.url)?.host ?? widget.article.publisher)}  ·  ${widget.relativeDate}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11.5)),
+          ])),
+          if (widget.isBookmarked)
+            Padding(padding: const EdgeInsets.only(left: 8), child: Icon(Symbols.bookmark_rounded, size: 19, color: accent)),
+        ]),
+        const SizedBox(height: 12),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(_open()),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(widget.article.title, style: TextStyle(color: text, fontSize: 16, height: 1.36, fontWeight: FontWeight.w500)),
+            if (summary.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(summary, style: TextStyle(color: text, fontSize: 15.5, height: 1.4)),
+            ],
+            if (widget.article.imageUrl != null && widget.article.imageUrl!.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(17),
+                child: QualityNetworkImage(
+                  url: widget.article.imageUrl!,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  fallback: ColoredBox(
+                    color: pillColor(context),
+                    child: Center(child: Icon(Symbols.image_not_supported_rounded, size: 28, color: muted)),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
-      ])),
-      const SizedBox(height: 8),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        _FeedAction(icon: _liked ? 'heart-bold' : 'heart', label: _compact(_likes), color: _liked ? const Color(0xFFE85D93) : muted, onTap: _toggleLike),
-        _FeedAction(icon: 'eye', label: _compact(_views), color: muted, onTap: null),
-        _FeedAction(icon: 'comment', label: _compact(_comments), color: muted, onTap: () { unawaited(_openComments()); }),
-        _FeedAction(icon: 'share', label: '', color: muted, onTap: widget.onShare),
-        _FeedAction(icon: 'repost', label: '', color: muted, onTap: widget.onRepost),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 11),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _FeedAction(icon: Symbols.chat_bubble_outline_rounded, label: _compact(_comments), color: muted, onTap: () { unawaited(_openComments()); }),
+            _FeedAction(icon: Symbols.repeat_rounded, label: '', color: muted, onTap: widget.onRepost),
+            _FeedAction(icon: _liked ? Symbols.favorite_rounded : Symbols.favorite_border_rounded, label: _compact(_likes), color: _liked ? const Color(0xFFE85D93) : muted, onTap: _toggleLike),
+            _FeedAction(icon: Symbols.bar_chart_rounded, label: _compact(_views), color: muted, onTap: null),
+            _FeedAction(icon: Symbols.share_rounded, label: '', color: muted, onTap: widget.onShare),
+          ],
+        ),
       ]),
-    ]));
+    );
   }
 
   String _compact(int value) => value >= 1000000 ? '${(value / 1000000).toStringAsFixed(1)}M' : value >= 1000 ? '${(value / 1000).toStringAsFixed(1)}k' : '$value';
@@ -319,7 +379,24 @@ class _NewsTileState extends State<_NewsTile> {
 
 class _FeedAction extends StatelessWidget {
   const _FeedAction({required this.icon, required this.label, required this.color, required this.onTap});
-  final String icon; final String label; final Color color; final VoidCallback? onTap;
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
   @override
-  Widget build(BuildContext context) => InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6), child: Row(mainAxisSize: MainAxisSize.min, children: [AppSvgIcon(icon, size: 20, color: color), if (label.isNotEmpty) ...[const SizedBox(width: 5), Text(label, style: TextStyle(color: color, fontSize: 10.5))]])));
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 21, color: color),
+            if (label.isNotEmpty) ...[
+              const SizedBox(width: 5),
+              Text(label, style: TextStyle(color: color, fontSize: 11.5)),
+            ],
+          ]),
+        ),
+      );
 }

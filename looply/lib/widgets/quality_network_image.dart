@@ -1,19 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'app_svg_icon.dart';
 
-/// Displays publisher artwork only when the decoded source is large enough
-/// for a clean editorial image. Small thumbnails are replaced by a neutral
-/// placeholder instead of being enlarged and blurred.
+/// Loads network and app-owned images without rejecting valid small thumbnails.
+/// The decoded dimensions are used to preserve each image's real aspect ratio.
 class QualityNetworkImage extends StatefulWidget {
   const QualityNetworkImage({
     super.key,
     required this.url,
     this.fit = BoxFit.cover,
-    this.minWidth = 720,
-    this.minHeight = 405,
+    this.minWidth = 1,
+    this.minHeight = 1,
     this.fallback,
+    this.width,
+    this.height,
   });
 
   final String url;
@@ -21,6 +24,8 @@ class QualityNetworkImage extends StatefulWidget {
   final int minWidth;
   final int minHeight;
   final Widget? fallback;
+  final double? width;
+  final double? height;
 
   @override
   State<QualityNetworkImage> createState() => _QualityNetworkImageState();
@@ -32,6 +37,8 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
   ImageStreamListener? _listener;
   bool _resolved = false;
   bool _isLargeEnough = false;
+  int _imageWidth = 16;
+  int _imageHeight = 9;
 
   @override
   void didChangeDependencies() {
@@ -49,29 +56,62 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
     }
   }
 
+  ImageProvider? _imageProviderFor(String source) {
+    final value = source.trim();
+    if (value.isEmpty) return null;
+    final normalized = value.startsWith('//') ? 'https:$value' : value;
+    final uri = Uri.tryParse(normalized);
+    if (uri == null) return null;
+    if (uri.scheme == 'file') {
+      final file = File.fromUri(uri);
+      return file.existsSync() ? FileImage(file) : null;
+    }
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      return NetworkImage(uri.toString(), headers: const <String, String>{
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        'Accept': 'image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
+      });
+    }
+    // Local paths created by the image picker are accepted as well.
+    if (uri.scheme.isEmpty) {
+      final file = File(value);
+      return file.existsSync() ? FileImage(file) : null;
+    }
+    return null;
+  }
+
   void _resolveImage() {
     _removeListener();
     _resolved = false;
     _isLargeEnough = false;
-    _provider = NetworkImage(widget.url);
+    _provider = _imageProviderFor(widget.url);
+    if (_provider == null) {
+      _resolved = true;
+      return;
+    }
 
     final stream = _provider!.resolve(createLocalImageConfiguration(context));
     final listener = ImageStreamListener(
       (ImageInfo info, bool synchronousCall) {
-        final valid = info.image.width >= widget.minWidth &&
-            info.image.height >= widget.minHeight;
+        final width = info.image.width;
+        final height = info.image.height;
+        final valid = width >= widget.minWidth && height >= widget.minHeight;
         info.dispose();
         if (!mounted) return;
         if (synchronousCall) {
-          // A cached image may resolve while didChangeDependencies is still
-          // running; update fields directly because the widget is about to build.
           _resolved = true;
           _isLargeEnough = valid;
-        } else if (!_resolved || _isLargeEnough != valid) {
+          _imageWidth = width;
+          _imageHeight = height;
+          _removeListener();
+        } else {
           setState(() {
             _resolved = true;
             _isLargeEnough = valid;
+            _imageWidth = width;
+            _imageHeight = height;
           });
+          _removeListener();
         }
       },
       onError: (Object error, StackTrace? stackTrace) {
@@ -80,6 +120,7 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
           _resolved = true;
           _isLargeEnough = false;
         });
+        _removeListener();
       },
     );
 
@@ -91,9 +132,7 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
   void _removeListener() {
     final stream = _stream;
     final listener = _listener;
-    if (stream != null && listener != null) {
-      stream.removeListener(listener);
-    }
+    if (stream != null && listener != null) stream.removeListener(listener);
     _stream = null;
     _listener = null;
   }
@@ -107,15 +146,26 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
   @override
   Widget build(BuildContext context) {
     if (!_resolved || !_isLargeEnough || _provider == null) {
-      return widget.fallback ?? _defaultFallback(context);
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: widget.fallback ?? _defaultFallback(context),
+      );
     }
 
-    return Image(
+    final image = Image(
       image: _provider!,
+      width: widget.width ?? double.infinity,
+      height: widget.height,
       fit: widget.fit,
       gaplessPlayback: true,
       filterQuality: FilterQuality.high,
       errorBuilder: (_, __, ___) => widget.fallback ?? _defaultFallback(context),
+    );
+
+    if (widget.height != null) return image;
+    return AspectRatio(
+      aspectRatio: (_imageWidth / _imageHeight).clamp(.35, 3.0).toDouble(),
+      child: image,
     );
   }
 
@@ -123,11 +173,7 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
     return ColoredBox(
       color: settingsCardColor(context),
       child: Center(
-        child: AppSvgIcon(
-          'article',
-          color: mutedText(context),
-          size: 28,
-        ),
+        child: AppSvgIcon('article', color: mutedText(context), size: 28),
       ),
     );
   }

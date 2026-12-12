@@ -35,6 +35,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
 import android.content.Intent
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.ContentUris
 import android.database.Cursor
@@ -170,6 +171,7 @@ class MainActivity : FlutterFragmentActivity() {
         // from the device's uiMode qualifier.
         setTheme(if (savedDark) R.style.LaunchTheme_Dark else R.style.LaunchTheme_Light)
         applyApplicationNightMode(savedMode)
+        val initialHtmlDocument = extractHtmlDocumentUri(intent)
         extractBrowsableUrl(intent)?.let(pendingExternalUrls::addLast)
         super.onCreate(savedInstanceState)
         NativeCrashReporter.install(applicationContext)
@@ -181,6 +183,9 @@ class MainActivity : FlutterFragmentActivity() {
         applyWindowTheme(savedMode, savedPureBlack)
 
         appPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (initialHtmlDocument != null) {
+            openHtmlDocumentInOrbit(initialHtmlDocument, intent)
+        }
     }
 
     private fun isAppDarkTheme(mode: String): Boolean = when (mode) {
@@ -483,6 +488,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "showNativePopup" -> showNativePopup(call, result)
                     "showNativeDialog" -> showNativeDialog(call, result)
                     "openNativeBrowser" -> openNativeBrowser(call, result)
+                    "openLocalHtmlDocument" -> openLocalHtmlDocument(call, result)
                     "openNativeFileViewer" -> openNativeFileViewer(call, result)
                     "openGame" -> openGame(call, result)
                     "exportOrbitSessions" -> exportOrbitSessions(result)
@@ -613,12 +619,62 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val htmlDocument = extractHtmlDocumentUri(intent)
+        if (htmlDocument != null) {
+            openHtmlDocumentInOrbit(htmlDocument, intent)
+            return
+        }
         val url = extractBrowsableUrl(intent) ?: return
         if (defaultBrowserBridgeReady) {
             defaultBrowserIntentChannel?.invokeMethod("openUrl", url)
         } else {
             pendingExternalUrls.addLast(url)
         }
+    }
+
+    private fun extractHtmlDocumentUri(source: Intent?): Uri? {
+        if (source?.action != Intent.ACTION_VIEW) return null
+        val uri = source.data ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        if (scheme != "content" && scheme != "file") return null
+        val mime = source.type?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+        val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+        val isHtmlMime = mime == "text/html" || mime == "application/xhtml+xml"
+        val isHtmlExtension = extension == "html" || extension == "htm" || extension == "xhtml"
+        return uri.takeIf { isHtmlMime || isHtmlExtension }
+    }
+
+    private fun openHtmlDocumentInOrbit(uri: Uri, source: Intent?): Boolean {
+        try {
+            val launch = Intent(this, OrbitBrowserActivity::class.java).apply {
+                putExtra(OrbitBrowserActivity.EXTRA_URL, uri.toString())
+                putExtra(OrbitBrowserActivity.EXTRA_HTML_DOCUMENT_URI, uri.toString())
+                putExtra(OrbitBrowserActivity.EXTRA_TAB_ID, "html_${System.currentTimeMillis()}")
+                putExtra(OrbitBrowserActivity.EXTRA_TAB_COUNT, 1)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                data = uri
+                clipData = source?.clipData ?: ClipData.newUri(contentResolver, "HTML document", uri)
+            }
+            startActivity(launch)
+            return true
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(
+                this,
+                "Não foi possível abrir este documento HTML: ${error.message.orEmpty()}",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+            return false
+        }
+    }
+
+    private fun openLocalHtmlDocument(call: MethodCall, result: MethodChannel.Result) {
+        val raw = call.argument<String>("uri").orEmpty().trim()
+        val uri = runCatching { Uri.parse(raw) }.getOrNull()
+        if (uri == null || uri.scheme !in setOf("file", "content")) {
+            result.error("invalid_html_uri", "O endereço do ficheiro HTML não é válido.", null)
+            return
+        }
+        result.success(openHtmlDocumentInOrbit(uri, null))
     }
 
     private fun extractBrowsableUrl(source: Intent?): String? {

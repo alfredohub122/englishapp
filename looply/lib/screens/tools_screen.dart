@@ -121,9 +121,13 @@ class _ToolsScreenState extends State<ToolsScreen> {
           ),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
-            children: [
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: ColoredBox(
+              color: softColor(context),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
+                children: [
               if (show('Recentes')) ...[
                 RecentTabPreviewsCard(previewKeys: widget.previewKeys),
                 const SizedBox(height: 16),
@@ -133,7 +137,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 const SizedBox(height: 16),
                 _filesCard(context),
               ],
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ])),

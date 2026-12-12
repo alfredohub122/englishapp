@@ -226,7 +226,11 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           body: SafeArea(
           top: false,
           bottom: true,
-          child: CustomScrollView(
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: ColoredBox(
+              color: softColor(context),
+              child: CustomScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               _DownloadsSliverAppBar(
@@ -269,8 +273,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 SliverPadding(padding: EdgeInsets.only(bottom: bottomInset + 24)),
               ],
             ],
+              ),
+            ),
           ),
-        ),
         ),
       ),
     );

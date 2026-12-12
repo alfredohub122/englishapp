@@ -105,7 +105,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['pdf', 'txt', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'md', 'odt', 'ods', 'odp'],
+        allowedExtensions: const ['pdf', 'txt', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'md', 'odt', 'ods', 'odp', 'html', 'htm', 'xhtml'],
       );
       if (files.isEmpty || !mounted) return;
       for (final file in files.reversed) {
@@ -122,10 +122,26 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
+  Future<void> _openHtmlDocument(String uri) async {
+    final opened = await const MethodChannel('looply/native_ui').invokeMethod<bool>(
+      'openLocalHtmlDocument',
+      <String, Object?>{'uri': uri},
+    );
+    if (opened != true) {
+      throw PlatformException(code: 'html_open_failed', message: 'Não foi possível abrir este ficheiro HTML no BrowseIt.');
+    }
+  }
+
   Future<void> _openDocument(DocumentLibraryEntry entry) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      final extension = entry.name.split('.').last.toLowerCase();
+      if (extension == 'html' || extension == 'htm' || extension == 'xhtml' ||
+          entry.mimeType == 'text/html' || entry.mimeType == 'application/xhtml+xml') {
+        await _openHtmlDocument(entry.uri);
+        return;
+      }
       await MediaLibraryService.openDocument(entry);
     } on PlatformException catch (error) {
       _message(error.message ?? 'Não foi possível abrir este documento.');
@@ -141,6 +157,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     return switch (ext) {
       'pdf' => 'application/pdf',
       'txt' || 'md' => 'text/plain',
+      'html' || 'htm' => 'text/html',
+      'xhtml' => 'application/xhtml+xml',
       'csv' => 'text/csv',
       'rtf' => 'application/rtf',
       'doc' => 'application/msword',
@@ -164,7 +182,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
     setState(() => _busy = true);
     try {
-      await MediaLibraryService.openPath(path, name: file.name, mimeType: _mimeFor(file));
+      final extension = file.extension?.toLowerCase() ?? '';
+      if (extension == 'html' || extension == 'htm' || extension == 'xhtml') {
+        await _openHtmlDocument(Uri.file(path).toString());
+      } else {
+        await MediaLibraryService.openPath(path, name: file.name, mimeType: _mimeFor(file));
+      }
     } on PlatformException catch (error) {
       _message(error.message ?? 'Não foi possível abrir este documento.');
     } catch (error) {
@@ -269,66 +292,80 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ),
             ),
           Expanded(
-            child: RefreshIndicator.adaptive(
-              onRefresh: () => _loadDocuments(refresh: true),
-              child: _loading
-                  ? const Center(child: BrowseItLoader(size: 27))
-                  : _error != null
-                      ? _DocumentsEmptyState(icon: 'document-text', title: 'Não foi possível carregar', subtitle: _error!, action: 'Tentar novamente', onAction: () => _loadDocuments(refresh: true))
-                      : isEmpty
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              child: ColoredBox(
+                color: softColor(context),
+                child: RefreshIndicator.adaptive(
+                  onRefresh: () => _loadDocuments(refresh: true),
+                  child: _loading
+                      ? const Center(child: BrowseItLoader(size: 27))
+                      : _error != null
                           ? _DocumentsEmptyState(
-                              icon: 'folder-open',
-                              title: normalized.isEmpty ? 'Ainda não há documentos' : 'Nenhum resultado',
-                              subtitle: normalized.isEmpty ? 'Os documentos compatíveis do telemóvel aparecerão aqui automaticamente.' : 'Experimenta outro termo de pesquisa.',
-                              action: 'Atualizar',
+                              icon: 'document-text',
+                              title: 'Não foi possível carregar',
+                              subtitle: _error!,
+                              action: 'Tentar novamente',
                               onAction: () => _loadDocuments(refresh: true),
                             )
-                          : ListView.separated(
-                              controller: _scrollController,
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 26),
-                              itemCount: docs.length + picked.length + (picked.isNotEmpty ? 1 : 0) + (_loadingMore ? 1 : 0) + (!_hasMoreDocuments && docs.isNotEmpty ? 1 : 0),
-                              separatorBuilder: (_, __) => Divider(height: 1, indent: 66, color: lineColor(context).withOpacity(.35)),
-                              itemBuilder: (context, index) {
-                                if (index < docs.length) {
-                                  final entry = docs[index];
-                                  return _DocumentRow(
-                                    name: entry.name,
-                                    subtitle: _sizeLabel(entry.size),
-                                    extension: _extensionOf(entry.name, entry.mimeType),
-                                    onTap: _busy ? null : () => _openDocument(entry),
-                                  );
-                                }
-                                var remaining = index - docs.length;
-                                if (picked.isNotEmpty) {
-                                  if (remaining == 0) {
-                                    return Padding(
-                                      padding: const EdgeInsets.fromLTRB(1, 14, 1, 7),
-                                      child: Text('Selecionados recentemente', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
-                                    );
-                                  }
-                                  remaining -= 1;
-                                  if (remaining < picked.length) {
-                                    final file = picked[remaining];
-                                    return _DocumentRow(
-                                      name: file.name,
-                                      subtitle: _sizeLabel(file.lengthSync() ?? 0),
-                                      extension: _extensionOf(file.name, _mimeFor(file)),
-                                      onTap: _busy ? null : () => _openSelected(file),
-                                    );
-                                  }
-                                  remaining -= picked.length;
-                                }
-                                if (_loadingMore && remaining == 0) {
-                                  return const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)));
-                                }
-                                if (_loadingMore) remaining -= 1;
-                                if (!_hasMoreDocuments && docs.isNotEmpty && remaining == 0) {
-                                  return Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Center(child: Text('Fim da lista', style: TextStyle(color: muted, fontSize: 11))));
-                                }
-                                return const SizedBox.shrink();
-                              },
-                            ),
+                          : isEmpty
+                              ? _DocumentsEmptyState(
+                                  icon: 'folder-open',
+                                  title: normalized.isEmpty ? 'Ainda não há documentos' : 'Nenhum resultado',
+                                  subtitle: normalized.isEmpty
+                                      ? 'Os documentos compatíveis do telemóvel aparecerão aqui automaticamente.'
+                                      : 'Experimenta outro termo de pesquisa.',
+                                  action: 'Atualizar',
+                                  onAction: () => _loadDocuments(refresh: true),
+                                )
+                              : ListView.separated(
+                                  controller: _scrollController,
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 26),
+                                  itemCount: docs.length + picked.length + (picked.isNotEmpty ? 1 : 0) + (_loadingMore ? 1 : 0) + (!_hasMoreDocuments && docs.isNotEmpty ? 1 : 0),
+                                  separatorBuilder: (_, __) => Divider(height: 1, indent: 66, color: lineColor(context).withOpacity(.35)),
+                                  itemBuilder: (context, index) {
+                                    if (index < docs.length) {
+                                      final entry = docs[index];
+                                      return _DocumentRow(
+                                        name: entry.name,
+                                        subtitle: _sizeLabel(entry.size),
+                                        extension: _extensionOf(entry.name, entry.mimeType),
+                                        onTap: _busy ? null : () => _openDocument(entry),
+                                      );
+                                    }
+                                    var remaining = index - docs.length;
+                                    if (picked.isNotEmpty) {
+                                      if (remaining == 0) {
+                                        return Padding(
+                                          padding: const EdgeInsets.fromLTRB(1, 14, 1, 7),
+                                          child: Text('Selecionados recentemente', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
+                                        );
+                                      }
+                                      remaining -= 1;
+                                      if (remaining < picked.length) {
+                                        final file = picked[remaining];
+                                        return _DocumentRow(
+                                          name: file.name,
+                                          subtitle: _sizeLabel(file.size),
+                                          extension: _extensionOf(file.name, _mimeFor(file)),
+                                          onTap: _busy ? null : () => _openSelected(file),
+                                        );
+                                      }
+                                      remaining -= picked.length;
+                                    }
+                                    if (_loadingMore && remaining == 0) {
+                                      return const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)));
+                                    }
+                                    if (_loadingMore) remaining -= 1;
+                                    if (!_hasMoreDocuments && docs.isNotEmpty && remaining == 0) {
+                                      return Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Center(child: Text('Fim da lista', style: TextStyle(color: muted, fontSize: 11))));
+                                    }
+                                    return const SizedBox.shrink();
+                                  },
+                                ),
+                ),
+              ),
             ),
           ),
         ]),

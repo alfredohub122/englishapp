@@ -383,13 +383,20 @@ object NewsRssGenerator {
             document.selectFirst("main p")?.text()
         ).cleanText().take(520)
 
+        val articleImage = document.selectFirst("article img, main img, [itemprop=image] img, img[itemprop=image]")
         val image = firstNonBlank(
             document.selectFirst("meta[property=og:image]")?.attr("content"),
             document.selectFirst("meta[property=og:image:secure_url]")?.attr("content"),
             document.selectFirst("meta[name=twitter:image]")?.attr("content"),
-            document.selectFirst("article img")?.absUrl("src"),
+            preferredSrcSet(articleImage?.attr("srcset")),
+            articleImage?.absUrl("data-src"),
+            articleImage?.absUrl("data-original"),
+            articleImage?.absUrl("data-lazy-src"),
+            articleImage?.absUrl("data-original-src"),
+            articleImage?.absUrl("src"),
+            document.selectFirst("main img")?.absUrl("data-src"),
             document.selectFirst("main img")?.absUrl("src")
-        ).let { resolveUrl(canonical, it) }
+        ).let { resolveMediaUrl(canonical, it) }
 
         val published = firstNonBlank(
             document.selectFirst("meta[property='article:published_time']")?.attr("content"),
@@ -411,7 +418,7 @@ object NewsRssGenerator {
             publisher = publisher,
             summary = summary,
             url = canonical,
-            imageUrl = image?.takeIf { it.startsWith("https://") },
+            imageUrl = image,
             publishedAt = published
         )
     }
@@ -528,6 +535,36 @@ object NewsRssGenerator {
         return runCatching {
             val resolved = URI(base).resolve(raw.trim()).normalize()
             if (resolved.scheme != "https" || resolved.host.isNullOrBlank()) null
+            else resolved.toString().substringBefore('#')
+        }.getOrNull()
+    }
+
+    /** Prefers the widest entry from responsive images rather than a 1x thumbnail. */
+    private fun preferredSrcSet(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return raw.split(',')
+            .mapNotNull { candidate ->
+                val parts = candidate.trim().split(Regex("\\s+"))
+                val url = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val descriptor = parts.getOrNull(1).orEmpty()
+                val width = descriptor.removeSuffix("w").toDoubleOrNull()
+                    ?: descriptor.removeSuffix("x").toDoubleOrNull()?.times(1000.0)
+                    ?: 1.0
+                url to width
+            }
+            .maxByOrNull { it.second }
+            ?.first
+    }
+
+    /** Resolves publisher image URLs, including HTTP and protocol-relative CDN paths.
+     * Article navigation remains HTTPS-only in [resolveUrl]; this method is
+     * limited to passive media URLs and rejects non-network schemes. */
+    private fun resolveMediaUrl(base: String, raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val resolved = URI(base).resolve(raw.trim()).normalize()
+            val scheme = resolved.scheme?.lowercase(Locale.US)
+            if (scheme !in setOf("http", "https") || resolved.host.isNullOrBlank()) null
             else resolved.toString().substringBefore('#')
         }.getOrNull()
     }
