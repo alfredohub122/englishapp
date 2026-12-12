@@ -1360,7 +1360,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     setText(defaultValue.orEmpty())
                     setSelection(text.length)
                     setTextColor(primaryText)
-                    hintTextColor = secondaryText
+                    setHintTextColor(secondaryText)
                 }
                 looplyMaterialDialogBuilder()
                     .setTitle(hostOf(url.orEmpty()))

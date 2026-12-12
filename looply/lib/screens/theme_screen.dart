@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart' as material_ui show ThemeMode;
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 
@@ -25,15 +26,15 @@ class ThemeScreen extends StatelessWidget {
             children: [
               Text('Escolhe a aparência do BrowseIt', style: TextStyle(color: mutedText(context), fontSize: 13)),
               const SizedBox(height: 18),
-              _ThemeChoiceCard(mode: ThemeMode.light, selected: themeController.value == ThemeMode.light, title: 'Claro'),
+              _ThemeChoiceCard(mode: material_ui.ThemeMode.light, selected: themeController.value == material_ui.ThemeMode.light, title: 'Claro'),
               const SizedBox(height: 14),
-              _ThemeChoiceCard(mode: ThemeMode.dark, selected: themeController.value == ThemeMode.dark && !pureBlack, title: 'Escuro'),
+              _ThemeChoiceCard(mode: material_ui.ThemeMode.dark, selected: themeController.value == material_ui.ThemeMode.dark && !pureBlack, title: 'Escuro'),
               const SizedBox(height: 14),
-              _ThemeChoiceCard(mode: ThemeMode.system, selected: themeController.value == ThemeMode.system, title: 'Automático'),
+              _ThemeChoiceCard(mode: material_ui.ThemeMode.system, selected: themeController.value == material_ui.ThemeMode.system, title: 'Automático'),
               const SizedBox(height: 14),
               Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20), child: SwitchListTile.adaptive(
                 value: pureBlack,
-                onChanged: themeController.value == ThemeMode.dark ? themeController.setPureDark : null,
+                onChanged: themeController.value == material_ui.ThemeMode.dark ? themeController.setPureDark : null,
                 title: Text('Preto AMOLED', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600, fontSize: 14)),
                 subtitle: Text('Fundo preto para ecrãs OLED', style: TextStyle(color: mutedText(context), fontSize: 12)),
                 activeColor: accentColor(context),
@@ -48,7 +49,7 @@ class ThemeScreen extends StatelessWidget {
 
 class _ThemeChoiceCard extends StatelessWidget {
   const _ThemeChoiceCard({required this.mode, required this.selected, required this.title});
-  final ThemeMode mode;
+  final material_ui.ThemeMode mode;
   final bool selected;
   final String title;
 
@@ -82,7 +83,7 @@ class _ThemeChoiceCard extends StatelessWidget {
 
 class _ThemePreview extends StatelessWidget {
   const _ThemePreview({required this.mode});
-  final ThemeMode mode;
+  final material_ui.ThemeMode mode;
 
   @override
   Widget build(BuildContext context) {
@@ -90,9 +91,9 @@ class _ThemePreview extends StatelessWidget {
     final dark = const Color(0xFF1C1D1E);
     return ClipRRect(
       borderRadius: BorderRadius.circular(13),
-      child: SizedBox(height: 112, width: double.infinity, child: mode == ThemeMode.system
+      child: SizedBox(height: 112, width: double.infinity, child: mode == material_ui.ThemeMode.system
           ? Column(children: [Expanded(child: _PreviewHalf(background: light, foreground: const Color(0xFF444444))), Container(height: 1.5, color: const Color(0xFF858585)), Expanded(child: _PreviewHalf(background: dark, foreground: const Color(0xFFE8E8E8)))])
-          : _PreviewHalf(background: mode == ThemeMode.light ? light : dark, foreground: mode == ThemeMode.light ? const Color(0xFF444444) : const Color(0xFFE8E8E8))),
+          : _PreviewHalf(background: mode == material_ui.ThemeMode.light ? light : dark, foreground: mode == material_ui.ThemeMode.light ? const Color(0xFF444444) : const Color(0xFFE8E8E8))),
     );
   }
 }

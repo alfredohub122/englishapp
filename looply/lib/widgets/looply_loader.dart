@@ -20,11 +20,24 @@ class BrowseItLoader extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CircularProgressIndicator(
-        strokeWidth: strokeWidth,
-        strokeCap: StrokeCap.round,
-        color: effectiveColor,
-        trackColor: effectiveColor.withOpacity(.12),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: effectiveColor.withOpacity(.12),
+                width: strokeWidth,
+              ),
+            ),
+          ),
+          CircularProgressIndicator(
+            strokeWidth: strokeWidth,
+            strokeCap: StrokeCap.round,
+            color: effectiveColor,
+          ),
+        ],
       ),
     );
   }

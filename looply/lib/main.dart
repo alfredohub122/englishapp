@@ -5,8 +5,9 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart' as flutter_widgets show LocalizationsDelegate;
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart' as flutter_localizations;
 
 import 'models.dart';
 import 'auth_service.dart';
@@ -160,10 +161,10 @@ class LooplyApp extends StatelessWidget {
             ),
             locale: language.locale,
             supportedLocales: supportedAppLanguages.map((item) => item.locale).toList(growable: false),
-            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
+            localizationsDelegates: const <flutter_widgets.LocalizationsDelegate<dynamic>>[
+              flutter_localizations.GlobalMaterialLocalizations.delegate,
+              flutter_localizations.GlobalWidgetsLocalizations.delegate,
+              flutter_localizations.GlobalCupertinoLocalizations.delegate,
             ],
             localeResolutionCallback: (deviceLocale, supportedLocales) {
               for (final supported in supportedLocales) {
