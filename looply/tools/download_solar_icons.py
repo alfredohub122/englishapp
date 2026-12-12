@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Bundle the Solar SVGs referenced by BrowseIt's Flutter and Kotlin UI.
 
-Flutter icons are required build assets. Native-only icons are bundled when
-available, but Kotlin has an in-code vector fallback for missing native glyphs,
-so a transient Iconify/API outage can never prevent OrbitBrowserActivity from
-starting because of an optional native icon.
+Every Solar glyph referenced by Flutter or Kotlin is a required bundled asset.
+The same generated SVG files are loaded by Flutter's rootBundle and by the
+native browser through Flutter's asset lookup key, so the interface remains
+complete offline after installation.
 """
 
 from __future__ import annotations
@@ -246,13 +246,13 @@ def main() -> int:
         print(f"ERROR: Could not collect Flutter/Kotlin Solar references: {error}", file=sys.stderr)
         return 1
 
-    # Include the Kotlin-only names in the pass, but keep them optional when
-    # neither npm nor a local fallback supplies an SVG: Kotlin has its own safe
-    # vector fallback and must not crash the browser on a missing asset.
+    # Flutter and Kotlin share one on-device SVG collection. Every referenced
+    # glyph must be present before the APK is packaged; runtime network fallback
+    # is not considered a substitute for an offline asset.
     names = list(dict.fromkeys([
         *flutter_names, *native_names, *BUILTIN_SVG_FALLBACKS.keys()
     ]))
-    flutter_required = set(flutter_names)
+    required_names = set(flutter_names) | set(native_names)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     icon_set: dict[str, Any] | None = None
@@ -307,11 +307,10 @@ def main() -> int:
             print(f"[{index}/{len(names)}] {name} (cached)")
             continue
 
-        # Only Flutter assets are a hard build requirement. OrbitBrowserActivity
-        # catches missing native-only assets and renders its Kotlin vector
-        # fallback, so an optional API 403 cannot stop the APK build.
-        if name not in flutter_required:
-            print(f"[{index}/{len(names)}] {name} (native Kotlin runtime fallback)")
+        if name not in required_names:
+            # These are built-in fallback slugs that are not referenced by either
+            # UI layer; leave them optional when the package does not contain them.
+            print(f"[{index}/{len(names)}] {name} (optional fallback not in Solar set)")
             continue
 
         svg, error = download_api_icon(name)
@@ -319,20 +318,20 @@ def main() -> int:
             destination.write_text(svg, encoding="utf-8")
             print(f"[{index}/{len(names)}] {name} (Iconify API fallback)")
         else:
-            failures.append(f"{name}: required Flutter SVG unavailable: {error}")
+            failures.append(f"{name}: required UI SVG unavailable: {error}")
 
-    missing = [name for name in flutter_names if not is_valid_svg(output_dir / f"{name}.svg")]
+    missing = [name for name in sorted(required_names) if not is_valid_svg(output_dir / f"{name}.svg")]
     if failures or missing:
         print("Solar icon download failed:", file=sys.stderr)
         for failure in failures:
             print(f" - {failure}", file=sys.stderr)
         if missing:
-            print("Missing/invalid required Flutter SVGs: " + ", ".join(missing), file=sys.stderr)
+            print("Missing/invalid required Flutter/Kotlin SVGs: " + ", ".join(missing), file=sys.stderr)
         return 1
 
     (output_dir / "ATTRIBUTION.txt").write_text(ATTRIBUTION, encoding="utf-8")
-    print(f"Ready: {len(flutter_names)} Flutter assets verified; "
-          f"{len(native_names)} native references scanned; all required SVGs bundled.")
+    print(f"Ready: {len(required_names)} shared Flutter/Kotlin SVG assets verified "
+          f"({len(flutter_names)} Flutter + {len(native_names)} native references, deduplicated).")
     return 0
 
 

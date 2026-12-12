@@ -338,14 +338,14 @@ class _HomeLandingState extends State<_HomeLanding> {
                             behavior: HitTestBehavior.opaque,
                             onTap: _publishNewsArticle,
                             child: Container(
-                              width: 40,
-                              height: 40,
+                              width: 34,
+                              height: 34,
                               decoration: BoxDecoration(
                                 color: pillColor(context),
-                                shape: BoxShape.circle,
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               alignment: Alignment.center,
-                              child: AppSvgIcon('edit', size: 20, color: mainText(context)),
+                              child: AppSvgIcon('edit', size: 18, color: mainText(context)),
                             ),
                           ),
                         ),

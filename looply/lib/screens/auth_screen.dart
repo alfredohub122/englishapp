@@ -6,6 +6,7 @@ import '../localization.dart';
 import '../theme.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/brand_svg_icon.dart';
 
 enum _AuthBusy { none, email, google }
 
@@ -149,7 +150,7 @@ class _AuthScreenState extends State<AuthScreen> {
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(color: muted.withOpacity(.85), fontSize: 14),
-            prefixIcon: AppMaterialIcon(icon, size: 20, color: muted),
+            prefixIcon: AppMaterialIcon(icon, size: 18, color: muted),
             suffixIcon: suffixIcon,
             filled: false,
             isCollapsed: false,
@@ -298,7 +299,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           _obscurePassword
                               ? AppIcons.eye
                               : AppIcons.eyeSlash,
-                          size: 20,
+                          size: 18,
                           color: muted,
                         ),
                       ),
@@ -364,11 +365,10 @@ class _AuthScreenState extends State<AuthScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Image.network(
-                                    'https://www.google.com/s2/favicons?domain=google.com&sz=64',
-                                    width: 20,
-                                    height: 20,
-                                    fit: BoxFit.contain,
+                                  const BrandSvgIcon(
+                                    folder: 'search-engines',
+                                    name: 'google',
+                                    size: 18,
                                   ),
                                   const SizedBox(width: 10),
                                   Text(appText('continue_google')),

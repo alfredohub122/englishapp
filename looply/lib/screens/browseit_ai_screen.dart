@@ -985,8 +985,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           child: SizedBox(
                             width: 40, height: 40,
                             child: photo != null && photo.startsWith('http')
-                                ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('images/avatar.png', fit: BoxFit.cover))
-                                : Image.asset('images/avatar.png', fit: BoxFit.cover),
+                                ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('assets/images/avatar_fallback.png', fit: BoxFit.cover))
+                                : Image.asset('assets/images/avatar_fallback.png', fit: BoxFit.cover),
                           ),
                         ),
                       ),
@@ -1347,25 +1347,50 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       barrierLabel: 'Fechar menu',
       barrierColor: Colors.transparent,
       transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) => Stack(children: [
-        Positioned(
-          left: left, top: top, width: popupWidth,
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              decoration: BoxDecoration(color: popupSurfaceColor(dialogContext), borderRadius: BorderRadius.circular(22), border: Border.all(color: lineColor(dialogContext).withOpacity(.25)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15), blurRadius: 24, offset: const Offset(0, 8))]),
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _popupItem(dialogContext, 'new-chat', 'Nova conversa', 'new'),
-              _popupItem(dialogContext, 'pin', _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', 'pin', disabled: _messages.isEmpty),
-              _popupItem(dialogContext, 'search', 'Buscar na conversa', 'search', disabled: _messages.isEmpty),
-              _popupItem(dialogContext, 'share', 'Compartilhar', 'share', disabled: _messages.isEmpty),
-                _popupItem(dialogContext, 'close', 'Fechar o chat', 'close'),
-              ]),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final menuItems = <Widget>[
+          _popupItem(dialogContext, 'new-chat', 'Nova conversa', 'new'),
+          _popupItem(dialogContext, 'pin', _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', 'pin', disabled: _messages.isEmpty),
+          _popupItem(dialogContext, 'search', 'Buscar na conversa', 'search', disabled: _messages.isEmpty),
+          _popupItem(dialogContext, 'share', 'Compartilhar', 'share', disabled: _messages.isEmpty),
+          _popupItem(dialogContext, 'close', 'Fechar o chat', 'close'),
+        ];
+        return Stack(children: [
+          Positioned(
+            left: left, top: top, width: popupWidth,
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                decoration: BoxDecoration(color: popupSurfaceColor(dialogContext), borderRadius: BorderRadius.circular(22), border: Border.all(color: lineColor(dialogContext).withOpacity(.25)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15), blurRadius: 24, offset: const Offset(0, 8))]),
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var index = 0; index < menuItems.length; index++)
+                      Builder(builder: (itemContext) {
+                        final begin = (index * .105).clamp(0.0, .42).toDouble();
+                        final itemAnimation = CurvedAnimation(
+                          parent: animation,
+                          curve: Interval(begin, 1, curve: Curves.easeOutCubic),
+                        );
+                        return FadeTransition(
+                          opacity: itemAnimation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, -.10),
+                              end: Offset.zero,
+                            ).animate(itemAnimation),
+                            child: menuItems[index],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ]),
+        ]);
+      },
       transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
         return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: .85, end: 1).animate(curved), alignment: Alignment.topRight, child: child));

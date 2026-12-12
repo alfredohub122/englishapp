@@ -390,7 +390,7 @@ class _AccountSummaryCard extends StatelessWidget {
                 backgroundColor: pillColor(context),
                 foregroundImage: user?.photoUrl != null
                     ? NetworkImage(user!.photoUrl!)
-                    : const AssetImage('images/avatar.png') as ImageProvider,
+                    : const AssetImage('assets/images/avatar_fallback.png') as ImageProvider,
                 child: null,
               ),
               const SizedBox(width: 14),

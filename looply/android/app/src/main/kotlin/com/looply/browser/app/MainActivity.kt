@@ -53,11 +53,11 @@ import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
-import android.view.MenuItem
-import android.view.SubMenu
 import android.view.ViewGroup
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.FrameLayout
 import android.widget.PopupWindow
@@ -68,8 +68,6 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
-import androidx.appcompat.view.menu.MenuBuilder
-import androidx.appcompat.widget.PopupMenu
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
@@ -1167,16 +1165,7 @@ class MainActivity : FlutterFragmentActivity() {
         return true
     }
 
-    /**
-     * Menu popup 100% nativo do Android: usa androidx.appcompat.widget.PopupMenu,
-     * o mesmo componente usado nos menus de overflow do sistema. A animação de
-     * abertura/fecho, a elevação e o ripple dos itens vêm todos do próprio
-     * Android — nada disso é desenhado manualmente pelo Flutter ou pela app.
-     *
-     * O primeiro item ("Pesquisa com IA") usa um actionView customizado com um
-     * SwitchCompat, a forma suportada pelo Android de colocar um controlo
-     * interativo dentro de um item de menu nativo.
-     */
+    /** Abre o browser nativo mantendo a sessão WebView retida quando possível. */
     private fun openNativeBrowser(call: MethodCall, result: MethodChannel.Result) {
         val rawUrl = call.argument<String>("url")?.trim().takeUnless { it.isNullOrEmpty() }
             ?: "https://www.google.com"
@@ -2150,6 +2139,8 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private var nativePopupWindow: PopupWindow? = null
+
     private fun showNativePopup(call: MethodCall, result: MethodChannel.Result) {
         val items = call.argument<List<Map<String, Any?>>>("items")
         val anchor = call.argument<Map<String, Any>>("anchor")
@@ -2158,91 +2149,184 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
 
-        val content = findViewById<ViewGroup>(android.R.id.content)
-        val flutterView = findFlutterView(content) ?: content
+        nativePopupWindow?.dismiss()
+        val root = findViewById<ViewGroup>(android.R.id.content)
+        val flutterView = findFlutterView(root) ?: root
         val flutterLocation = IntArray(2)
         flutterView.getLocationOnScreen(flutterLocation)
+        val rootLocation = IntArray(2)
+        root.getLocationOnScreen(rootLocation)
 
-        val density = resources.displayMetrics.density
-        fun dp(value: Number): Int = (value.toDouble() * density).roundToInt()
-        val anchorLeft = flutterLocation[0] + dp(anchor["left"] as? Number ?: 0)
-        val anchorTop = flutterLocation[1] + dp(anchor["top"] as? Number ?: 0)
-        val anchorRight = flutterLocation[0] + dp(anchor["right"] as? Number ?: 0)
-        val anchorBottom = flutterLocation[1] + dp(anchor["bottom"] as? Number ?: 0)
-        val anchorWidth = (anchorRight - anchorLeft).coerceAtLeast(dp(24))
-        val anchorHeight = (anchorBottom - anchorTop).coerceAtLeast(dp(24))
-        val contentLocation = IntArray(2)
-        content.getLocationOnScreen(contentLocation)
-
+        val anchorLeft = flutterLocation[0] + dpToPx((anchor["left"] as? Number)?.toInt() ?: 0)
+        val anchorTop = flutterLocation[1] + dpToPx((anchor["top"] as? Number)?.toInt() ?: 0)
+        val anchorRight = flutterLocation[0] + dpToPx((anchor["right"] as? Number)?.toInt() ?: 0)
+        val anchorBottom = flutterLocation[1] + dpToPx((anchor["bottom"] as? Number)?.toInt() ?: 0)
         val dark = isAppDarkTheme()
-        val themeRes = when {
-            !dark -> R.style.LooplyPopupMenu_Light
-            isAppPureBlackTheme() -> R.style.LooplyPopupMenu_Amoled
-            else -> R.style.LooplyPopupMenu_Dark
+        val surface = when {
+            !dark -> Color.WHITE
+            isAppPureBlackTheme() -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
         }
-        val themedContext = ContextThemeWrapper(this, themeRes)
+        val textColor = if (dark) Color.rgb(236, 237, 239) else Color.rgb(35, 36, 38)
+        val iconColor = if (dark) Color.rgb(177, 180, 185) else Color.rgb(103, 108, 115)
+        val dividerColor = if (dark) Color.rgb(52, 54, 58) else Color.rgb(231, 232, 234)
+        val popupWidth = minOf(dpToPx(216), resources.displayMetrics.widthPixels - dpToPx(32))
+            .coerceAtLeast(dpToPx(156))
 
-        // Âncora invisível posicionada exatamente sobre o botão que originou o
-        // pedido, para que o PopupMenu nativo abra encostado ao mesmo sítio
-        // onde o LooplyPopupMenuButton do Flutter estava.
-        val anchorView = View(themedContext)
-        val anchorParams = FrameLayoutParamsAt(
-            anchorLeft - contentLocation[0],
-            anchorTop - contentLocation[1],
-            anchorWidth,
-            anchorHeight,
-        )
-        content.addView(anchorView, anchorParams)
-
-        val popupMenu = PopupMenu(themedContext, anchorView, Gravity.END)
-        val menu = popupMenu.menu
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpToPx(12).toFloat()
+                setColor(surface)
+                setStroke(dpToPx(1), dividerColor)
+            }
+            clipToOutline = true
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(0, 0, 0, 0)
+        }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val animatedRows = mutableListOf<View>()
+        scroll.addView(column, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
+        card.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
 
         var completed = false
+        var popup: PopupWindow? = null
         fun finish(value: Any?) {
             if (completed) return
             completed = true
-            content.removeView(anchorView)
             result.success(value)
         }
 
         items.forEachIndexed { index, item ->
-            val menuItem = menu.add(0, index + 100, index + 1, item["label"]?.toString().orEmpty())
-            val iconBytes = item["icon"] as? ByteArray
-            if (iconBytes != null) {
-                val bitmap = android.graphics.BitmapFactory.decodeByteArray(iconBytes, 0, iconBytes.size)
-                if (bitmap != null) {
-                    val drawable = android.graphics.drawable.BitmapDrawable(resources, bitmap)
-                    menuItem.icon = drawable
-                }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dpToPx(16), 0, dpToPx(16), 0)
+                isClickable = true
+                isFocusable = true
+                contentDescription = item["label"]?.toString().orEmpty()
+                val selectable = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)
+                if (selectable.resourceId != 0) setBackgroundResource(selectable.resourceId)
             }
-        }
-        // Os ícones dos itens de texto só aparecem no overflow menu quando
-        // forçados via reflection em versões antigas de appcompat; em vez de
-        // depender disso, o MenuBuilder expõe diretamente esta flag pública.
-        try {
-            (menu as? MenuBuilder)?.setOptionalIconsVisible(true)
-        } catch (_: Exception) {
-            // Caso a versão de appcompat não exponha o método, os itens
-            // continuam a funcionar, apenas sem ícone à esquerda do texto.
+
+            val iconBytes = item["icon"] as? ByteArray
+            val bitmap = iconBytes?.let { bytes ->
+                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+            }
+            if (bitmap != null) {
+                row.addView(ImageView(this).apply {
+                    setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bitmap))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    imageTintList = android.content.res.ColorStateList.valueOf(iconColor)
+                    contentDescription = null
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dpToPx(20), dpToPx(20)).apply {
+                    marginEnd = dpToPx(12)
+                })
+            }
+
+            row.addView(TextView(this).apply {
+                text = item["label"]?.toString().orEmpty()
+                setTextColor(textColor)
+                textSize = 15f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL
+                includeFontPadding = false
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+
+            row.alpha = 0f
+            row.translationY = -dpToPx(7).toFloat()
+            row.setOnClickListener {
+                finish(item["value"])
+                popup?.dismiss()
+            }
+            animatedRows += row
+            column.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dpToPx(44),
+            ))
+
+            if (index != items.lastIndex) {
+                column.addView(View(this).apply {
+                    setBackgroundColor(dividerColor)
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dpToPx(1),
+                ).apply {
+                    marginStart = dpToPx(12)
+                    marginEnd = dpToPx(12)
+                })
+            }
         }
 
-        popupMenu.setOnMenuItemClickListener { clicked ->
-            if (clicked.itemId >= 100) {
-                val index = clicked.itemId - 100
-                val chosen = items.getOrNull(index)
-                finish(chosen?.get("value"))
-                true
-            } else {
-                false
-            }
+        val visibleFrame = android.graphics.Rect()
+        root.getWindowVisibleDisplayFrame(visibleFrame)
+        val naturalHeight = items.size * dpToPx(44) + (items.size - 1) * dpToPx(1)
+        val maxVisibleHeight = (visibleFrame.height() - dpToPx(24)).coerceAtLeast(dpToPx(120))
+        val popupHeight = minOf(naturalHeight, maxVisibleHeight)
+        val popupYOnScreen = if (anchorTop + popupHeight > visibleFrame.bottom) {
+            (anchorBottom - popupHeight).coerceAtLeast(visibleFrame.top + dpToPx(8))
+        } else {
+            anchorTop.coerceAtLeast(visibleFrame.top + dpToPx(8))
         }
-        popupMenu.setOnDismissListener {
+        val popupXOnScreen = (anchorRight - popupWidth).coerceIn(
+            dpToPx(8),
+            (resources.displayMetrics.widthPixels - popupWidth - dpToPx(8)).coerceAtLeast(dpToPx(8)),
+        )
+
+        popup = PopupWindow(card, popupWidth, popupHeight, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setElevation(dpToPx(20).toFloat())
+            setAnimationStyle(R.style.LooplyNativePopupWindowAnimation)
+            isOutsideTouchable = true
+            isClippingEnabled = true
+        }
+        nativePopupWindow = popup
+        popup?.setOnDismissListener {
+            if (nativePopupWindow === popup) nativePopupWindow = null
             finish(null)
         }
 
         try {
-            popupMenu.show()
+            popup?.showAtLocation(
+                root,
+                Gravity.TOP or Gravity.LEFT,
+                popupXOnScreen - rootLocation[0],
+                popupYOnScreen - rootLocation[1],
+            )
+            card.post {
+                if (nativePopupWindow !== popup || popup?.isShowing != true) return@post
+                animatedRows.forEachIndexed { rowIndex, animatedRow ->
+                    animatedRow.animate().cancel()
+                    animatedRow.alpha = 0f
+                    animatedRow.translationY = -dpToPx(7).toFloat()
+                    animatedRow.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setStartDelay(rowIndex * 19L)
+                        .setDuration(138L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
+                        .start()
+                }
+            }
         } catch (error: RuntimeException) {
+            popup?.dismiss()
             finish(null)
         }
     }
@@ -2318,17 +2402,6 @@ class MainActivity : FlutterFragmentActivity() {
         popup.showAtLocation(root, Gravity.START or Gravity.TOP, 0, 0)
     }
 
-    private fun FrameLayoutParamsAt(x: Int, y: Int, width: Int, height: Int): ViewGroup.LayoutParams {
-        return if (android.R.id.content != 0) {
-            android.widget.FrameLayout.LayoutParams(width, height).apply {
-                leftMargin = x
-                topMargin = y
-                gravity = Gravity.TOP or Gravity.START
-            }
-        } else {
-            ViewGroup.LayoutParams(width, height)
-        }
-    }
 
     private fun isAppDarkTheme(): Boolean {
         val mode = readSavedThemeMode()

@@ -17,6 +17,7 @@ import '../widgets/looply_dialog.dart';
 import '../widgets/m3_switch.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/looply_popup.dart';
 
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
@@ -458,11 +459,13 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: Text(appText('site_icon'), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
-                PopupMenuButton<String>(
+                LooplyPopupMenuButton<String>(
                   tooltip: 'Opções do ícone',
-                  color: popupSurfaceColor(context),
-                  surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  menuWidth: 228,
+                  actions: const <LooplyPopupAction<String>>[
+                    LooplyPopupAction<String>(value: 'favicon', label: 'Carregar favicon do site', svgIcon: 'global'),
+                    LooplyPopupAction<String>(value: 'upload', label: 'Carregar ícone do telemóvel', svgIcon: 'upload'),
+                  ],
                   onSelected: (value) {
                     if (value == 'favicon') {
                       setState(() { _automaticFavicon = true; _pickedIcon = null; });
@@ -471,11 +474,24 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                       _pickIcon();
                     }
                   },
-                  itemBuilder: (menuContext) => [
-                    PopupMenuItem(value: 'favicon', child: Row(children: [AppSvgIcon('global', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar favicon do site')])),
-                    PopupMenuItem(value: 'upload', child: Row(children: [AppSvgIcon('upload', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar ícone do telemóvel')])),
-                  ],
-                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)), child: Row(mainAxisSize: MainAxisSize.min, children: [Text(_automaticFavicon ? 'Favicon' : 'Personalizado', style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600)), const SizedBox(width: 5), AppSvgIcon('chevron-down', size: 18, color: muted)])),
+                  buttonChild: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: settingsCardColor(context),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _automaticFavicon ? 'Favicon' : 'Personalizado',
+                          style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(width: 5),
+                        AppSvgIcon('chevron-down', size: 18, color: muted),
+                      ],
+                    ),
+                  ),
                 ),
               ]),
               if (_pickedIcon != null)

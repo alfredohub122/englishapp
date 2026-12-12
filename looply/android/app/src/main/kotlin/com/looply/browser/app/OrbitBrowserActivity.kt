@@ -7,7 +7,6 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.DialogInterface
 import android.content.ClipData
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -76,8 +75,6 @@ import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewAssetLoader
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
 import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -439,7 +436,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private var isFinishingWithResult = false
     private var retainedForFlutter = false
     private var suspendingToFlutter = false
-    private var lastGoogleAuthHandoffAtMs = 0L
     private var rendererRecoveryAttempts = 0
     private var activeOfflineProjectId: String? = null
     private val offlineProjectsDirectory by lazy {
@@ -805,6 +801,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             addView(homeButtonIcon, android.widget.FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
             setOnClickListener { finishToFlutter("home") }
         }
+        home.translationY = dp(2).toFloat()
         toolbar.addView(home, LinearLayout.LayoutParams(dp(42), dp(46)))
 
         titlePill = LinearLayout(this).apply {
@@ -863,6 +860,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         newTabButton = actionButton("add", "Nova aba") {
             finishToFlutter("newTab")
         }
+        newTabButton.translationY = dp(2).toFloat()
         toolbar.addView(newTabButton, LinearLayout.LayoutParams(dp(38), dp(46)))
 
         tabsButton = tabCountButton(tabCount) {
@@ -879,6 +877,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         moreButton = actionButton("more_vert", menuText("options", "More options")) {
             showBrowserPopupMenu(moreButton)
         }
+        moreButton.translationY = dp(2).toFloat()
         toolbar.addView(moreButton, LinearLayout.LayoutParams(dp(42), dp(46)))
 
         progress = ProgressBar(
@@ -1356,11 +1355,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     finishToFlutter("home")
                     return true
                 }
-                if ((scheme == "http" || scheme == "https") && isGoogleAuthenticationUri(uri)) {
-                    // OAuth can be launched from an iframe as well as a top-level
-                    // redirect. Intercept either navigation before Google sees a WebView.
-                    return openGoogleAuthenticationExternally(uri, view.url)
-                }
                 if (scheme == "http" || scheme == "https") return false
                 if (localHtmlDocumentUri != null && scheme in setOf("file", "content", "about", "data")) return false
 
@@ -1381,9 +1375,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     finishToFlutter("home")
                     return true
                 }
-                if ((uri.scheme == "http" || uri.scheme == "https") && isGoogleAuthenticationUri(uri)) {
-                    return openGoogleAuthenticationExternally(uri, view.url)
-                }
                 if (uri.scheme == "http" || uri.scheme == "https") return false
                 if (localHtmlDocumentUri != null && uri.scheme in setOf("file", "content", "about", "data")) return false
 
@@ -1398,32 +1389,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 // origin. This preserves same-origin rules and supports local ES
                 // modules, fetch(), IndexedDB and service-worker registration.
                 offlineAssetLoader.shouldInterceptRequest(request.url)?.let { return it }
-
-                // Google may load its sign-in page in a cross-origin iframe. That
-                // path does not always reach shouldOverrideUrlLoading, so hand
-                // HTML iframe navigations to a real browser before WebView shows
-                // Google's embedded-user-agent warning. Never intercept XHR or
-                // static resources from the accounts host.
-                if (!request.isForMainFrame && isGoogleAuthenticationUri(request.url)) {
-                    val accept = request.requestHeaders.entries
-                        .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
-                        ?.value?.lowercase(Locale.ROOT).orEmpty()
-                    val destination = request.requestHeaders.entries
-                        .firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
-                        ?.value?.lowercase(Locale.ROOT).orEmpty()
-                    if (destination == "iframe" || accept.contains("text/html")) {
-                        Handler(Looper.getMainLooper()).post {
-                            if (!isFinishing && !isFinishingWithResult) {
-                                openGoogleAuthenticationExternally(request.url, currentUrl)
-                            }
-                        }
-                        return WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            ByteArrayInputStream(ByteArray(0)),
-                        )
-                    }
-                }
 
                 if (adBlockEnabled && isBlocked(request.url, request)) {
                     recordBlockedRequest()
@@ -1442,12 +1407,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 url: String,
                 favicon: Bitmap?
             ) {
-                val startedUri = runCatching { Uri.parse(url) }.getOrNull()
-                if (startedUri != null && isGoogleAuthenticationUri(startedUri)) {
-                    view.stopLoading()
-                    openGoogleAuthenticationExternally(startedUri, currentUrl)
-                    return
-                }
                 if (url.startsWith(INTERNAL_ERROR_BASE)) {
                     showingInternalErrorPage = true
                     if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
@@ -1700,18 +1659,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     ) {
                         super.onPageStarted(popup, url, favicon)
                         val target = url.orEmpty()
-                        val targetUri = runCatching { Uri.parse(target) }.getOrNull()
-                        if (!forwarded && targetUri != null && isGoogleAuthenticationUri(targetUri)) {
-                            forwarded = true
-                            popup.stopLoading()
-                            runOnUiThread {
-                                if (!isFinishing && !isFinishingWithResult) {
-                                    openGoogleAuthenticationExternally(targetUri, view?.url)
-                                }
-                                popup.post { runCatching { popup.destroy() } }
-                            }
-                            return
-                        }
                         if (!forwarded && (target.startsWith("https://") || target.startsWith("http://"))) {
                             forwarded = true
                             popup.stopLoading()
@@ -1727,10 +1674,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                         request: WebResourceRequest,
                     ): Boolean {
                         val scheme = request.url.scheme?.lowercase(Locale.ROOT).orEmpty()
-                        if ((scheme == "http" || scheme == "https") && isGoogleAuthenticationUri(request.url)) {
-                            openGoogleAuthenticationExternally(request.url, view?.url)
-                            return true
-                        }
                         if (scheme == "http" || scheme == "https" || scheme == "about") return false
                         runOnUiThread { if (!isFinishing) openExternalUri(request.url) }
                         return true
@@ -2286,6 +2229,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val menuItems = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        val animatedMenuRows = mutableListOf<View>()
         menuScroll.addView(menuItems, android.widget.FrameLayout.LayoutParams(-1, -2))
 
         // Mantém a composição compacta do menu nativo: ícone Solar à esquerda,
@@ -2334,6 +2278,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     action()
                 }
             }
+            // Each option starts just above its resting position and is
+            // revealed sequentially after the popup surface has appeared.
+            row.alpha = 0f
+            row.translationY = -dp(7).toFloat()
+            animatedMenuRows += row
             menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
         }
 
@@ -2426,6 +2375,21 @@ class OrbitBrowserActivity : AppCompatActivity() {
             preferredY.coerceAtLeast(visibleFrame.top)
         }
         popup.showAtLocation(root, Gravity.TOP or Gravity.LEFT, popupX, popupY)
+        menuItems.post {
+            if (popupWindowRef !== popup || !popup.isShowing) return@post
+            animatedMenuRows.forEachIndexed { index, row ->
+                row.animate().cancel()
+                row.alpha = 0f
+                row.translationY = -dp(7).toFloat()
+                row.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(index * 19L)
+                    .setDuration(138L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
+                    .start()
+            }
+        }
     }
 
     private var popupWindowRef: PopupWindow? = null
@@ -3917,137 +3881,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun isGoogleAuthenticationUri(uri: Uri): Boolean {
-        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
-        if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return false
-        return host == "accounts.google.com" ||
-            host.endsWith(".accounts.google.com") ||
-            host == "accounts.youtube.com"
-    }
-
-    private fun openGoogleAuthenticationExternally(uri: Uri, sourcePageUrl: String? = null): Boolean {
-        // Google blocks OAuth in embedded WebViews. Hand the HTTPS authorization
-        // URL to a browser-owned Custom Tab; never send it back through BrowseIt's
-        // own VIEW intent filter (that would create an Activity redirect loop).
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)
-        if (scheme != "https" || uri.host.isNullOrBlank()) return false
-
-        // Launch the site that initiated OAuth, not only accounts.google.com.
-        // Its cookies/session state must be created in the same external browser
-        // that completes the Google redirect. The embedded WebView cannot share
-        // that browser's cookie jar.
-        val sourceUri = sourcePageUrl?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        val launchUri = sourceUri?.takeIf {
-            isSafeWebUrl(it.toString()) && !isGoogleAuthenticationUri(it)
-        } ?: uri
-
-        // Some sites trigger the same OAuth redirect from both a main-frame
-        // navigation and a popup. Debounce that duplicate handoff.
-        val now = SystemClock.elapsedRealtime()
-        if (lastGoogleAuthHandoffAtMs > 0L && now - lastGoogleAuthHandoffAtMs < 1_500L) return true
-        lastGoogleAuthHandoffAtMs = now
-
-        val preferredBrowsers = listOf(
-            "com.android.chrome",
-            "com.brave.browser",
-            "org.mozilla.firefox",
-            "com.microsoft.emmx",
-            "com.sec.android.app.sbrowser",
-            "com.opera.browser",
-            "com.vivaldi.browser",
-            "com.duckduckgo.mobile.android",
-            "com.ecosia.android",
-            "com.yandex.browser",
-            "com.kiwibrowser.browser",
-            "com.mi.globalbrowser",
-            "com.huawei.browser",
-        )
-
-        val customTabPackage: String? = try {
-            CustomTabsClient.getPackageName(this, preferredBrowsers, false)
-        } catch (_: Exception) {
-            null
-        }
-
-        if (!customTabPackage.isNullOrBlank() && customTabPackage != packageName) {
-            val customTab = CustomTabsIntent.Builder()
-                .setShowTitle(true)
-                .setUrlBarHidingEnabled(false)
-                .build()
-            customTab.intent.setPackage(customTabPackage)
-            val customTabLaunched: Boolean = try {
-                customTab.launchUrl(this, launchUri)
-                true
-            } catch (_: Exception) {
-                false
-            }
-            if (customTabLaunched) return true
-        }
-
-        // Fallback to an installed browser activity. Resolve candidates first
-        // so the app never chooses its own MainActivity/OrbitBrowserActivity.
-        val externalView = Intent(Intent.ACTION_VIEW, launchUri).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
-            addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
-        }
-        val resolvedBrowsers: List<android.content.pm.ResolveInfo> = runCatching {
-            packageManager.queryIntentActivities(
-                externalView,
-                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
-            ).filter { info ->
-                val activity = info.activityInfo
-                activity != null && activity.exported && activity.packageName != packageName
-            }
-        }.getOrDefault(emptyList())
-
-        val selectedBrowser = preferredBrowsers.firstNotNullOfOrNull { preferred ->
-            resolvedBrowsers.firstOrNull { it.activityInfo.packageName == preferred }
-        } ?: resolvedBrowsers.firstOrNull()
-
-        if (selectedBrowser != null) {
-            val activity = selectedBrowser.activityInfo
-            val explicitBrowserIntent = Intent(externalView).setComponent(
-                ComponentName(activity.packageName, activity.name),
-            )
-            if (runCatching { startActivity(explicitBrowserIntent) }.isSuccess) return true
-        }
-
-        // Last platform fallback: let Android present all external handlers,
-        // while explicitly excluding BrowseIt's own entry points.
-        val chooser = Intent.createChooser(
-            externalView,
-            localizedBrowserText("Continuar no navegador", "Continue in browser"),
-        ).apply {
-            putExtra(
-                Intent.EXTRA_EXCLUDE_COMPONENTS,
-                arrayOf(
-                    ComponentName(this@OrbitBrowserActivity, OrbitBrowserActivity::class.java),
-                    ComponentName(this@OrbitBrowserActivity, MainActivity::class.java),
-                ),
-            )
-        }
-        if (runCatching { startActivity(chooser) }.isSuccess) return true
-
-        // Do not show a snackbar asking the user to install another browser.
-        // This state is a platform/OAuth limitation, not a BrowseIt download error.
-        showNativeInformationDialog(
-            localizedBrowserText("Autenticação Google", "Google authentication"),
-            localizedBrowserText(
-                "Este site exige a autenticação Google num navegador externo seguro. O Android não encontrou uma aplicação de navegador disponível para abrir esta sessão. A autenticação dentro da página incorporada não é permitida pelo Google.",
-                "This site requires Google authentication in a secure external browser. Android did not find a browser app to open this session. Google does not allow this sign-in flow inside an embedded page."
-            ),
-        )
-        return true
-    }
-
-    private fun showNativeInformationDialog(title: String, message: String) {
-        OrbitDialogBuilder()
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton(menuText("close", "Close"), null)
-            .show()
-    }
-
+    /**
+     * HTTP and HTTPS authentication routes intentionally remain in the active
+     * BrowseIt WebView. Some identity providers may reject embedded user agents
+     * by their own policy; the browser must not silently launch another browser.
+     */
     private fun isPassiveMediaRequest(request: WebResourceRequest?): Boolean {
         if (request == null) return false
         val destination = request.requestHeaders.entries

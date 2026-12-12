@@ -1,5 +1,12 @@
 Solar Icons by 480 Design
 Icon set: https://icon-sets.iconify.design/solar/
 License: Creative Commons Attribution 4.0 International (CC BY 4.0)
-Icon source API: https://api.iconify.design/solar/{icon}.svg
-BrowseIt caches the requested SVG files in application support storage for offline reuse.
+License URL: https://creativecommons.org/licenses/by/4.0/
+Source package: @iconify-json/solar (version pinned by the build workflow).
+
+The official SVG files referenced by Flutter and Kotlin are generated into this
+directory before the Android APK is packaged. They are bundled as application
+assets so the interface does not require a network request at runtime.
+
+To populate or refresh the local SVG collection, run from the Flutter project:
+  python3 tools/download_solar_icons.py --package-version 1.2.13

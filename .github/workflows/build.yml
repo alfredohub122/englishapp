@@ -5,11 +5,13 @@ name: BrowseIt Android Build
     branches:
       - main
       - master
+      - browseit
 
   pull_request:
     branches:
       - main
       - master
+      - browseit
 
   workflow_dispatch:
 
