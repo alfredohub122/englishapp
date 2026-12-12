@@ -27,22 +27,28 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Package visibility for external browser and Custom Tabs discovery. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
-        <!-- Required for CustomTabsClient provider discovery on Android 11+. -->
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
-        <!-- Browsers usados para concluir OAuth fora do WebView. -->
         <package android:name="com.android.chrome" />
-        <package android:name="org.mozilla.firefox" />
         <package android:name="com.brave.browser" />
+        <package android:name="org.mozilla.firefox" />
         <package android:name="com.microsoft.emmx" />
         <package android:name="com.sec.android.app.sbrowser" />
         <package android:name="com.opera.browser" />
+        <package android:name="com.vivaldi.browser" />
+        <package android:name="com.duckduckgo.mobile.android" />
+        <package android:name="com.ecosia.android" />
+        <package android:name="com.yandex.browser" />
+        <package android:name="com.kiwibrowser.browser" />
+        <package android:name="com.mi.globalbrowser" />
+        <package android:name="com.huawei.browser" />
     </queries>
 
     <application
@@ -51,7 +57,7 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
 
         <!-- Desativa o Impeller para testar a renderização com Skia -->

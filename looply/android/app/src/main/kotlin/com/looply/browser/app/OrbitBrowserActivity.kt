@@ -90,6 +90,7 @@ import java.net.URLConnection
 import java.util.zip.ZipInputStream
 import java.lang.ref.WeakReference
 import java.util.Locale
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -455,7 +456,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
     private var lastTouchX = 0f
     private var lastTouchY = 0f
+    private var lastLinkProbeAtMs = 0L
+    private var latestPageMetrics: OrbitPageLoadMetrics? = null
     private var imagesEnabled = true
+    private var browserSurfaceInitialized = false
+    private var pendingResumeIntent: Intent? = null
     @Volatile private var showingInternalErrorPage = false
     @Volatile private var failedNavigationUrl: String? = null
     private val adBlockRules by lazy { NativeAdBlockRules.get(applicationContext).also { it.start() } }
@@ -532,6 +537,16 @@ class OrbitBrowserActivity : AppCompatActivity() {
     private val navigationAcceleratorEnabled: Boolean
         get() = !incognito && prefs.getBoolean(PREF_NAVIGATION_ACCELERATOR, true)
 
+    /** Avoid aggressive off-screen raster on low-memory devices where it can
+     * increase process pressure and make tab eviction/reloads more frequent. */
+    private val allowOffscreenPreRaster: Boolean
+        get() {
+            if (!navigationAcceleratorEnabled) return false
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                ?: return false
+            return !manager.isLowRamDevice && manager.memoryClass >= 192
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // A WebView derives prefers-color-scheme from android:isLightTheme.
         // Set this Activity's local mode before creating the WebView.
@@ -578,6 +593,26 @@ class OrbitBrowserActivity : AppCompatActivity() {
             it.startsWith("https://appassets.androidplatform.net/offline/")
         }?.substringAfter("/offline/")?.substringBefore('/')
 
+        // Do not construct a WebView before AndroidX reports asynchronous
+        // provider startup completion. A weak reference prevents the queued
+        // callback from retaining an Activity the system has already destroyed.
+        showBrowserEngineStarting()
+        val activityReference = WeakReference(this)
+        OrbitWebViewStartup.whenReady(applicationContext) { ready, reason ->
+            val activity = activityReference.get() ?: return@whenReady
+            if (activity.isFinishing || activity.isDestroyed) return@whenReady
+            if (!ready) {
+                activity.showBrowserEngineFailure(reason)
+            } else {
+                activity.initializeBrowserSurface(savedInstanceState)
+            }
+        }
+    }
+
+    private fun initializeBrowserSurface(savedInstanceState: Bundle?) {
+        if (browserSurfaceInitialized || isFinishing || isDestroyed) return
+        browserSurfaceInitialized = true
+
         createInterface()
         configureWebView()
 
@@ -587,9 +622,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 override fun handleOnBackPressed() {
                     if (customView != null) {
                         hideCustomView()
-                    } else if (findBar.visibility == View.VISIBLE) {
+                    } else if (::findBar.isInitialized && findBar.visibility == View.VISIBLE) {
                         closeFindBar()
-                    } else if (webView.canGoBack()) {
+                    } else if (::webView.isInitialized && webView.canGoBack()) {
                         webView.goBack()
                     } else {
                         finishToFlutter(
@@ -617,30 +652,108 @@ class OrbitBrowserActivity : AppCompatActivity() {
         } else {
             webView.loadUrl(currentUrl)
         }
+
+        pendingResumeIntent?.let { queued ->
+            pendingResumeIntent = null
+            handleRetainedResumeIntent(queued)
+        }
+    }
+
+    private fun showBrowserEngineStarting() {
+        window.statusBarColor = toolbarBg
+        window.navigationBarColor = pageBg
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(pageBg)
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+        }
+        val spinner = ProgressBar(this).apply {
+            isIndeterminate = true
+            setIndeterminateTintList(android.content.res.ColorStateList.valueOf(accent))
+        }
+        screen.addView(spinner, LinearLayout.LayoutParams(dp(34), dp(34)))
+        screen.addView(TextView(this).apply {
+            text = if (resources.configuration.locales[0].language == "pt") {
+                "A preparar o motor do browser…"
+            } else {
+                "Preparing browser engine…"
+            }
+            setTextColor(primaryText)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2))
+        setContentView(screen)
+    }
+
+    private fun showBrowserEngineFailure(reason: String?) {
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(pageBg)
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+        }
+        screen.addView(TextView(this).apply {
+            text = if (resources.configuration.locales[0].language == "pt") {
+                "Não foi possível iniciar o motor do browser."
+            } else {
+                "The browser engine could not be started."
+            }
+            setTextColor(primaryText)
+            textSize = 17f
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, -2))
+        screen.addView(TextView(this).apply {
+            text = reason.orEmpty()
+            setTextColor(secondaryText)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(20))
+        }, LinearLayout.LayoutParams(-1, -2))
+        screen.addView(TextView(this).apply {
+            text = if (resources.configuration.locales[0].language == "pt") "Voltar" else "Back"
+            setTextColor(accent)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(-2, -2))
+        setContentView(screen)
+    }
+
+    private fun handleRetainedResumeIntent(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_RESUME_RETAINED_SESSION, false) ||
+            intent.getStringExtra(EXTRA_INSTANCE_ID) != browserInstanceId) return
+
+        retainedForFlutter = false
+        suspendingToFlutter = false
+        isFinishingWithResult = false
+        tabCount = intent.getIntExtra(EXTRA_TAB_COUNT, tabCount).coerceAtLeast(1)
+        menuLabels = runCatching {
+            JSONObject(intent.getStringExtra(EXTRA_MENU_LABELS_JSON) ?: "{}")
+        }.getOrDefault(menuLabels)
+        if (::tabsButton.isInitialized) {
+            (tabsButton.getChildAt(0) as? ImageView)?.setImageDrawable(
+                MaterialSymbolsRounded.tabsCounterDrawable(this, tabCount, toolbarText(), dp(27))
+            )
+        }
+        if (::webView.isInitialized && webView.url.isNullOrBlank()) {
+            webView.loadUrl(currentUrl)
+        }
+        hideToolbar(false)
+        updateToolbarColors()
     }
 
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_RESUME_RETAINED_SESSION, false) &&
-            intent.getStringExtra(EXTRA_INSTANCE_ID) == browserInstanceId) {
-            retainedForFlutter = false
-            suspendingToFlutter = false
-            isFinishingWithResult = false
-            tabCount = intent.getIntExtra(EXTRA_TAB_COUNT, tabCount).coerceAtLeast(1)
-            menuLabels = runCatching {
-                JSONObject(intent.getStringExtra(EXTRA_MENU_LABELS_JSON) ?: "{}")
-            }.getOrDefault(menuLabels)
-            (tabsButton.getChildAt(0) as? ImageView)?.setImageDrawable(
-                MaterialSymbolsRounded.tabsCounterDrawable(this, tabCount, toolbarText(), dp(27))
-            )
-            hideToolbar(false)
-            updateToolbarColors()
-            if (::webView.isInitialized && webView.url.isNullOrBlank()) {
-                webView.loadUrl(currentUrl)
-            }
+        if (!browserSurfaceInitialized) {
+            pendingResumeIntent = intent
+            return
         }
+        handleRetainedResumeIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -976,7 +1089,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 else -> WebSettings.LOAD_DEFAULT
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                webView.settings.offscreenPreRaster = navigationAcceleratorEnabled
+                webView.settings.offscreenPreRaster = allowOffscreenPreRaster
             }
             if (adBlockEnabled) {
                 webView.post {
@@ -1163,7 +1276,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = !incognito
         settings.databaseEnabled = !incognito
-        settings.loadsImagesAutomatically = true
+        settings.loadsImagesAutomatically = imagesEnabled
         settings.blockNetworkImage = false
         settings.loadWithOverviewMode = false
         settings.useWideViewPort = true
@@ -1179,10 +1292,19 @@ class OrbitBrowserActivity : AppCompatActivity() {
             // Chromium's default mode still uses HTTP cache validation correctly.
             WebSettings.LOAD_DEFAULT
         }
+        // Let the installed Chromium/WebView keep a previously visited page's
+        // live renderer state for back/forward navigation when supported.
+        // Private pages deliberately do not enter this shared history cache.
+        OrbitWebViewCapabilities.configureFastHistory(
+            settings,
+            privateMode = incognito,
+            acceleratorEnabled = navigationAcceleratorEnabled,
+        )
+        OrbitWebViewCapabilities.configureFavicons(settings)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             // Pré-renderização ajuda a reduzir o atraso visual ao voltar a uma
             // página; desligada em incógnito para reduzir retenção de memória.
-            settings.offscreenPreRaster = navigationAcceleratorEnabled
+            settings.offscreenPreRaster = allowOffscreenPreRaster
         }
 
         applyWebsiteDarkMode(settings)
@@ -1341,6 +1463,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 failedNavigationUrl = null
                 currentUrl = url
                 currentTitle = ""
+                latestPageMetrics = null
                 pageToolbarColor = null
                 lastScrollDirection = 0
                 accumulatedScrollDelta = 0
@@ -1376,6 +1499,21 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 updateToolbarColors()
                 view.evaluateJavascript(MEDIA_COMPATIBILITY_SCRIPT, null)
                 if (desktopMode) view.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
+
+                // Collect navigation timing after paint work has settled. This
+                // is deliberately asynchronous and never delays the page load.
+                if (navigationAcceleratorEnabled && !incognito) {
+                    val measuredUrl = url
+                    view.postDelayed({
+                        if (!isFinishing && view === webView && view.url == measuredUrl) {
+                            OrbitPageMetricsCollector.collect(view) { metrics ->
+                                if (!isFinishing && view === webView && view.url == measuredUrl) {
+                                    latestPageMetrics = metrics
+                                }
+                            }
+                        }
+                    }, 220L)
+                }
                 if (adBlockEnabled) {
                     view.evaluateJavascript(AD_COSMETIC_FILTER_SCRIPT, null)
                 }
@@ -1726,12 +1864,51 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 lastTouchX = event.x
                 lastTouchY = event.y
             }
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                preconnectLinkAtTouch(event.x, event.y)
+            }
             false
         }
 
         webView.setOnLongClickListener {
             inspectElementAtTouch(webView.hitTestResult)
             true
+        }
+    }
+
+    /**
+     * On a deliberate pointer-down, ask the page whether the touched element
+     * is an HTTPS anchor on a different origin. Only that specific origin is
+     * warmed; ordinary scrolling remains unaffected and probes are throttled.
+     */
+    private fun preconnectLinkAtTouch(x: Float, y: Float) {
+        if (!navigationAcceleratorEnabled || incognito || activeOfflineProjectId != null) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastLinkProbeAtMs < 420L) return
+        lastLinkProbeAtMs = now
+
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        val cssX = (x / density).roundToInt().coerceAtLeast(0)
+        val cssY = (y / density).roundToInt().coerceAtLeast(0)
+        val script = """(() => {
+            try {
+              const element = document.elementFromPoint($cssX, $cssY);
+              const anchor = element && element.closest ? element.closest('a[href]') : null;
+              if (!anchor) return '';
+              const target = new URL(anchor.href, location.href);
+              if (target.protocol !== 'https:' || target.origin === location.origin) return '';
+              return target.origin;
+            } catch (_) { return ''; }
+          })()"""
+
+        runCatching {
+            webView.evaluateJavascript(script) { encoded ->
+                val origin = runCatching { JSONArray("[$encoded]").optString(0, "") }
+                    .getOrDefault("")
+                if (origin.startsWith("https://", ignoreCase = true)) {
+                    OrbitNavigationPreconnector.preconnect(origin, incognito)
+                }
+            }
         }
     }
 
@@ -3590,9 +3767,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun showSiteInfo() {
         val host = hostOf(currentUrl)
+        val performanceText = latestPageMetrics?.asReadableText()
+            ?.let { "\n\nPerformance\n$it" }
+            .orEmpty()
         val dialog = orbitDialogBuilder()
             .setTitle(menuText("siteInfo", "Site information"))
-            .setMessage("${currentTitle.ifBlank { host }}\n\n$currentUrl")
+            .setMessage("${currentTitle.ifBlank { host }}\n\n$currentUrl$performanceText")
             .setPositiveButton(menuText("close", "Close"), null)
             .create()
         dialog.show()
@@ -3783,9 +3963,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
             "com.huawei.browser",
         )
 
-        val customTabPackage = runCatching {
+        val customTabPackage: String? = try {
             CustomTabsClient.getPackageName(this, preferredBrowsers, false)
-        }.getOrNull()
+        } catch (_: Exception) {
+            null
+        }
 
         if (!customTabPackage.isNullOrBlank() && customTabPackage != packageName) {
             val customTab = CustomTabsIntent.Builder()
@@ -3793,7 +3975,13 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 .setUrlBarHidingEnabled(false)
                 .build()
             customTab.intent.setPackage(customTabPackage)
-            if (runCatching { customTab.launchUrl(this, launchUri) }.isSuccess) return true
+            val customTabLaunched: Boolean = try {
+                customTab.launchUrl(this, launchUri)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (customTabLaunched) return true
         }
 
         // Fallback to an installed browser activity. Resolve candidates first

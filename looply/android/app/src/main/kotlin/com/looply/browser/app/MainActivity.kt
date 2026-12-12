@@ -183,6 +183,9 @@ class MainActivity : FlutterFragmentActivity() {
         val initialHtmlDocument = extractHtmlDocumentUri(intent)
         extractBrowsableUrl(intent)?.let(pendingExternalUrls::addLast)
         super.onCreate(savedInstanceState)
+        // Warm the embedded browser while Flutter builds the home screen.
+        // This moves WebView cold-start work away from the first URL navigation.
+        OrbitWebViewStartup.warmUp(applicationContext)
         // Keep a live reference to the Flutter host while OrbitBrowserActivity
         // is temporarily placed above it. The retained WebView returns through
         // this exact Activity instead of being destroyed and re-created.
