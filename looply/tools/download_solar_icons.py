@@ -37,6 +37,10 @@ SOLAR_FALLBACKS: dict[str, tuple[str, ...]] = {
     "menu-2-linear": ("menu-dots-bold",),
     "speedometer-linear": ("chart-2-linear",),
     "text-search-linear": ("magnifer-linear",),
+    # redo-linear is absent from the pinned Solar package. Reuse the
+    # equivalent available refresh glyph and keep the expected asset filename,
+    # avoiding a network-only Iconify API dependency during CI builds.
+    "redo-linear": ("refresh-linear",),
 }
 
 # Offline vectors for essential symbols. Keep the requested filenames stable.
