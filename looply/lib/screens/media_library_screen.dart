@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../services/media_library_service.dart';
 import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
@@ -167,7 +168,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
 
   void _message(String value) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+    showBrowseItSnackbar(context, SnackBar(content: Text(value)));
   }
 
   Map<String, List<MediaFileEntry>> _groups(String Function(MediaFileEntry) keyFor) {
@@ -538,7 +539,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       await _loadDominantColor(entry.artwork);
       await _loadFavorite();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível reproduzir esta faixa: $error')));
+      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível reproduzir esta faixa: $error')));
     }
   }
 
@@ -672,7 +673,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
     } finally {
       if (mounted) setState(() => _loadingLyrics = false);
     }

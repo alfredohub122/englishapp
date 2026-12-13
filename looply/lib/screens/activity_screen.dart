@@ -188,8 +188,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
                     child: ActivityTile(
                       entry: recent[index],
                       borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(isFirst ? 22 : 8),
-                        bottom: Radius.circular(isLast ? 22 : 8),
+                        top: Radius.circular(isFirst ? 30 : 8),
+                        bottom: Radius.circular(isLast ? 30 : 8),
                       ),
                     ),
                   ),

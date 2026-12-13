@@ -230,8 +230,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         },
                         onLongPress: () => _toggle(entry),
                         borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(groupFirst ? 22 : 8),
-                          bottom: Radius.circular(groupLast ? 22 : 8),
+                          top: Radius.circular(groupFirst ? 30 : 8),
+                          bottom: Radius.circular(groupLast ? 30 : 8),
                         ),
                       );
                       return Padding(

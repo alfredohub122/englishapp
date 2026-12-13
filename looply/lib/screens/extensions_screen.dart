@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:http/http.dart' as http;
 
+import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
@@ -382,7 +383,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    showBrowseItSnackbar(context, SnackBar(content: Text(message)));
   }
 
   void _showBuiltinDetails(_BuiltinExtension extension) {
@@ -712,14 +713,14 @@ class _ExtensionsSection extends StatelessWidget {
           ]),
         ),
         ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(34),
           child: SizedBox(
             width: double.infinity,
             child: ExcludeFocus(
               child: M3ESegmentedColumn(
                 children: children,
                 color: settingsCardColor(context),
-                outerRadius: 22,
+                outerRadius: 34,
                 innerRadius: 8,
                 gap: 2,
                 padding: EdgeInsets.zero,

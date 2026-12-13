@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../services/local_ai_models_service.dart';
 import '../services/browseit_notifications.dart';
 import '../theme.dart';
@@ -90,7 +91,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
   }
 
   void _message(String value) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+    if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(value)));
   }
 
   void _showDetails(LocalAiModelDefinition model) {
@@ -394,14 +395,14 @@ class _ModelSection extends StatelessWidget {
           ),
         ),
         ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(34),
           child: SizedBox(
             width: double.infinity,
             child: ExcludeFocus(
               child: M3ESegmentedColumn(
                 children: children,
                 color: settingsCardColor(context),
-                outerRadius: 22,
+                outerRadius: 34,
                 innerRadius: 8,
                 gap: 2,
                 padding: EdgeInsets.zero,

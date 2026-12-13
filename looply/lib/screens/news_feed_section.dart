@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../shell/slide_up_push_route.dart';
 import '../services/news_service.dart';
 import '../browser_library.dart';
@@ -182,7 +183,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
 
     final visibleArticles = _visibleArticles;
     final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
-    final horizontal = widget.isScrolled ? 18.0 : 0.0;
+    const horizontal = 0.0;
     final slivers = <Widget>[];
 
     if (widget.showCategoryBar) {
@@ -191,30 +192,20 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
           color: surface,
           padding: EdgeInsets.fromLTRB(horizontal, 4, horizontal, 5),
           child: SizedBox(height: 44, child: Row(children: [
-            Expanded(child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _categories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 2),
-              itemBuilder: (context, index) {
-                final category = _categories[index];
-                return BrowseItCategoryPill(
-                  label: category,
-                  selected: _activeCategory == category,
-                  compact: true,
-                  onTap: () => setState(() { _category = category; _visibleCount = 12; }),
-                );
-              },
+            Expanded(child: BrowseItUnderlineTabs(
+              categories: _categories,
+              selected: _activeCategory,
+              onSelected: (category) => setState(() { _category = category; _visibleCount = 12; }),
+              height: 44,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 10),
             )),
-            const SizedBox(width: 7),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _publish,
-              child: SizedBox(
+              child: const SizedBox(
                 width: 44,
                 height: 44,
-                child: Center(
-                  child: AppSvgIcon('edit', size: 18, color: mainText(context)),
-                ),
+                child: Center(child: AppSvgIcon('plus', size: 22)),
               ),
             ),
           ])),
@@ -291,7 +282,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       await const MethodChannel('looply/native_ui').invokeMethod<void>('shareText', {'text': '${article.title}\n${article.url}', 'subject': article.title});
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: '${article.title}\n${article.url}'));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ligação copiada.')));
+      if (mounted) showBrowseItSnackbar(context, const SnackBar(content: Text('Ligação copiada.')));
     }
   }
 
@@ -299,7 +290,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     final repost = await NewsService.repostLocally(article);
     if (!mounted) return;
     setState(() { _articles = <NewsArticle>[repost, ..._articles.where((item) => item.url != repost.url)]; });
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Republicação guardada no teu feed local.')));
+    showBrowseItSnackbar(context, const SnackBar(content: Text('Republicação guardada no teu feed local.')));
   }
 }
 
@@ -319,12 +310,18 @@ class _NewsTile extends StatefulWidget {
 
 class _NewsTileState extends State<_NewsTile> {
   bool _liked = false;
+  bool _disliked = false;
   bool _bookmarked = false;
+  bool _subscribed = false;
   bool _faviconFailed = false;
   int _likes = 0;
   int _views = 0;
   int _comments = 0;
+
   String get _key => base64Url.encode(utf8.encode(widget.article.id)).replaceAll('=', '');
+  String get _publisherKey => base64Url
+      .encode(utf8.encode(widget.article.publisher.trim().toLowerCase()))
+      .replaceAll('=', '');
 
   @override
   void initState() {
@@ -351,23 +348,60 @@ class _NewsTileState extends State<_NewsTile> {
 
   Future<void> _restore() async {
     final prefs = await SharedPreferences.getInstance();
-    final rawComments = prefs.getString('browseit_news_comments_${base64Url.encode(utf8.encode(widget.article.id))}');
+    final rawComments = prefs.getString('browseit_news_comments_${_key}');
     final viewCount = await NewsService.articleViews(widget.article);
     var commentCount = 0;
     if (rawComments != null) {
-      try { final decoded = jsonDecode(rawComments); if (decoded is List) commentCount = decoded.length; } catch (_) {}
+      try {
+        final decoded = jsonDecode(rawComments);
+        if (decoded is List) commentCount = decoded.length;
+      } catch (_) {}
     }
     if (!mounted) return;
-    setState(() { _liked = prefs.getBool('browseit_news_like_$_key') ?? false; _likes = prefs.getInt('browseit_news_like_count_$_key') ?? 0; _views = viewCount; _comments = commentCount; });
+    setState(() {
+      _liked = prefs.getBool('browseit_news_like_$_key') ?? false;
+      _disliked = prefs.getBool('browseit_news_dislike_$_key') ?? false;
+      _likes = prefs.getInt('browseit_news_like_count_$_key') ?? 0;
+      _subscribed = prefs.getBool('browseit_news_subscribed_$_publisherKey') ?? false;
+      _views = viewCount;
+      _comments = commentCount;
+    });
   }
 
   Future<void> _toggleLike() async {
     final next = !_liked;
     final count = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30).toInt();
-    setState(() { _liked = next; _likes = count; });
+    setState(() {
+      _liked = next;
+      _likes = count;
+      if (next) _disliked = false;
+    });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('browseit_news_like_$_key', next);
+    if (next) await prefs.setBool('browseit_news_dislike_$_key', false);
     await prefs.setInt('browseit_news_like_count_$_key', count);
+  }
+
+  Future<void> _toggleDislike() async {
+    final next = !_disliked;
+    setState(() {
+      _disliked = next;
+      if (next && _liked) {
+        _liked = false;
+        _likes = (_likes - 1).clamp(0, 1 << 30).toInt();
+      }
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('browseit_news_dislike_$_key', next);
+    await prefs.setBool('browseit_news_like_$_key', _liked);
+    await prefs.setInt('browseit_news_like_count_$_key', _likes);
+  }
+
+  Future<void> _toggleSubscription() async {
+    final next = !_subscribed;
+    setState(() => _subscribed = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('browseit_news_subscribed_$_publisherKey', next);
   }
 
   Future<void> _open() async {
@@ -393,9 +427,6 @@ class _NewsTileState extends State<_NewsTile> {
     return 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
   }
 
-  double _clampSize(double width, double min, double factor, double max) =>
-      (width * factor).clamp(min, max).toDouble();
-
   Widget? _publisherAvatar(double size) {
     final favicon = _faviconUrl(widget.article.url);
     if (favicon == null || _faviconFailed) return null;
@@ -410,163 +441,183 @@ class _NewsTileState extends State<_NewsTile> {
           fit: BoxFit.cover,
           minWidth: 1,
           minHeight: 1,
-          fallback: const SizedBox.expand(),
+          fallback: ColoredBox(
+            color: pillColor(context),
+            child: Center(child: AppSvgIcon('article', size: size * .42, color: mutedText(context))),
+          ),
           onError: () {
-            if (mounted && !_faviconFailed) {
-              setState(() => _faviconFailed = true);
-            }
+            if (mounted && !_faviconFailed) setState(() => _faviconFailed = true);
           },
         ),
       ),
     );
   }
 
-  String _hostLabel() {
-    final uri = _articleUri;
-    if (uri == null || uri.host.isEmpty) return '@browseit';
-    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
-    return '@$host';
-  }
-
-  String _urlLabel() {
-    final uri = _articleUri;
-    if (uri == null || uri.host.isEmpty) return 'browseit';
-    final path = uri.path == '/' ? '' : uri.path;
-    final query = uri.hasQuery ? '?${uri.query}' : '';
-    final raw = '${uri.host}$path$query';
-    return raw.length > 62 ? '${raw.substring(0, 59)}…' : raw;
-  }
+  String _compact(int value) => value >= 1000000
+      ? '${(value / 1000000).toStringAsFixed(1)}M'
+      : value >= 1000
+          ? '${(value / 1000).toStringAsFixed(1)} mil'
+          : '$value';
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final cardWidth = math.min(screenWidth, 720.0);
-    final avatarSize = _clampSize(cardWidth, 42, .1064, 73);
-    final gap = _clampSize(cardWidth, 9, .022, 15);
-    final horizontal = _clampSize(cardWidth, 17, .0437, 30);
-    final vertical = _clampSize(cardWidth, 13, .035, 23);
+    final width = MediaQuery.sizeOf(context).width.clamp(280.0, 720.0).toDouble();
     final text = mainText(context);
     final muted = mutedText(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final publisher = widget.article.publisher.trim().isEmpty
+        ? 'BrowseIt News'
+        : widget.article.publisher.trim();
+    final avatarSize = (width * .092).clamp(34.0, 48.0).toDouble();
+    final title = widget.article.title.trim();
     final summary = widget.article.summary.trim();
-    final publisher = widget.article.publisher.trim().isEmpty ? 'BrowseIt News' : widget.article.publisher.trim();
-    final nameSize = _clampSize(cardWidth, 15, .0378, 26);
-    final handleSize = _clampSize(cardWidth, 14, .0355, 24);
-    final copySize = _clampSize(cardWidth, 16, .0395, 27);
-    final metricSize = _clampSize(cardWidth, 13, .031, 21);
-    final iconSize = _clampSize(cardWidth, 22, .042, 29);
-    final corner = _clampSize(cardWidth, 17, .039, 27);
+    final postCopy = summary.isEmpty ? title : '$title\n$summary';
+    final imageUrl = widget.article.imageUrl?.trim();
+    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
     final publisherAvatar = _publisherAvatar(avatarSize);
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(horizontal, vertical, horizontal, _clampSize(cardWidth, 14, .03, 20)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (publisherAvatar != null) ...[
-                publisherAvatar,
-                SizedBox(width: gap),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: _clampSize(cardWidth, 27, .045, 32)),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 7,
-                              runSpacing: 2,
-                              children: [
-                                Text(publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: nameSize, fontWeight: FontWeight.w700, letterSpacing: -.45, height: 1.15)),
-                                Text(_hostLabel(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: handleSize, fontWeight: FontWeight.w400, height: 1.15)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(widget.relativeDate, style: TextStyle(color: muted, fontSize: handleSize, height: 1.1), maxLines: 1),
-                          LooplyPopupMenuButton<String>(
-                            tooltip: 'Mais opções',
-                            menuWidth: 190,
-                            svgIcon: 'more-vertical',
-                            actions: <LooplyPopupAction<String>>[
-                              LooplyPopupAction(value: 'bookmark', label: _bookmarked ? 'Remover favorito' : 'Guardar favorito', svgIcon: _bookmarked ? 'bookmark-filled' : 'bookmark'),
-                              const LooplyPopupAction(value: 'share', label: 'Partilhar', svgIcon: 'share'),
-                            ],
-                            onSelected: (value) {
-                              if (value == 'bookmark') _toggleBookmark();
-                              if (value == 'share') widget.onShare();
-                            },
-                          ),
-                        ],
-                      ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 6, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: avatarSize,
+                    height: avatarSize,
+                    decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
+                    clipBehavior: Clip.antiAlias,
+                    child: publisherAvatar ?? Center(
+                      child: AppSvgIcon('article', size: avatarSize * .48, color: muted),
                     ),
-                    SizedBox(height: _clampSize(cardWidth, 5, .0115, 8)),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => unawaited(_open()),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(widget.article.title, style: TextStyle(color: text, fontSize: copySize, fontWeight: FontWeight.w400, height: 1.32, letterSpacing: -.2)),
-                          if (summary.isNotEmpty) ...[
-                            SizedBox(height: _clampSize(cardWidth, 25, .055, 38)),
-                            Text(summary, style: TextStyle(color: text, fontSize: copySize, fontWeight: FontWeight.w400, height: 1.32, letterSpacing: -.2)),
-                          ],
-                          SizedBox(height: _clampSize(cardWidth, 25, .055, 38)),
-                          Text(_urlLabel(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: const Color(0xFF1D9BF0), fontSize: copySize, height: 1.25, letterSpacing: -.25)),
-                          if (widget.article.imageUrl != null && widget.article.imageUrl!.trim().isNotEmpty) ...[
-                            SizedBox(height: _clampSize(cardWidth, 18, .041, 28)),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(corner),
-                              child: QualityNetworkImage(
-                                url: widget.article.imageUrl!,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                                minWidth: 1,
-                                minHeight: 1,
-                                preserveOriginalAspectRatio: true,
-                                fallback: SizedBox(
-                                  width: double.infinity,
-                                  child: AspectRatio(
-                                    aspectRatio: 1,
-                                    child: ColoredBox(color: pillColor(context)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: _clampSize(cardWidth, 16, .035, 24)),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _FeedAction(icon: 'comment', label: _compact(_comments), color: muted, size: iconSize, labelSize: metricSize, onTap: () { unawaited(_openComments()); }),
-                        _FeedAction(icon: 'repost', label: '', color: muted, size: iconSize, labelSize: metricSize, onTap: widget.onRepost),
-                        _FeedAction(icon: _liked ? 'heart-filled' : 'heart', label: _compact(_likes), color: _liked ? const Color(0xFFE85D93) : muted, size: iconSize, labelSize: metricSize, onTap: _toggleLike),
-                        _FeedAction(icon: 'chart', label: _compact(_views), color: muted, size: iconSize, labelSize: metricSize, onTap: null),
-                        _FeedAction(icon: 'share', label: '', color: muted, size: iconSize, labelSize: metricSize, onTap: widget.onShare),
+                        Text(
+                          publisher,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: text, fontSize: 14.8, fontWeight: FontWeight.w700, letterSpacing: -.2),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(widget.relativeDate, style: TextStyle(color: muted, fontSize: 13.2, fontWeight: FontWeight.w400)),
                       ],
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggleSubscription,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _subscribed
+                            ? (dark ? const Color(0xFF303134) : const Color(0xFFE8EAED))
+                            : (dark ? const Color(0xFF242527) : const Color(0xFFE8EAED)),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Text(
+                        _subscribed ? 'Inscrito' : 'Inscrever-se',
+                        style: TextStyle(color: text, fontSize: 12.8, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 1),
+                  LooplyPopupMenuButton<String>(
+                    tooltip: 'Mais opções',
+                    menuWidth: 190,
+                    svgIcon: 'more-vertical',
+                    actions: <LooplyPopupAction<String>>[
+                      LooplyPopupAction(value: 'bookmark', label: _bookmarked ? 'Remover favorito' : 'Guardar favorito', svgIcon: _bookmarked ? 'bookmark-filled' : 'bookmark'),
+                      const LooplyPopupAction(value: 'share', label: 'Partilhar', svgIcon: 'share'),
+                    ],
+                    onSelected: (value) {
+                      if (value == 'bookmark') _toggleBookmark();
+                      if (value == 'share') widget.onShare();
+                    },
+                  ),
+                ],
+              ),
+            ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(_open()),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: postCopy, style: TextStyle(color: text, fontSize: 15.6, fontWeight: FontWeight.w400, height: 1.34, letterSpacing: -.12)),
+                    TextSpan(text: ' Ler mais', style: TextStyle(color: muted, fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.34)),
+                  ]),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ],
-          ),
+            ),
+            if (hasImage)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => unawaited(_open()),
+                child: Hero(
+                  tag: 'browseit-news-image-${widget.article.id}',
+                  child: QualityNetworkImage(
+                    url: imageUrl!,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    minWidth: 1,
+                    minHeight: 1,
+                    preserveOriginalAspectRatio: true,
+                    fallback: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: ColoredBox(color: pillColor(context)),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _FeedAction(
+                    icon: _liked ? 'thumbs-up-filled' : 'thumbs-up',
+                    label: _compact(_likes),
+                    color: _liked ? accentColor(context) : text,
+                    size: 24,
+                    labelSize: 13.2,
+                    onTap: _toggleLike,
+                  ),
+                  _FeedAction(
+                    icon: _disliked ? 'thumbs-down-filled' : 'thumbs-down',
+                    label: '',
+                    color: _disliked ? accentColor(context) : text,
+                    size: 24,
+                    labelSize: 13.2,
+                    onTap: _toggleDislike,
+                  ),
+                  _FeedAction(icon: 'share', label: '', color: text, size: 24, labelSize: 13.2, onTap: widget.onShare),
+                  _FeedAction(icon: 'quote', label: '', color: text, size: 24, labelSize: 13.2, onTap: widget.onRepost),
+                  _FeedAction(icon: 'comment', label: _compact(_comments), color: text, size: 24, labelSize: 13.2, onTap: () => unawaited(_openComments())),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
-
-  String _compact(int value) => value >= 1000000 ? '${(value / 1000000).toStringAsFixed(1)}M' : value >= 1000 ? '${(value / 1000).toStringAsFixed(1)}k' : '$value';
 }
 
 class _FeedAction extends StatelessWidget {

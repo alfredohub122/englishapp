@@ -11,6 +11,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:flutter/material.dart';
 
 
+import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../auth_service.dart';
 import '../models.dart';
@@ -160,7 +161,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     if (_isLoading) {
       await LocalAiModelsService.stopGeneration();
       if (LocalAiModelsService.isGenerating) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A IA ainda está a parar a resposta anterior. Tenta novamente dentro de alguns segundos.')));
+        if (mounted) showBrowseItSnackbar(context, const SnackBar(content: Text('A IA ainda está a parar a resposta anterior. Tenta novamente dentro de alguns segundos.')));
         return;
       }
     }
@@ -260,7 +261,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   Future<void> _togglePinnedConversation() async {
     if (_messages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ainda não existe uma conversa para fixar.')));
+      showBrowseItSnackbar(context, const SnackBar(content: Text('Ainda não existe uma conversa para fixar.')));
       return;
     }
     await _saveConversation();
@@ -589,7 +590,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   Future<void> _shareConversation() async {
     if (_messages.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ainda não existe uma conversa para partilhar.')));
+      showBrowseItSnackbar(context, const SnackBar(content: Text('Ainda não existe uma conversa para partilhar.')));
       return;
     }
     final transcript = _messages
@@ -1073,7 +1074,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           AnimatedCrossFade(
                             duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
                             crossFadeState: _pinnedExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-                            firstChild: Column(children: [for (var i = 0; i < pinned.length; i++) _DrawerStaggeredItem(key: ValueKey('pinned-${pinned[i]['id']}'), index: i, child: _drawerConversationTile(context, pinned[i]))]),
+                            firstChild: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
+                              child: Column(children: [for (var i = 0; i < pinned.length; i++) _DrawerStaggeredItem(key: ValueKey('pinned-${pinned[i]['id']}'), index: i, child: _drawerConversationTile(context, pinned[i]))]),
+                            ),
                             secondChild: const SizedBox(width: double.infinity, height: 0),
                           ),
                         ],
@@ -1082,7 +1088,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           AnimatedCrossFade(
                             duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
                             crossFadeState: _recentExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-                            firstChild: Column(children: [for (var i = 0; i < recent.length; i++) _DrawerStaggeredItem(key: ValueKey('recent-${recent[i]['id']}'), index: i, child: _drawerConversationTile(context, recent[i]))]),
+                            firstChild: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
+                              child: Column(children: [for (var i = 0; i < recent.length; i++) _DrawerStaggeredItem(key: ValueKey('recent-${recent[i]['id']}'), index: i, child: _drawerConversationTile(context, recent[i]))]),
+                            ),
                             secondChild: const SizedBox(width: double.infinity, height: 0),
                           ),
                         ],
@@ -1541,14 +1552,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         onError: (error) {
           if (!mounted) return;
           setState(() => _isSpeechListening = false);
-          ScaffoldMessenger.of(context).showSnackBar(
+          showBrowseItSnackbar(context, 
             SnackBar(content: Text('Não foi possível usar o reconhecimento de voz: ${error.errorMsg}')),
           );
         },
       );
       if (!mounted) return;
       if (!available) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        showBrowseItSnackbar(context, 
           const SnackBar(content: Text('O serviço de reconhecimento de voz não está disponível neste dispositivo.')),
         );
         return;
@@ -1586,7 +1597,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         metadata: <String, Object?>{'gesture': 'composer_speech_button'},
       ));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        showBrowseItSnackbar(context, 
           SnackBar(content: Text('Não foi possível iniciar o reconhecimento de voz: $error')),
         );
       }
@@ -1658,9 +1669,15 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _showComposerActions,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: AppSvgIcon('plus', size: 22, color: mainText(context)),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: settingsCardColor(context),
+                        shape: BoxShape.circle,
+                      ),
+                      child: AppSvgIcon('plus', size: 20, color: mainText(context)),
                     ),
                   ),
                   const Spacer(),
@@ -1672,7 +1689,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                       height: 36,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: _isSpeechListening ? pillColor(context) : Colors.transparent,
+                        color: _isSpeechListening ? pillColor(context) : settingsCardColor(context),
                         shape: BoxShape.circle,
                       ),
                       child: AppSvgIcon(
@@ -1699,7 +1716,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                             ? (isDark ? Colors.white : accentColor(context))
                             : hasText
                                 ? accentColor(context)
-                                : pillColor(context),
+                                : settingsCardColor(context),
                         shape: BoxShape.circle,
                       ),
                       child: AppSvgIcon(
@@ -2063,11 +2080,12 @@ class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SelectionContainer.disabled(
               child: Text(
                 widget.title,
+                textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -2082,6 +2100,7 @@ class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
               SelectionContainer.disabled(
                 child: Text(
                   widget.timeLabel,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: mutedText(context),
                     fontSize: 12,

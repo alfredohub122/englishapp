@@ -314,58 +314,35 @@ class _HomeLandingState extends State<_HomeLanding> {
                         active: widget.isActive,
                         index: 2,
                         child: Row(children: [
-                        Expanded(
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.only(left: 13),
-                            itemCount: _newsCategories.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 3),
-                            itemBuilder: (context, index) {
-                              final category = _newsCategories[index];
-                              return BrowseItCategoryPill(
-                                label: category,
-                                selected: _newsCategory == category,
-                                compact: true,
-                                onTap: () => setState(() => _newsCategory = category),
-                              );
-                            },
+                          Expanded(
+                            child: BrowseItUnderlineTabs(
+                              categories: _newsCategories,
+                              selected: _newsCategory,
+                              onSelected: (category) => setState(() => _newsCategory = category),
+                              height: 48,
+                              labelPadding: const EdgeInsets.symmetric(horizontal: 11),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 7),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _publishNewsArticle,
-                            child: SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: Center(
-                                child: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: pillColor(context),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: AppSvgIcon('edit', size: 18, color: mainText(context)),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _publishNewsArticle,
+                              child: SizedBox(
+                                width: 44,
+                                height: 48,
+                                child: Center(
+                                  child: AppSvgIcon('plus', size: 24, color: mainText(context)),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ]),
+                        ]),
                       ),
                     ),
                   ),
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      _hasScrolled ? 0 : 18,
-                      18,
-                      _hasScrolled ? 0 : 18,
-                      0,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(0, 18, 0, 0),
                     sliver: NewsFeedSection(
                       key: _newsFeedKey,
                       isScrolled: _hasScrolled,
@@ -499,7 +476,9 @@ class _PrimaryBottomBar extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned(
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 310),
+                    curve: Curves.easeInOutCubicEmphasized,
                     left: slotWidth * safeIndex + (slotWidth - 68) / 2,
                     top: 4,
                     width: 68,
@@ -521,9 +500,10 @@ class _PrimaryBottomBar extends StatelessWidget {
                             child: SizedBox(
                               height: 48,
                               child: Center(
-                                child: AppSvgIcon(
-                                  i == safeIndex ? items[i].$2 : items[i].$1,
-                                  size: 25,
+                                child: _AnimatedPrimaryNavIcon(
+                                  key: ValueKey<int>(i),
+                                  icon: i == safeIndex ? items[i].$2 : items[i].$1,
+                                  selected: i == safeIndex,
                                   color: text,
                                 ),
                               ),
@@ -645,4 +625,32 @@ class _HomeActionTile extends StatelessWidget {
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 10.5)),
         ]),
       );
+}
+
+
+class _AnimatedPrimaryNavIcon extends StatelessWidget {
+  const _AnimatedPrimaryNavIcon({super.key, required this.icon, required this.selected, required this.color});
+  final String icon;
+  final bool selected;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 230),
+      switchInCurve: Curves.easeOutBack,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: Tween<double>(begin: .72, end: 1).animate(animation),
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      child: AppSvgIcon(
+        icon,
+        key: ValueKey<String>(icon),
+        size: selected ? 26 : 24,
+        color: color,
+        preserveDuotone: selected,
+      ),
+    );
+  }
 }

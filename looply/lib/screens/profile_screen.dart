@@ -104,7 +104,7 @@ class _ProfileGroup extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(children.length == 1 ? 32 : 20)),
+        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(34)),
         clipBehavior: Clip.antiAlias,
         child: Column(children: [
           for (var i = 0; i < children.length; i++) ...[

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../widgets/app_svg_icon.dart';
 import '../localization.dart';
 import '../security/browser_security_service.dart';
@@ -92,11 +93,11 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
       await BrowserSecurityService.addBlockedSite(value);
       await _loadSites();
     } on FormatException {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text(appText('invalid_domain'))),
       );
     } catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text('${appText('block_site_failed')} $error')),
       );
     }
@@ -167,8 +168,8 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
     return Material(
       color: settingsCardColor(context),
       borderRadius: BorderRadius.vertical(
-        top: Radius.circular(isFirst ? 20 : 8),
-        bottom: Radius.circular(isLast ? 20 : 8),
+        top: Radius.circular(isFirst ? 28 : 8),
+        bottom: Radius.circular(isLast ? 28 : 8),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

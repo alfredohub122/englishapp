@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
@@ -217,7 +218,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   void _message(String value) {
-    if (mounted) ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(value)));
+    if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(value)));
   }
 
   String _sizeLabel(int bytes) {

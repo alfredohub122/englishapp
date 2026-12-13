@@ -78,15 +78,22 @@ class _SolarIconState extends State<SolarIcon> {
   Widget _fallback() => SizedBox(width: widget.size, height: widget.size);
 
   String _duotoneMarkupForTheme(String source, Brightness brightness) {
-    if (!widget.preserveDuotone || brightness != Brightness.dark) return source;
+    if (!widget.preserveDuotone) return source;
+    // Duotone fills remain visible in both themes. In light mode use a soft
+    // graphite instead of pure black; in dark mode use a warm light grey.
+    final primary = brightness == Brightness.dark ? '#E8E8EA' : '#62676D';
     return source
-        .replaceAll('currentColor', '#E8E8EA')
-        .replaceAll('fill="#000"', 'fill="#E8E8EA"')
-        .replaceAll('fill="#000000"', 'fill="#E8E8EA"')
-        .replaceAll('fill="#1c1c1e"', 'fill="#E8E8EA"')
-        .replaceAll('fill="#1C1C1E"', 'fill="#E8E8EA"')
-        .replaceAll("fill='#000'", "fill='#E8E8EA'")
-        .replaceAll("fill='#000000'", "fill='#E8E8EA'");
+        .replaceAll('currentColor', primary)
+        .replaceAll('fill="#000"', 'fill="$primary"')
+        .replaceAll('fill="#000000"', 'fill="$primary"')
+        .replaceAll('fill="#1c1c1e"', 'fill="$primary"')
+        .replaceAll('fill="#1C1C1E"', 'fill="$primary"')
+        .replaceAll('fill="#1c1c1c"', 'fill="$primary"')
+        .replaceAll('fill="#1C1C1C"', 'fill="$primary"')
+        .replaceAll("fill='#1c1c1c'", "fill='$primary'")
+        .replaceAll("fill='#1C1C1C'", "fill='$primary'")
+        .replaceAll("fill='#000'", "fill='$primary'")
+        .replaceAll("fill='#000000'", "fill='$primary'");
   }
 
   @override

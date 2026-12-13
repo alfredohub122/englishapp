@@ -24,6 +24,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Parcel
 import android.os.SystemClock
+import android.net.NetworkCapabilities
+import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -31,6 +33,7 @@ import android.print.PrintAttributes
 import android.print.PrintManager
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.PixelCopy
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -293,15 +296,44 @@ class OrbitBrowserActivity : AppCompatActivity() {
         private const val DESKTOP_VIEWPORT_SCRIPT = """
             (() => {
               try {
+                const doc = document.documentElement;
                 let viewport = document.querySelector('meta[name="viewport"]');
+                if (!window.__browseItViewportBackup) {
+                  window.__browseItViewportBackup = {
+                    existed: !!viewport,
+                    content: viewport ? viewport.getAttribute('content') : null,
+                    htmlMinWidth: doc.style.minWidth || '',
+                    bodyMinWidth: document.body ? document.body.style.minWidth || '' : ''
+                  };
+                }
                 if (!viewport) {
                   viewport = document.createElement('meta');
                   viewport.name = 'viewport';
-                  document.head.appendChild(viewport);
+                  viewport.setAttribute('data-browseit-desktop-viewport', '1');
+                  (document.head || doc).appendChild(viewport);
                 }
                 viewport.content = 'width=1280, initial-scale=0.8, minimum-scale=0.25, maximum-scale=5, user-scalable=yes';
-                document.documentElement.style.minWidth = '980px';
-                document.body && (document.body.style.minWidth = '980px');
+                doc.style.minWidth = '980px';
+                if (document.body) document.body.style.minWidth = '980px';
+              } catch (_) {}
+            })();
+        """
+
+        // Mobile pages keep the publisher's own viewport declaration. If a
+        // site omitted it, add the standard device-width viewport so local
+        // development servers and responsive SPAs do not render at 980px.
+        private const val MOBILE_VIEWPORT_SCRIPT = """
+            (() => {
+              try {
+                const viewport = document.querySelector('meta[name="viewport"]');
+                if (!viewport) {
+                  const tag = document.createElement('meta');
+                  tag.name = 'viewport';
+                  tag.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+                  (document.head || document.documentElement).appendChild(tag);
+                }
+                document.documentElement.style.minWidth = '';
+                if (document.body) document.body.style.minWidth = '';
               } catch (_) {}
             })();
         """
@@ -452,6 +484,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
     private var lastTouchX = 0f
     private var lastTouchY = 0f
+    @Volatile private var pullRefreshBlockedByNestedScroll = false
     private var lastLinkProbeAtMs = 0L
     private var latestPageMetrics: OrbitPageLoadMetrics? = null
     private var imagesEnabled = true
@@ -996,7 +1029,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
         swipeRefreshLayout = SwipeRefreshLayout(this).apply {
             setColorSchemeColors(accent)
             setProgressBackgroundColorSchemeColor(toolbarPillColor())
-            setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+            setOnChildScrollUpCallback { _, _ ->
+                webView.canScrollVertically(-1) ||
+                    webView.scrollY > dp(1) ||
+                    pullRefreshBlockedByNestedScroll
+            }
             isEnabled = !previewOnly
             setOnRefreshListener {
                 if (::webView.isInitialized) reloadCurrentPage()
@@ -1009,6 +1046,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         applySystemBars()
 
         attachToolbarScrollHandling(webView)
+        attachPullRefreshGuard(webView)
     }
 
     /**
@@ -1172,6 +1210,42 @@ class OrbitBrowserActivity : AppCompatActivity() {
             fallbackExtensionInjections = fallback
         } else {
             fallbackExtensionInjections = scripts
+        }
+    }
+
+    private fun attachPullRefreshGuard(view: WebView) {
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    // Não herdar o resultado assíncrono do gesto anterior.
+                    pullRefreshBlockedByNestedScroll = false
+                    val scale = view.scale.takeIf { it > 0f } ?: 1f
+                    val x = (event.x / scale).toInt().coerceAtLeast(0)
+                    val y = (event.y / scale).toInt().coerceAtLeast(0)
+                    val script = """(() => {
+                      try {
+                        let node = document.elementFromPoint($x, $y);
+                        while (node && node !== document.body && node !== document.documentElement) {
+                          if (node.tagName === 'IFRAME') return true;
+                          const style = getComputedStyle(node);
+                          const canScroll = /(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 2;
+                          if (canScroll) return true;
+                          node = node.parentElement;
+                        }
+                      } catch (_) {}
+                      return false;
+                    })()"""
+                    view.evaluateJavascript(script) { value ->
+                        pullRefreshBlockedByNestedScroll = value == "true"
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // Keep the guard until the gesture has ended; the next
+                    // ACTION_DOWN will probe the new touch target.
+                    pullRefreshBlockedByNestedScroll = false
+                }
+            }
+            false
         }
     }
 
@@ -1459,6 +1533,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 updateToolbarColors()
                 view.evaluateJavascript(MEDIA_COMPATIBILITY_SCRIPT, null)
                 if (desktopMode) view.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
+                else view.evaluateJavascript(MOBILE_VIEWPORT_SCRIPT, null)
 
                 // Collect navigation timing after paint work has settled. This
                 // is deliberately asynchronous and never delays the page load.
@@ -1526,6 +1601,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 swipeRefreshLayout.addView(webView, ViewGroup.LayoutParams(-1, -1))
                 configureWebView()
                 attachToolbarScrollHandling(webView)
+        attachPullRefreshGuard(webView)
 
                 if (rendererRecoveryAttempts > 1) {
                     showInternalErrorPage(
@@ -1591,10 +1667,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 if (!showingInternalErrorPage) {
                     showInternalErrorPage(
                         error.url ?: currentUrl,
-                        localizedBrowserText(
-                            "Não foi possível estabelecer uma ligação segura.",
-                            "A secure connection could not be established."
-                        ),
+                        "SSL_CERTIFICATE_ERROR ${error.toString()}",
                         error.primaryError,
                     )
                 }
@@ -2821,6 +2894,17 @@ class OrbitBrowserActivity : AppCompatActivity() {
         webView.loadUrl(retryUrl)
     }
 
+    private fun isInternetValidated(): Boolean {
+        return runCatching {
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork ?: return false
+            val capabilities = manager.getNetworkCapabilities(network) ?: return false
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+        }.getOrDefault(false)
+    }
+
     private fun showInternalErrorPage(url: String, detail: String, errorCode: Int) {
         if (!isSafeWebUrl(url)) return
         failedNavigationUrl = url
@@ -2833,31 +2917,91 @@ class OrbitBrowserActivity : AppCompatActivity() {
         progress.visibility = View.GONE
 
         val raw = detail.lowercase(Locale.ROOT)
-        val (headingText, explanationText) = when {
-            raw.contains("ssl") || raw.contains("certificado") || raw.contains("secure connection") ->
-                localizedBrowserText("Ligação não segura", "Secure connection unavailable") to
-                    localizedBrowserText("O certificado do site não pôde ser validado. Não é seguro continuar.", "The site's certificate could not be verified. It is not safe to continue.")
-            detail.startsWith("HTTP 4") ->
-                localizedBrowserText("Página indisponível", "Page unavailable") to
-                    localizedBrowserText("O servidor recusou ou não encontrou este endereço (código $errorCode).", "The server rejected or could not find this address (code $errorCode).")
-            detail.startsWith("HTTP 5") ->
-                localizedBrowserText("Servidor indisponível", "Server unavailable") to
-                    localizedBrowserText("O servidor encontrou um problema. Tenta novamente mais tarde (código $errorCode).", "The server encountered a problem. Try again later (code $errorCode).")
-            errorCode == WebViewClient.ERROR_HOST_LOOKUP ->
-                localizedBrowserText("Endereço não encontrado", "Address not found") to
-                    localizedBrowserText("Verifica o endereço e a ligação à Internet.", "Check the address and your internet connection.")
-            errorCode == WebViewClient.ERROR_CONNECT || errorCode == WebViewClient.ERROR_IO ->
-                localizedBrowserText("Não foi possível ligar", "Connection failed") to
-                    localizedBrowserText("O servidor não respondeu ou recusou a ligação.", "The server did not respond or refused the connection.")
-            errorCode == WebViewClient.ERROR_TIMEOUT ->
-                localizedBrowserText("A ligação demorou demasiado", "Connection timed out") to
-                    localizedBrowserText("A página demorou demasiado tempo. Verifica a rede e tenta novamente.", "The page took too long to respond. Check the network and try again.")
-            errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME || errorCode == WebViewClient.ERROR_BAD_URL ->
-                localizedBrowserText("Endereço inválido", "Invalid address") to
-                    localizedBrowserText("Este tipo de endereço não pode ser aberto no BrowseIt.", "This type of address cannot be opened in BrowseIt.")
-            else ->
-                localizedBrowserText("Não foi possível abrir esta página", "This page could not be opened") to
-                    localizedBrowserText("Verifica a ligação e tenta novamente. Se o problema continuar, o site pode estar temporariamente indisponível.", "Check the connection and try again. If the problem continues, the website may be temporarily unavailable.")
+        val isCertificateFailure = raw.contains("err_cert_") || raw.contains("ssl") ||
+            raw.contains("certificado") || errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE
+        val isBlockedFailure = raw.contains("err_blocked_by_client") ||
+            raw.contains("err_blocked_by_response") || raw.contains("blocked by client")
+        val isInvalidAddress = errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME ||
+            errorCode == WebViewClient.ERROR_BAD_URL
+        val isDnsFailure = raw.contains("err_name_not_resolved") || errorCode == WebViewClient.ERROR_HOST_LOOKUP
+        val isRefusedFailure = raw.contains("err_connection_refused") || errorCode == WebViewClient.ERROR_CONNECT
+        val isTimeoutFailure = raw.contains("err_connection_timed_out") || errorCode == WebViewClient.ERROR_TIMEOUT
+        val isResetFailure = raw.contains("err_connection_reset") || errorCode == WebViewClient.ERROR_IO
+        val hasExplicitOfflineError = raw.contains("err_internet_disconnected") ||
+            raw.contains("internet disconnected")
+        val hasSpecificFailure = isCertificateFailure || isBlockedFailure || isInvalidAddress ||
+            isDnsFailure || isRefusedFailure || isTimeoutFailure || isResetFailure
+        val offline = hasExplicitOfflineError || (!hasSpecificFailure && !isInternetValidated())
+        val failure = when {
+            isCertificateFailure -> "certificate"
+            isBlockedFailure -> "blocked"
+            isInvalidAddress -> "badurl"
+            offline -> "offline"
+            isDnsFailure -> "dns"
+            isRefusedFailure -> "refused"
+            isTimeoutFailure -> "timeout"
+            isResetFailure -> "reset"
+            detail.startsWith("HTTP 4") -> "http4"
+            detail.startsWith("HTTP 5") -> "http5"
+            else -> "generic"
+        }
+
+        val (headingText, explanationText, errorLabel) = when (failure) {
+            "offline" -> Triple(
+                localizedBrowserText("Sem ligação à Internet", "No internet connection"),
+                localizedBrowserText("Não foi possível ligar à Internet. Verifica a rede e tenta novamente.", "You are offline. Check your internet connection and try again."),
+                "ERR_INTERNET_DISCONNECTED",
+            )
+            "dns" -> Triple(
+                localizedBrowserText("Este site não pode ser alcançado", "This site can’t be reached"),
+                localizedBrowserText("O endereço IP do servidor não foi encontrado. Verifica o endereço ou tenta novamente mais tarde.", "The server IP address could not be found. Check the address or try again later."),
+                "ERR_NAME_NOT_RESOLVED",
+            )
+            "refused" -> Triple(
+                localizedBrowserText("A ligação foi recusada", "This site refused to connect"),
+                localizedBrowserText("O servidor existe, mas recusou a ligação. Tenta novamente mais tarde.", "The server is reachable, but it refused the connection. Try again later."),
+                "ERR_CONNECTION_REFUSED",
+            )
+            "timeout" -> Triple(
+                localizedBrowserText("A ligação demorou demasiado", "Connection timed out"),
+                localizedBrowserText("O servidor demorou demasiado tempo a responder. Verifica a rede e tenta novamente.", "The server took too long to respond. Check your connection and try again."),
+                "ERR_CONNECTION_TIMED_OUT",
+            )
+            "reset" -> Triple(
+                localizedBrowserText("A ligação foi interrompida", "Connection was interrupted"),
+                localizedBrowserText("A ligação ao servidor foi interrompida antes de a página terminar de carregar.", "The connection was interrupted before the page finished loading."),
+                "ERR_CONNECTION_RESET",
+            )
+            "blocked" -> Triple(
+                localizedBrowserText("Acesso bloqueado", "Access blocked"),
+                localizedBrowserText("A ligação foi bloqueada por uma extensão, pelo browser ou pela rede utilizada.", "The request was blocked by a browser extension, the browser, or the network."),
+                "ERR_BLOCKED_BY_CLIENT",
+            )
+            "certificate" -> Triple(
+                localizedBrowserText("A ligação não é privada", "Your connection is not private"),
+                localizedBrowserText("O certificado de segurança deste site não pôde ser validado. O BrowseIt bloqueou a ligação para proteger os teus dados.", "The website’s security certificate could not be validated. BrowseIt blocked the connection to protect your data."),
+                detail.takeIf { it.contains("ERR_CERT", true) }?.substringAfterLast("net::")?.take(64) ?: "NET::ERR_CERT_INVALID",
+            )
+            "http4" -> Triple(
+                localizedBrowserText("Página indisponível", "Page unavailable"),
+                localizedBrowserText("O servidor respondeu com um erro HTTP $errorCode. A página pertence ao site, mas não está disponível neste momento.", "The server returned HTTP $errorCode. The page is unavailable at the moment."),
+                "HTTP $errorCode",
+            )
+            "http5" -> Triple(
+                localizedBrowserText("Servidor indisponível", "Server unavailable"),
+                localizedBrowserText("O servidor encontrou um problema. Tenta novamente mais tarde.", "The server encountered a problem. Try again later."),
+                "HTTP $errorCode",
+            )
+            "badurl" -> Triple(
+                localizedBrowserText("Endereço inválido", "Invalid address"),
+                localizedBrowserText("Este endereço não pode ser aberto pelo browser.", "This address cannot be opened by the browser."),
+                "ERR_INVALID_URL",
+            )
+            else -> Triple(
+                localizedBrowserText("Não foi possível abrir esta página", "This site can’t be reached"),
+                localizedBrowserText("Verifica a ligação e tenta novamente. O servidor pode estar temporariamente indisponível.", "Check your connection and try again. The server may be temporarily unavailable."),
+                "ERR_FAILED",
+            )
         }
 
         val background = cssColor(pageBg)
@@ -2869,25 +3013,67 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val safeUrl = android.text.TextUtils.htmlEncode(url.take(180))
         val heading = android.text.TextUtils.htmlEncode(headingText)
         val explanation = android.text.TextUtils.htmlEncode(explanationText)
+        val safeErrorLabel = android.text.TextUtils.htmlEncode(errorLabel)
         val retryLabel = android.text.TextUtils.htmlEncode(localizedBrowserText("Recarregar", "Reload"))
         val homeLabel = android.text.TextUtils.htmlEncode(localizedBrowserText("Voltar ao início", "Back to home"))
+        val offlineGame = if (failure == "offline") """
+          <section class="game-card" aria-label="Jogo do dinossauro">
+            <div class="game-top"><span>BrowseIt Dino</span><span id="score">00000</span></div>
+            <canvas id="dino" width="600" height="150"></canvas>
+            <div class="game-hint" id="hint">${android.text.TextUtils.htmlEncode(localizedBrowserText("Toca no ecrã ou prime Espaço para jogar", "Tap or press Space to play"))}</div>
+          </section>
+          <script>
+          (() => {
+            const c=document.getElementById('dino'),x=c.getContext('2d'),score=document.getElementById('score'),hint=document.getElementById('hint');
+            let player={x:38,y:105,vy:0},obstacles=[],points=0,frame=0,playing=false,dead=false;
+            function rect(a,b,w,h,col){x.fillStyle=col;x.fillRect(a,b,w,h)}
+            function drawDino(){const y=player.y;rect(player.x,y,23,25,'#62666b');rect(player.x+14,y-9,19,17,'#62666b');rect(player.x+28,y-4,7,7,'#62666b');rect(player.x+23,y-6,3,3,'#fff');rect(player.x+6,y+20,5,8,'#62666b');rect(player.x+18,y+20,5,8,'#62666b')}
+            function reset(){player.y=105;player.vy=0;obstacles=[];points=0;frame=0;dead=false;playing=true;hint.style.display='none';loop()}
+            function jump(){if(!playing){reset();return}if(dead){reset();return}if(player.y>=104)player.vy=-10.5}
+            function loop(){if(!playing)return;frame++;rect(0,0,c.width,c.height,'$surface');rect(0,134,c.width,2,'$muted');player.vy+=.55;player.y=Math.min(105,player.y+player.vy);if(player.y>=105)player.vy=0;if(frame%76===0)obstacles.push({x:c.width,y:105});obstacles.forEach(o=>{o.x-=5;rect(o.x,o.y-20,8,20,'#777b80');rect(o.x-5,o.y-12,5,5,'#777b80');if(o.x<player.x+28&&o.x+8>player.x&&player.y>o.y-24){playing=false;dead=true;hint.textContent='${android.text.TextUtils.htmlEncode(localizedBrowserText("Fim de jogo — toca para tentar novamente", "Game over — tap to try again"))}';hint.style.display='block'}});obstacles=obstacles.filter(o=>o.x>-12);drawDino();points++;score.textContent=String(Math.floor(points/4)).padStart(5,'0');if(playing)requestAnimationFrame(loop)}
+            c.addEventListener('pointerdown',jump);window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();jump()}});rect(0,0,c.width,c.height,'$surface');rect(0,134,c.width,2,'$muted');drawDino();
+          })();
+          </script>
+        """ else ""
+        val icon = when (failure) {
+            "offline" -> "<div class=\"offline-mark\"><span></span><i></i></div>"
+            "certificate" -> "<div class=\"security-mark\">!</div>"
+            else -> "<div class=\"broken-mark\">:(</div>"
+        }
         val html = """
             <!doctype html><html lang="${if (menuLabels.optString("appLocale", "pt").startsWith("pt")) "pt" else "en"}">
-            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
             <meta name="color-scheme" content="${if (dark) "dark" else "light"}">
             <style>
               *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:$background;color:$foreground;font-family:Roboto,Arial,sans-serif}
-              body{display:flex;align-items:center;justify-content:center;padding:24px}
-              main{width:100%;max-width:420px;background:$surface;border:1px solid $muted;border-radius:15px;padding:23px 19px;text-align:left}
-              h1{font-size:20px;line-height:1.3;margin:0 0 9px;font-weight:700;color:$foreground}
-              p{font-size:14px;line-height:1.5;margin:0 0 13px;color:$muted}
-              .detail{font-size:11px;word-break:break-word;opacity:.8;margin:0 0 18px}
-              a{display:block;text-align:center;text-decoration:none;border-radius:10px;padding:12px 15px;font-size:14px;font-weight:600;margin-top:8px}
+              body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px 22px}
+              main{width:100%;max-width:430px;margin:auto;text-align:left}
+              .mark{height:42px;margin-bottom:24px;display:flex;align-items:center}
+              .offline-mark{position:relative;width:46px;height:30px;border-bottom:2px dashed $muted}
+              .offline-mark span{position:absolute;left:3px;bottom:0;width:26px;height:16px;border-radius:7px 7px 3px 3px;background:$muted}
+              .offline-mark span:before{content:'';position:absolute;left:16px;top:-9px;width:15px;height:12px;border-radius:5px 6px 2px 2px;background:$muted}
+              .offline-mark i{position:absolute;left:19px;top:1px;width:3px;height:3px;background:$background;border-radius:50%;z-index:2}
+              .security-mark{width:34px;height:40px;border:3px solid #d93025;border-radius:8px 8px 12px 12px;color:#d93025;font-size:24px;font-weight:800;display:grid;place-items:center}
+              .broken-mark{font-size:31px;letter-spacing:-2px;color:$muted;font-weight:700}
+              h1{font-size:22px;line-height:1.3;margin:0 0 12px;font-weight:600;color:$foreground;letter-spacing:-.25px}
+              p{font-size:14px;line-height:1.55;margin:0 0 10px;color:$muted}
+              .code{font-size:12px;letter-spacing:.1px;margin-top:14px;color:$muted;opacity:.9;word-break:break-word}
+              .site{font-size:12px;opacity:.78;margin-top:4px;word-break:break-word}
+              .actions{display:flex;gap:10px;margin-top:23px;flex-wrap:wrap}
+              a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:999px;padding:11px 19px;font-size:14px;font-weight:600;min-height:42px}
               .primary{background:$button;color:#fff}.secondary{background:transparent;color:$foreground;border:1px solid $muted}
+              .game-card{margin:24px 0 4px;padding:12px 12px 9px;border-radius:12px;border:1px solid $muted;background:$surface;overflow:hidden}
+              .game-top{display:flex;justify-content:space-between;font-size:10px;color:$muted;letter-spacing:1px;text-transform:uppercase;padding:0 2px 5px}
+              canvas{display:block;width:100%;height:auto;touch-action:pan-y;background:$surface}
+              .game-hint{text-align:center;color:$muted;font-size:11px;padding-top:5px}
+              @media(min-height:720px){main{transform:translateY(-18px)}}
             </style></head><body><main>
-              <h1>$heading</h1><p>$explanation</p><p class="detail">$safeUrl<br>$safeDetail · $errorCode</p>
-              <a class="primary" href="browseit://retry">$retryLabel</a>
-              <a class="secondary" href="browseit://home">$homeLabel</a>
+              <div class="mark">$icon</div>
+              <h1>$heading</h1><p>$explanation</p>
+              $offlineGame
+              <div class="code">$safeErrorLabel</div>
+              <div class="site">$safeUrl</div>
+              <div class="actions"><a class="primary" href="browseit://retry">$retryLabel</a><a class="secondary" href="browseit://home">$homeLabel</a></div>
             </main></body></html>
         """.trimIndent()
         refreshTitle()
@@ -3423,6 +3609,8 @@ class OrbitBrowserActivity : AppCompatActivity() {
         if (desktopMode) {
             webView.clearCache(false)
             webView.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
+        } else {
+            webView.evaluateJavascript(MOBILE_VIEWPORT_SCRIPT, null)
         }
         webView.reload()
         showBrowserSnackbar(

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../services/news_service.dart';
 import '../browser_library.dart';
 import '../cloud_sync.dart';
@@ -198,12 +199,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     try {
       await NewsService.repostLocally(widget.article);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         const SnackBar(content: Text('Republicação guardada no teu feed local.')),
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         const SnackBar(content: Text('Não foi possível republicar esta publicação.')),
       );
     }
@@ -235,7 +236,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   Future<void> _copyLink() async {
     await Clipboard.setData(ClipboardData(text: widget.article.url));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('Ligação copiada.')));
+    showBrowseItSnackbar(context, const SnackBar(content: Text('Ligação copiada.')));
   }
 
   Widget _moreMenu() => LooplyPopupMenuButton<String>(
@@ -259,7 +260,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
               if (!widget.article.url.startsWith('browseit://local-news/')) {
                 openOrbitTab(context, widget.article.url, title: widget.article.publisher);
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Esta publicação foi criada localmente.')));
+                showBrowseItSnackbar(context, const SnackBar(content: Text('Esta publicação foi criada localmente.')));
               }
               break;
           }

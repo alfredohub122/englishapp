@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -102,11 +103,11 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   Future<void> _pinSite(QuickSite site) async {
     if (_isPinned(site)) {
       await customSitesController.remove(site.url);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${site.name} removido dos sites iniciais.')));
+      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('${site.name} removido dos sites iniciais.')));
       return;
     }
     await customSitesController.add(QuickSite(name: site.name, url: site.url, category: SiteCategory.personalizados, faviconUrl: _faviconUrl(site)));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${site.name} adicionado à tela inicial.')));
+    if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('${site.name} adicionado à tela inicial.')));
   }
 
   Future<void> _openAddSiteModal() async {
@@ -382,7 +383,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
       await customSitesController.add(site);
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text(appText('add_site_success').replaceAll('{name}', name))),
       );
     } catch (_) {

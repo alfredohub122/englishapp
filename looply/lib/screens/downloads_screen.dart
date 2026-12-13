@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:m3e_buttons/m3e_buttons.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../models.dart';
@@ -164,7 +165,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     if (!entry.canOpenLocally || entry.localPath == null) return;
 
     if (Theme.of(context).platform != TargetPlatform.android) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text(appText('file_viewer_android_only'))),
       );
       return;
@@ -181,12 +182,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       );
     } on PlatformException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text(error.message ?? appText('file_open_failed'))),
       );
     } on MissingPluginException {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text(appText('file_open_failed'))),
       );
     }
@@ -319,8 +320,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 onTap: () => _onEntryTap(left),
                 onLongPress: () => _toggle(left),
                 borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(isFirstItem ? 22 : 10),
-                  bottomLeft: Radius.circular(isLastItem ? 22 : 10),
+                  topLeft: Radius.circular(isFirstItem ? 30 : 10),
+                  bottomLeft: Radius.circular(isLastItem ? 30 : 10),
                 ),
               ),
             ),
@@ -334,8 +335,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 onTap: () => _onEntryTap(right),
                 onLongPress: () => _toggle(right),
                 borderRadius: BorderRadius.only(
-                  topRight: Radius.circular(isFirstItem ? 22 : 10),
-                  bottomRight: Radius.circular(isLastItem ? 22 : 10),
+                  topRight: Radius.circular(isFirstItem ? 30 : 10),
+                  bottomRight: Radius.circular(isLastItem ? 30 : 10),
                 ),
               ),
             ),
@@ -354,8 +355,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 onTap: () => _onEntryTap(solo),
                 onLongPress: () => _toggle(solo),
                 borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(isFirstItem ? 22 : 10),
-                  bottom: Radius.circular(isLastItem ? 22 : 10),
+                  top: Radius.circular(isFirstItem ? 30 : 10),
+                  bottom: Radius.circular(isLastItem ? 30 : 10),
                 ),
               ),
             ),
@@ -395,8 +396,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                   onTap: () => _onEntryTap(entry),
                   onLongPress: () => _toggle(entry),
                   borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(isFirstItem ? 22 : 8),
-                    bottom: Radius.circular(isLastItem ? 22 : 8),
+                    top: Radius.circular(isFirstItem ? 30 : 8),
+                    bottom: Radius.circular(isLastItem ? 30 : 8),
                   ),
                 ),
               );

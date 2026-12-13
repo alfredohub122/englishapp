@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
@@ -91,7 +92,7 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
 
   void _message(String value) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(value)));
+    showBrowseItSnackbar(context, SnackBar(content: Text(value)));
   }
 
   Widget _sectionTitle(String title, int count) => Padding(

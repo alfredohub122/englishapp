@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../auth_service.dart';
 import '../localization.dart';
 import '../theme.dart';
@@ -90,7 +91,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    showBrowseItSnackbar(context, 
       SnackBar(content: Text(message)),
     );
   }

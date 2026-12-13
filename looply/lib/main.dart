@@ -577,6 +577,9 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   }
 
   Future<void> _navigateToShellScreen(int index) async {
+    if (_activeBrowserTabId == null && !_showingTabsGrid && _selectedTab == index) {
+      return;
+    }
     if (_activeBrowserTabId != null && !_showingTabsGrid) {
       _browserFadeController.stop();
       try {
@@ -982,8 +985,8 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   }
 
   // Todas as páginas Orbit usam o mesmo percurso de ida para a grelha.
-  // A captura cobre a viewport antes de a WebView ativa ser desmontada;
-  // na grelha ficam apenas as miniaturas persistidas de cada separador.
+  // A captura anima a miniatura, mas a Activity/WebView ativa permanece retida
+  // em segundo plano para que a página possa ser retomada sem reload.
   Future<void> _closeBrowserToTabsGrid({
     required String tabId,
     required Uint8List? screenshot,
@@ -1062,13 +1065,32 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
 
   Future<void> _closeTabsGrid({BrowserTab? openTab}) async {
     if (_morphing || !_showingTabsGrid) return;
-    _morphing = true;
 
     final preferredReturnTab = tabsController.getTab(_preferredReturnTabId ?? '');
     final targetTab = openTab ??
         preferredReturnTab ??
         tabsController.getAppScreen(_screenKeys[_selectedTab]);
     _preferredReturnTabId = null;
+
+    // Reabrir o separador que já estava ativo não exige um novo Container
+    // Transform. A Activity Kotlin manteve o mesmo WebView em segundo plano;
+    // basta voltar a apresentá-la, sem capturas ou animações redundantes.
+    if (targetTab != null &&
+        targetTab.kind != TabKind.appScreen &&
+        targetTab.id == _activeBrowserTabId) {
+      _browserFadeController.stop();
+      _browserFadeController.value = 1;
+      setState(() {
+        _showingTabsGrid = false;
+        _morphing = false;
+      });
+      tabsController.activate(targetTab.id);
+      _persistCurrentActivity();
+      _removeSnapshotOverlay();
+      return;
+    }
+
+    _morphing = true;
 
     final sourceKey = targetTab == null
         ? null
@@ -1356,6 +1378,16 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   }
 
   void _returnHomeFromTabs() {
+    if (_showingTabsGrid && _activeBrowserTabId == null && _selectedTab == 0) {
+      _preferredReturnTabId = null;
+      _removeSnapshotOverlay();
+      setState(() {
+        _showingTabsGrid = false;
+        _morphing = false;
+      });
+      _persistCurrentActivity();
+      return;
+    }
     final homeTab = tabsController.upsertAppScreenTab(
       _screenKeys.first,
       _screenLabels.first,
@@ -1398,7 +1430,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
         onHome: () => unawaited(_navigateToShellScreen(0)),
       ),
     ];
-    final Widget? activeBrowserPage = activeBrowserTab == null || _showingTabsGrid
+    final Widget? activeBrowserPage = activeBrowserTab == null
         ? null
         : Theme(
             data: activeBrowserTab.isIncognito
@@ -1408,7 +1440,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
               key: ValueKey<String>('orbit-${activeBrowserTab.id}'),
               tabId: activeBrowserTab.id,
               initialUrl: activeBrowserTab.url,
-              isActive: !_morphing,
+              isActive: !_morphing && !_showingTabsGrid,
               skipNativeEnterAnimation: _skipNextNativeEnterAnimation,
               viewportKey: _browserViewportKeys[activeBrowserTab.id]!,
               firstLoadCompleter: _browserFirstLoads[activeBrowserTab.id]!,
@@ -1450,8 +1482,9 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
                 ),
               ),
             ),
-            // Só a WebView da aba ativa existe na árvore. Ao abrir a grelha,
-            // ela é desmontada e a próxima só é criada quando for selecionada.
+            // A WebView ativa permanece montada enquanto a grelha está aberta.
+            // Offstage oculta a superfície sem destruir DOM, cookies, scroll,
+            // media, formulários ou o estado JavaScript do separador.
             Positioned.fill(
               child: Offstage(
                 offstage: _activeBrowserTabId == null || _showingTabsGrid,

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../widgets/browseit_snackbar.dart';
 import '../shell/slide_up_push_route.dart';
 
 import '../localization.dart';
@@ -34,7 +35,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     if (!mounted) return;
     if (!available) {
       setState(() => _checking = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         const SnackBar(content: Text('Configure primeiro um bloqueio de ecrã no Android para usar esta área.')),
       );
       Navigator.of(context).maybePop();

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:http/http.dart' as http;
 
+import '../widgets/browseit_snackbar.dart';
 import '../models.dart';
 import '../browser_library.dart';
 import '../theme.dart';
@@ -177,7 +178,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   Future<void> _copyCurrentPage(BrowserTab tab) async {
     await Clipboard.setData(ClipboardData(text: tab.url));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    showBrowseItSnackbar(context, 
       SnackBar(content: Text(appText('copied'))),
     );
   }
@@ -242,7 +243,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     } on PlatformException {
       await Clipboard.setData(ClipboardData(text: tab.url));
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        showBrowseItSnackbar(context, 
           SnackBar(content: Text(appText('copied'))),
         );
       }

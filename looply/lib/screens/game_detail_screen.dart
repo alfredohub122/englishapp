@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../widgets/browseit_snackbar.dart';
 import '../models.dart';
 import '../services/catalog_api.dart';
 import '../theme.dart';
@@ -56,7 +57,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       );
       if (!mounted) return;
       setState(() { _installed = installed; _downloading = false; _downloadProgress = 1; });
-      ScaffoldMessenger.of(context).showSnackBar(
+      showBrowseItSnackbar(context, 
         SnackBar(content: Text('${game.name} foi guardado para jogar offline.')),
       );
     } catch (error) {
@@ -118,7 +119,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    showBrowseItSnackbar(context, SnackBar(content: Text(message)));
   }
 
   @override

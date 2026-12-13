@@ -64,7 +64,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
         if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 32, strokeWidth: 3));
         final values = snapshot.data!;
         return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 30), children: [
-          Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(24), child: Column(children: [
+          Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(34), child: Column(children: [
             for (final entry in _keys.entries) ...[
               if (entry.key != _keys.keys.first) Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12), child: Row(children: [

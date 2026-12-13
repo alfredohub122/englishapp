@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/browseit_snackbar.dart';
 import '../shell/slide_up_push_route.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -91,7 +92,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       if (!mounted) return;
       await showMusicPlayerModal(context, track: item, queue: _music);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível reproduzir: $error')));
+      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível reproduzir: $error')));
     }
   }
 
@@ -250,7 +251,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Widget _sectionCard(BuildContext context, {required String title, required String trailing, required VoidCallback onTrailing, required Widget child}) {
     final text = mainText(context);
     final muted = mutedText(context);
-    return Container(decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)), child: Column(children: [
+    return Container(decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(34)), child: Column(children: [
       Padding(padding: const EdgeInsets.fromLTRB(15, 13, 13, 11), child: Row(children: [Expanded(child: Text(title, style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w700))), GestureDetector(onTap: onTrailing, child: Row(children: [Text(trailing, style: TextStyle(color: muted, fontSize: 12)), const SizedBox(width: 3), AppSvgIcon('chevron-right', color: muted, size: 17)]))])),
       child,
     ]));

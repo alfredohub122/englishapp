@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../widgets/browseit_snackbar.dart';
 import '../shell/slide_up_push_route.dart';
 import 'package:flutter/services.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
@@ -316,10 +317,10 @@ class SettingsScreen extends StatelessWidget {
       final path = await LooplyDataTransfer.exportToFile();
       if (!context.mounted) return;
       final message = path == null ? appText('export_cancelled') : appText('export_success');
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      showBrowseItSnackbar(context, SnackBar(content: Text(message)));
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('export_failed').replaceAll('{error}', error.toString()))));
+      showBrowseItSnackbar(context, SnackBar(content: Text(appText('export_failed').replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -339,11 +340,11 @@ class SettingsScreen extends StatelessWidget {
       final imported = await LooplyDataTransfer.importFromFile();
       if (!context.mounted) return;
       if (imported) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('import_success'))));
+        showBrowseItSnackbar(context, SnackBar(content: Text(appText('import_success'))));
       }
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appText('import_failed').replaceAll('{error}', error.toString()))));
+      showBrowseItSnackbar(context, SnackBar(content: Text(appText('import_failed').replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -372,7 +373,7 @@ class _AccountSummaryCard extends StatelessWidget {
 
     return Material(
       color: settingsCardColor(context),
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(34),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
@@ -661,7 +662,7 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
     try {
       final launched = await _channel.invokeMethod<bool>('requestDefaultBrowser') ?? false;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      showBrowseItSnackbar(context, SnackBar(
         content: Text(launched
             ? 'Escolhe BrowseIt no ecrã do Android para o tornar o navegador padrão.'
             : 'Este dispositivo não disponibiliza a seleção de navegador padrão por esta API.'),
@@ -669,7 +670,7 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
       _refresh();
     } on PlatformException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message ?? 'Não foi possível abrir as definições do Android.')));
+      showBrowseItSnackbar(context, SnackBar(content: Text(error.message ?? 'Não foi possível abrir as definições do Android.')));
     }
   }
 
