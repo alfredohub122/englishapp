@@ -1,0 +1,2056 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>CraftLab</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --craft-primary: #7C3AED;
+    --craft-on-primary: #FFFFFF;
+
+    --canvas-bg: #FFFFFF;
+    --canvas-text: #1A1A1A;
+    --canvas-shadow: rgba(0,0,0,0.20);
+    --canvas-border: rgba(0,0,0,0.06);
+
+    --strip-bg: #FFFFFF;
+    --strip-border: rgba(0,0,0,0.06);
+    --strip-shadow: rgba(0,0,0,0.09);
+    --thumb-border: #DADCE0;
+    --thumb-add-border: #C4C7CC;
+    --thumb-add-color: #9AA0A6;
+
+    --bg: #FFFFFF;
+    --surface: #F5F5F5;
+    --surface2: #ECECEE;
+    --text: #1C1C1E;
+    --text2: #6E6E73;
+    --accent: #7C3AED;
+    --border: #E2E2E5;
+    --pillbar-bg: #FFFFFF;
+    --ios: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  html[data-theme="dark"],
+  body.dark {
+    --canvas-bg: #1C1C1E;
+    --canvas-text: #F2F2F2;
+    --canvas-shadow: rgba(0,0,0,0.55);
+    --canvas-border: rgba(255,255,255,0.08);
+
+    --strip-bg: #141414;
+    --strip-border: rgba(255,255,255,0.06);
+    --strip-shadow: rgba(0,0,0,0.55);
+    --thumb-border: #3A3A3C;
+    --thumb-add-border: #48484A;
+    --thumb-add-color: #6E6E73;
+
+    --bg: #0D0D0D;
+    --surface: #1F1F1F;
+    --surface2: #2A2A2C;
+    --text: #F2F2F2;
+    --text2: #9B9B9F;
+    --border: #3A3A3C;
+    --pillbar-bg: #000000;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg) !important;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  body { display: flex; flex-direction: column; }
+
+  /* ══════════ APPBAR ══════════ */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 10px;
+    background: var(--bg);
+    flex-shrink: 0;
+    gap: 10px;
+    z-index: 25;
+    position: relative;
+  }
+  .top-left { display: flex; align-items: center; }
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .icon-btn-flat {
+    width: 34px; height: 34px; border-radius: 0;
+    background: none; border: 0; display: flex;
+    align-items: center; justify-content: center; cursor: pointer; color: var(--text);
+    flex-shrink: 0;
+    transition: opacity 0.15s ease, transform 0.1s var(--ios), background 0.15s ease, color 0.15s ease;
+  }
+  .icon-btn-flat:active { transform: scale(0.9); }
+  .icon-btn-flat:disabled { opacity: 0.3; pointer-events: none; }
+  .icon-btn-flat.is-active { background: var(--surface2); color: var(--accent); }
+  .icon-btn-flat svg { width: 19px; height: 19px; }
+
+  .pill-btn {
+    height: 36px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--pillbar-bg);
+    border: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.18), 0 0 0 1px rgba(0,0,0,0.04);
+    flex-shrink: 0;
+    transition: transform 0.12s var(--ios), box-shadow 0.15s ease;
+  }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn svg { width: 16px; height: 16px; }
+
+  /* ══════════ ÁREA DO CANVAS ══════════ */
+  #root {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    background: transparent;
+  }
+
+  #mainStage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    padding-bottom: 184px;
+  }
+
+  #canvasWrap {
+    position: relative;
+  }
+
+  .craft-canvas {
+    background: var(--canvas-bg);
+    color: var(--canvas-text);
+    border-radius: 0;
+    border: 1px solid var(--canvas-border);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.10), 0 10px 28px var(--canvas-shadow);
+    position: relative;
+    transform-origin: center;
+    overflow: hidden;
+    transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease, width 0.2s ease, height 0.2s ease;
+  }
+
+  .craft-element {
+    position: absolute;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+    transition: box-shadow 0.15s ease;
+    transform-origin: center center;
+  }
+  .craft-element.selected {
+    outline: 2px solid var(--craft-primary);
+    outline-offset: 2px;
+  }
+  .craft-element.locked { cursor: default; }
+  .craft-element.locked.selected { outline-style: dashed; }
+  .craft-element.hidden-layer { display: none !important; }
+
+  .lock-badge {
+    position: absolute;
+    top: -9px;
+    left: -9px;
+    width: 18px;
+    height: 18px;
+    background: var(--craft-primary);
+    border: 2px solid #fff;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 7;
+  }
+  .lock-badge svg { width: 9px; height: 9px; stroke: #fff; fill: none; }
+  .craft-element.locked.selected .lock-badge { display: flex; }
+
+  .craft-element[data-type="text"] {
+    font-size: 24px;
+    color: var(--canvas-text);
+    line-height: 1.4;
+    cursor: text;
+  }
+  .craft-element[data-type="image"] img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    border-radius: 0;
+  }
+  .craft-element[data-type="image"] img.img-broken {
+    background: var(--surface);
+    border: 1px dashed var(--border);
+  }
+  .craft-element[data-type="shape"] { border-radius: 0; }
+  .craft-element[data-type="shape"].shape-ellipse { border-radius: 50%; }
+  .craft-element[data-type="chart"] canvas {
+    width: 100% !important;
+    height: 100% !important;
+    pointer-events: none;
+  }
+
+  .shape-svg-wrap { width: 100%; height: 100%; display: block; }
+  .shape-svg-wrap svg { width: 100%; height: 100%; display: block; }
+
+  .resize-handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: #FFFFFF;
+    border: 2px solid var(--craft-primary);
+    border-radius: 0;
+    display: none;
+    z-index: 6;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  .resize-handle::before {
+    content: '';
+    position: absolute;
+    top: -12px; left: -12px; right: -12px; bottom: -12px;
+  }
+  .craft-element.selected:not(.locked) .resize-handle { display: block; }
+
+  .resize-handle[data-pos="nw"] { top: -7px;  left: -7px;  cursor: nwse-resize; }
+  .resize-handle[data-pos="n"]  { top: -7px;  left: 50%; margin-left: -6px; cursor: ns-resize; }
+  .resize-handle[data-pos="ne"] { top: -7px;  right: -7px; cursor: nesw-resize; }
+  .resize-handle[data-pos="e"]  { top: 50%; margin-top: -6px; right: -7px; cursor: ew-resize; }
+  .resize-handle[data-pos="se"] { bottom: -7px; right: -7px; cursor: nwse-resize; }
+  .resize-handle[data-pos="s"]  { bottom: -7px; left: 50%; margin-left: -6px; cursor: ns-resize; }
+  .resize-handle[data-pos="sw"] { bottom: -7px; left: -7px; cursor: nesw-resize; }
+  .resize-handle[data-pos="w"]  { top: 50%; margin-top: -6px; left: -7px; cursor: ew-resize; }
+
+  .rotate-handle {
+    position: absolute;
+    top: -30px;
+    left: 50%;
+    margin-left: -7px;
+    width: 14px;
+    height: 14px;
+    background: var(--craft-primary);
+    border: 2px solid #fff;
+    border-radius: 50%;
+    cursor: grab;
+    display: none;
+    z-index: 6;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  .rotate-handle::after {
+    content: '';
+    position: absolute;
+    top: 14px; left: 50%;
+    width: 1px; height: 16px;
+    background: var(--craft-primary);
+    transform: translateX(-50%);
+  }
+  .craft-element.selected:not(.locked) .rotate-handle { display: block; }
+
+  /* ══════════ TIRA DE ARTBOARDS ══════════ */
+  #thumbStripWrap {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 76px;
+    z-index: 15;
+    pointer-events: none;
+  }
+  #thumbStrip {
+    pointer-events: auto;
+    height: 68px;
+    background: var(--strip-bg);
+    border-radius: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.10), 0 8px 22px var(--strip-shadow);
+    border: 1px solid var(--strip-border);
+    display: flex;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .thumb-item {
+    flex-shrink: 0;
+    width: 84px;
+    height: 47px;
+    border-radius: 0;
+    background: var(--canvas-bg);
+    border: 2px solid var(--thumb-border);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    transition: border-color 0.15s ease, transform 0.15s ease, background 0.2s ease;
+  }
+  .thumb-item.active { border-color: var(--craft-primary); transform: translateY(-2px); }
+  .thumb-item .thumb-scaled {
+    position: absolute;
+    top: 0; left: 0;
+    transform-origin: top left;
+    pointer-events: none;
+    background: var(--canvas-bg);
+  }
+  .thumb-number {
+    position: absolute;
+    bottom: 2px;
+    left: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--canvas-text);
+    text-shadow: 0 0 2px rgba(0,0,0,0.5);
+    z-index: 2;
+  }
+  .thumb-add {
+    flex-shrink: 0;
+    width: 84px;
+    height: 47px;
+    border-radius: 0;
+    border: 2px dashed var(--thumb-add-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--thumb-add-color);
+    font-size: 20px;
+    font-weight: 300;
+    transition: background 0.15s ease;
+  }
+  .thumb-add:active { background: rgba(127,127,127,0.08); }
+
+  /* ══════════ TOOLBAR FLUTUANTE ══════════ */
+  .toolbar {
+    position: fixed;
+    left: 12px; right: 12px; bottom: 16px;
+    height: 48px;
+    background: var(--surface);
+    border-radius: 0;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.14), 0 0 0 1px rgba(0,0,0,0.04);
+    z-index: 30;
+    padding: 0 6px;
+    display: flex;
+    align-items: center;
+  }
+  .toolbar-scroll {
+    display: flex;
+    align-items: center;
+    overflow-x: auto;
+    width: 100%;
+    scrollbar-width: none;
+  }
+  .toolbar-scroll::-webkit-scrollbar { display: none; }
+  .tool-btn {
+    flex-shrink: 0; width: 40px; height: 40px; border: 0; background: none;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    color: var(--text); border-radius: 0; transition: background 0.15s var(--ios), transform 0.1s var(--ios), color 0.15s ease;
+  }
+  .tool-btn svg { width: 20px; height: 20px; }
+  .tool-btn:active { transform: scale(0.88); background: var(--surface2); }
+  .tool-btn.is-locked-on { color: var(--craft-primary); background: var(--surface2); }
+  .tool-divider { flex-shrink: 0; width: 1px; height: 22px; margin: 0 4px; background: var(--border); }
+
+  .size-select-wrap { flex-shrink: 0; display: flex; align-items: center; padding: 0 4px; }
+  .size-select {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 8px 22px 8px 10px;
+    border-radius: 0;
+    height: 36px;
+    width: 58px;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236E6E73' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 4px center;
+    background-size: 14px;
+  }
+
+  .opacity-slider-wrap {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    width: 120px;
+  }
+  .opacity-slider-wrap svg { width: 16px; height: 16px; color: var(--text2); flex-shrink: 0; }
+  .opacity-slider {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    background: var(--border);
+    outline: none;
+  }
+  .opacity-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  .opacity-slider::-moz-range-thumb {
+    width: 15px; height: 15px; border-radius: 50%;
+    background: var(--accent); border: 0; cursor: pointer;
+  }
+
+  /* ══════════ PAINEL DE CAMADAS ══════════ */
+  .layers-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.25);
+    z-index: 55; display: none; opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  .layers-overlay.show { display: block; opacity: 1; }
+  .layers-panel {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: 280px;
+    max-width: 82vw;
+    background: var(--bg);
+    box-shadow: -6px 0 24px rgba(0,0,0,0.18);
+    transform: translateX(100%);
+    transition: transform 0.28s var(--ios);
+    display: flex;
+    flex-direction: column;
+    z-index: 56;
+  }
+  .layers-overlay.show .layers-panel { transform: translateX(0); }
+  .layers-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 14px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .layers-title { font-size: 15px; font-weight: 800; color: var(--text); }
+  .layers-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .layer-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    background: var(--bg);
+  }
+  .layer-row.selected { background: var(--surface); border-color: var(--border); }
+  .layer-row .layer-icon { width: 16px; height: 16px; flex-shrink: 0; color: var(--text2); }
+  .layer-row .layer-name {
+    flex: 1; font-size: 13px; font-weight: 600; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .layer-row.is-hidden .layer-name { opacity: 0.4; }
+  .layer-row-btn {
+    width: 26px; height: 26px; border: 0; background: none;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text2); cursor: pointer; flex-shrink: 0;
+  }
+  .layer-row-btn svg { width: 15px; height: 15px; }
+  .layer-row-btn.is-on { color: var(--accent); }
+  .layer-row-drag {
+    width: 16px; height: 16px; flex-shrink: 0; color: var(--text2);
+    cursor: grab;
+  }
+
+  /* ══════════ MODAL DE NOVO ARTBOARD ══════════ */
+  .newboard-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.35);
+    z-index: 60; display: none; align-items: flex-end; justify-content: center;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  .newboard-overlay.show { display: flex; opacity: 1; }
+  .newboard-dialog {
+    width: 100%; max-width: 480px;
+    background: var(--bg); border-radius: 0;
+    transform: translateY(100%); transition: transform 0.38s var(--ios);
+    display: flex; flex-direction: column; overflow: hidden;
+    padding-bottom: 20px;
+    max-height: 86vh;
+  }
+  .newboard-overlay.show .newboard-dialog { transform: translateY(0); }
+  .newboard-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 20px 10px;
+  }
+  .newboard-title { font-size: 16px; font-weight: 800; color: var(--text); }
+  .dialog-close-btn {
+    width: 32px; height: 32px; border-radius: 0;
+    background: var(--surface); border: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text2);
+  }
+  .dialog-close-btn svg { width: 16px; height: 16px; }
+  .preset-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    padding: 4px 20px 6px;
+    overflow-y: auto;
+  }
+  .preset-item {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    padding: 12px 10px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .preset-item.active { border-color: var(--accent); background: var(--surface2); }
+  .preset-item .pi-name { font-size: 13px; font-weight: 700; color: var(--text); }
+  .preset-item .pi-dims { font-size: 11.5px; color: var(--text2); margin-top: 2px; }
+  .newboard-actions { display: flex; gap: 10px; padding: 14px 20px 0; }
+  .idlg-btn { flex: 1; padding: 13px 0; border-radius: 0; border: 0; font-weight: 700; font-size: 14.5px; cursor: pointer; }
+  .idlg-btn.cancel { background: var(--surface); color: var(--text); }
+  .idlg-btn.confirm { background: var(--accent); color: #fff; }
+
+  /* ══════════ MODAL DE IMAGEM (carregar / link) ══════════ */
+  .image-dialog-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.35);
+    z-index: 60; display: none; align-items: flex-end; justify-content: center;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  .image-dialog-overlay.show { display: flex; opacity: 1; }
+  .image-dialog {
+    width: 100%; max-width: 480px;
+    background: var(--bg); border-radius: 0;
+    transform: translateY(100%); transition: transform 0.38s var(--ios);
+    display: flex; flex-direction: column; overflow: hidden;
+    padding-bottom: 20px;
+    max-height: 86vh;
+  }
+  .image-dialog-overlay.show .image-dialog { transform: translateY(0); }
+  .image-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 10px; }
+  .image-dialog-title { font-size: 16px; font-weight: 800; color: var(--text); }
+  .image-tabs { display: flex; gap: 6px; padding: 4px 20px 14px; }
+  .image-tab {
+    flex: 1; padding: 10px 0; border-radius: 0; border: 0;
+    background: var(--surface); color: var(--text2); font-weight: 700; font-size: 13.5px;
+    cursor: pointer; transition: background 0.18s ease, color 0.18s ease;
+  }
+  .image-tab.active { background: var(--accent); color: #fff; }
+  .image-tab-panels { padding: 4px 20px 6px; overflow-y: auto; }
+  .image-tab-panel { display: none; }
+  .image-tab-panel.active { display: block; }
+
+  .upload-dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 0;
+    padding: 34px 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    cursor: pointer;
+    color: var(--text2);
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .upload-dropzone:active { background: var(--surface); }
+  .upload-dropzone svg { width: 34px; height: 34px; color: var(--text2); }
+  .upload-dropzone .ud-title { font-size: 14px; font-weight: 700; color: var(--text); }
+  .upload-dropzone .ud-sub { font-size: 12px; color: var(--text2); }
+
+  .upload-preview {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px; border-radius: 0; background: var(--surface);
+    margin-top: 10px;
+  }
+  .upload-preview img { width: 48px; height: 48px; object-fit: contain; border-radius: 0; background: var(--surface2); }
+  .upload-preview .up-name { font-size: 12.5px; color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .link-input-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .link-input {
+    width: 100%; padding: 13px 14px; border-radius: 0; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); font-size: 14px; outline: none;
+  }
+  .link-input:focus { border-color: var(--accent); }
+  .link-preview-box {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 90px; border-radius: 0; background: var(--surface);
+    overflow: hidden;
+  }
+  .link-preview-box img { max-width: 100%; max-height: 140px; object-fit: contain; }
+  .link-preview-box .lp-empty { font-size: 12px; color: var(--text2); padding: 20px; text-align: center; }
+
+  .image-dialog-actions { display: flex; gap: 10px; padding: 14px 20px 0; }
+  .idlg-btn.confirm:disabled { opacity: 0.4; pointer-events: none; }
+
+  body.preview-mode #thumbStripWrap,
+  body.preview-mode .toolbar,
+  body.preview-mode .topbar {
+    display: none;
+  }
+  body.preview-mode #mainStage {
+    pointer-events: none;
+    padding-bottom: 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="top-left">
+    <button class="icon-btn-flat" id="undoBtn" aria-label="Desfazer" title="Desfazer" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 10h10.5a5.5 5.5 0 0 1 0 11H11"/>
+        <path d="M8.5 5.5 4 10l4.5 4.5"/>
+      </svg>
+    </button>
+    <button class="icon-btn-flat" id="redoBtn" aria-label="Refazer" title="Refazer" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 10H9.5A5.5 5.5 0 0 0 9.5 21H13"/>
+        <path d="M15.5 5.5 20 10l-4.5 4.5"/>
+      </svg>
+    </button>
+    <button class="icon-btn-flat" id="deleteBoardBtn" aria-label="Apagar artboard" title="Apagar artboard atual">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 7h16"/>
+        <path d="M9 7V4.8c0-.44.36-.8.8-.8h4.4c.44 0 .8.36.8.8V7"/>
+        <path d="M6 7l.7 12.2c.05.98.86 1.8 1.85 1.8h7c.99 0 1.8-.82 1.85-1.8L18 7"/>
+      </svg>
+    </button>
+    <button class="icon-btn-flat" id="duplicateBoardBtn" aria-label="Duplicar artboard" title="Duplicar artboard atual">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8.5" y="8.5" width="11.5" height="11.5"/>
+        <path d="M4.5 15.5V5a.5.5 0 0 1 .5-.5h10.5"/>
+      </svg>
+    </button>
+  </div>
+  <div class="top-right">
+    <button class="icon-btn-flat" id="layersBtn" aria-label="Camadas" title="Camadas">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.5 21 8l-9 4.5L3 8z"/>
+        <path d="m3 13 9 4.5 9-4.5"/>
+        <path d="m3 17.5 9 4.5 9-4.5"/>
+      </svg>
+    </button>
+    <button class="pill-btn" id="shareBtn" title="Partilhar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="18" cy="5" r="2.6"/>
+        <circle cx="6" cy="12" r="2.6"/>
+        <circle cx="18" cy="19" r="2.6"/>
+        <line x1="8.3" y1="10.6" x2="15.7" y2="6.4"/>
+        <line x1="8.3" y1="13.4" x2="15.7" y2="17.6"/>
+      </svg>
+      Partilhar
+    </button>
+  </div>
+</div>
+
+<div id="root">
+  <div id="mainStage">
+    <div id="canvasWrap">
+      <div class="craft-canvas" id="currentCanvas"></div>
+    </div>
+  </div>
+  <div id="thumbStripWrap">
+    <div id="thumbStrip"></div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="toolbar-scroll">
+    <button class="tool-btn" id="addTextBtn" title="Caixa de texto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="5.5" x2="20" y2="5.5"/>
+        <line x1="12" y1="5.5" x2="12" y2="19"/>
+        <line x1="8.5" y1="19" x2="15.5" y2="19"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="imageBtn" title="Inserir imagem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="1"/>
+        <circle cx="8.3" cy="9.3" r="1.5"/>
+        <path d="M21 16.5 16 11l-9.5 9.5"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="shapeBtn" title="Inserir forma">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="3.5" width="8" height="8"/>
+        <circle cx="16.5" cy="16.5" r="4.5"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="chartBtn" title="Inserir gráfico">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="20" x2="18" y2="10"/>
+        <line x1="12" y1="20" x2="12" y2="4"/>
+        <line x1="6" y1="20" x2="6" y2="14"/>
+      </svg>
+    </button>
+    <div class="tool-divider"></div>
+    <button class="tool-btn" id="boldBtn" title="Negrito">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6.5 4.5h6.2a3.3 3.3 0 0 1 0 6.6H6.5z"/>
+        <path d="M6.5 11.1h7.2a3.5 3.5 0 0 1 0 7H6.5z"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="italicBtn" title="Itálico">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <line x1="18.5" y1="4.5" x2="11" y2="4.5"/>
+        <line x1="13" y1="19.5" x2="5.5" y2="19.5"/>
+        <line x1="14.5" y1="4.5" x2="9.5" y2="19.5"/>
+      </svg>
+    </button>
+    <div class="size-select-wrap">
+      <select class="size-select" id="sizeSelect" title="Tamanho do texto">
+        <option value="14">14</option>
+        <option value="18">18</option>
+        <option value="24" selected>24</option>
+        <option value="32">32</option>
+        <option value="40">40</option>
+        <option value="54">54</option>
+        <option value="72">72</option>
+        <option value="96">96</option>
+      </select>
+    </div>
+    <div class="tool-divider"></div>
+    <button class="tool-btn" id="textColorBtn" title="Cor do texto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 19.5h15"/>
+        <path d="M7 15.5 11.3 4h1.4L17 15.5"/>
+        <path d="M8.3 12h7.4"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="shapeColorBtn" title="Cor da forma">
+      <span style="width:20px;height:20px;border-radius:50%;display:block;background:conic-gradient(from 0deg,#FF0000,#FF9500,#FFCC00,#34C759,#00C7BE,#32ADE6,#007AFF,#5856D6,#AF52DE,#FF2D55,#FF0000);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.2px),#000 calc(100% - 3.2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3.2px),#000 calc(100% - 3.2px));"></span>
+    </button>
+    <div class="opacity-slider-wrap" title="Opacidade">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>
+      <input type="range" class="opacity-slider" id="opacitySlider" min="0" max="100" value="100">
+    </div>
+    <div class="tool-divider"></div>
+    <button class="tool-btn" id="alignHCenterBtn" title="Centrar horizontalmente">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="3" x2="12" y2="21"/>
+        <rect x="7" y="7" width="10" height="4"/>
+        <rect x="9" y="13" width="6" height="4"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="alignVCenterBtn" title="Centrar verticalmente">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <rect x="7" y="7" width="4" height="10"/>
+        <rect x="13" y="9" width="4" height="6"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="bringFrontBtn" title="Trazer para a frente">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="7" y="7" width="12" height="12" rx="1"/>
+        <path d="M4 14V5.8C4 4.8 4.8 4 5.8 4H14" opacity="0.4"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="sendBackBtn" title="Enviar para trás">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="5" width="12" height="12" rx="1" opacity="0.4"/>
+        <path d="M10 10h8.2c1 0 1.8.8 1.8 1.8V20"/>
+      </svg>
+    </button>
+    <div class="tool-divider"></div>
+    <button class="tool-btn" id="lockBtn" title="Bloquear / desbloquear elemento">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="10.5" width="14" height="9.5" rx="1.2"/>
+        <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>
+      </svg>
+    </button>
+    <button class="tool-btn" id="deleteElementBtn" title="Apagar elemento selecionado">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/>
+        <line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<div class="layers-overlay" id="layersOverlay">
+  <div class="layers-panel">
+    <div class="layers-head">
+      <div class="layers-title">Camadas</div>
+      <button class="dialog-close-btn" id="closeLayersBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="layers-list" id="layersList"></div>
+  </div>
+</div>
+
+<div class="newboard-overlay" id="newBoardOverlay">
+  <div class="newboard-dialog">
+    <div class="newboard-head">
+      <div class="newboard-title">Novo artboard</div>
+      <button class="dialog-close-btn" id="closeNewBoardBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="preset-grid" id="presetGrid"></div>
+    <div class="newboard-actions">
+      <button class="idlg-btn cancel" id="newBoardCancel">Cancelar</button>
+      <button class="idlg-btn confirm" id="newBoardConfirm">Criar</button>
+    </div>
+  </div>
+</div>
+
+<div class="image-dialog-overlay" id="imageDialogOverlay">
+  <div class="image-dialog">
+    <div class="image-dialog-head">
+      <div class="image-dialog-title">Inserir imagem</div>
+      <button class="dialog-close-btn" id="closeImageDialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="image-tabs">
+      <button class="image-tab active" id="tabUploadBtn">Carregar do dispositivo</button>
+      <button class="image-tab" id="tabLinkBtn">Usar um link</button>
+    </div>
+    <div class="image-tab-panels">
+      <div class="image-tab-panel active" id="panelUpload">
+        <div class="upload-dropzone" id="uploadDropzone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4"/>
+            <path d="M7 8.5 12 4l5 4.5"/>
+            <path d="M4.5 16v2.5A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V16"/>
+          </svg>
+          <div class="ud-title">Toque para escolher uma imagem</div>
+          <div class="ud-sub">PNG, JPG ou WEBP</div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        <div class="upload-preview" id="uploadPreview" style="display:none;">
+          <img id="uploadPreviewImg">
+          <div class="up-name" id="uploadPreviewName"></div>
+        </div>
+      </div>
+      <div class="image-tab-panel" id="panelLink">
+        <div class="link-input-wrap">
+          <input type="url" class="link-input" id="linkUrlInput" placeholder="https://exemplo.com/imagem.jpg">
+          <div class="link-preview-box" id="linkPreviewBox">
+            <div class="lp-empty">A pré-visualização aparece aqui</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="image-dialog-actions">
+      <button class="idlg-btn cancel" id="imageDialogCancel">Cancelar</button>
+      <button class="idlg-btn confirm" id="imageDialogConfirm" disabled>Inserir</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CANVAS_PRESETS = [
+    { id: 'instagram_post', name: 'Post Instagram', w: 1080, h: 1080 },
+    { id: 'instagram_story', name: 'Story / Reels', w: 1080, h: 1920 },
+    { id: 'youtube_thumb', name: 'Thumbnail YouTube', w: 1280, h: 720 },
+    { id: 'a4_vertical', name: 'A4 vertical', w: 794, h: 1123 },
+    { id: 'a4_horizontal', name: 'A4 horizontal', w: 1123, h: 794 },
+    { id: 'facebook_cover', name: 'Capa Facebook', w: 820, h: 312 },
+    { id: 'linkedin_post', name: 'Post LinkedIn', w: 1200, h: 1200 },
+    { id: 'custom_square', name: 'Quadrado', w: 1000, h: 1000 }
+  ];
+  var DISPLAY_MAX = 420;
+
+  var mainStage = document.getElementById('mainStage');
+  var canvasWrap = document.getElementById('canvasWrap');
+  var currentCanvasEl = document.getElementById('currentCanvas');
+  var thumbStrip = document.getElementById('thumbStrip');
+  var layersList = document.getElementById('layersList');
+
+  var boards = [{ id: 0, w: 1080, h: 1080, elements: [] }];
+  var currentBoardIndex = 0;
+  var nextElementId = 0;
+  var selectedElementId = null;
+  var fitScale = 1;
+  var saveTimeout = null;
+  var isPreviewMode = false;
+  var chartInstancesBoards = {};
+
+  /* ───────── Histórico ───────── */
+  var historyStack = [];
+  var historyIndex = -1;
+  var isRestoringHistory = false;
+  var HISTORY_LIMIT = 60;
+
+  function snapshotState() {
+    return JSON.stringify({ boards: boards, currentBoardIndex: currentBoardIndex });
+  }
+
+  function pushHistory() {
+    if (isRestoringHistory) return;
+    var snap = snapshotState();
+    if (historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+    historyStack = historyStack.slice(0, historyIndex + 1);
+    historyStack.push(snap);
+    if (historyStack.length > HISTORY_LIMIT) historyStack.shift();
+    historyIndex = historyStack.length - 1;
+    updateUndoRedoButtons();
+  }
+
+  function restoreSnapshot(snap) {
+    isRestoringHistory = true;
+    try {
+      var parsed = JSON.parse(snap);
+      boards = parsed.boards || [{ id: 0, w: 1080, h: 1080, elements: [] }];
+      currentBoardIndex = Math.min(parsed.currentBoardIndex || 0, boards.length - 1);
+      selectedElementId = null;
+      nextElementId = 0;
+      boards.forEach(function (b) {
+        b.elements.forEach(function (el) { if (el.id >= nextElementId) nextElementId = el.id + 1; });
+      });
+      aplicarTamanhoCanvas();
+      renderizarCanvasAtual();
+      renderizarThumbs();
+      renderizarCamadas();
+    } finally {
+      isRestoringHistory = false;
+    }
+    agendarGravacaoSemHistorico();
+  }
+
+  function doUndo() {
+    if (historyIndex <= 0) return;
+    historyIndex--;
+    restoreSnapshot(historyStack[historyIndex]);
+    updateUndoRedoButtons();
+  }
+
+  function doRedo() {
+    if (historyIndex >= historyStack.length - 1) return;
+    historyIndex++;
+    restoreSnapshot(historyStack[historyIndex]);
+    updateUndoRedoButtons();
+  }
+
+  function updateUndoRedoButtons() {
+    var undoBtn = document.getElementById('undoBtn');
+    var redoBtn = document.getElementById('redoBtn');
+    if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+    if (redoBtn) redoBtn.disabled = historyIndex >= historyStack.length - 1;
+  }
+
+  function detectarModoPreview() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      isPreviewMode = params.get('preview') === '1';
+    } catch (e) { isPreviewMode = false; }
+    if (isPreviewMode) document.body.classList.add('preview-mode');
+  }
+
+  function boardAtual() { return boards[currentBoardIndex]; }
+
+  function aplicarTamanhoCanvas() {
+    var b = boardAtual();
+    currentCanvasEl.style.width = b.w + 'px';
+    currentCanvasEl.style.height = b.h + 'px';
+    ajustarZoom();
+  }
+
+  function ajustarZoom() {
+    var b = boardAtual();
+    var margem = isPreviewMode ? 0 : 28;
+    var larguraDisponivel = mainStage.clientWidth - margem;
+    var alturaDisponivel = mainStage.clientHeight - margem;
+    var escala = Math.min(larguraDisponivel / b.w, alturaDisponivel / b.h, isPreviewMode ? 999 : 1.4);
+    fitScale = (escala > 0 && isFinite(escala)) ? escala : 1;
+    currentCanvasEl.style.transform = 'scale(' + fitScale + ')';
+  }
+
+  function destruirChartsDoBoardAtual() {
+    Object.keys(chartInstancesBoards).forEach(function (key) {
+      if (key.indexOf(currentBoardIndex + ':') === 0) {
+        try { chartInstancesBoards[key].destroy(); } catch (e) {}
+        delete chartInstancesBoards[key];
+      }
+    });
+  }
+
+  function svgParaForma(kind, cor) {
+    if (kind === 'triangle') {
+      return '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="50,4 96,96 4,96" fill="' + cor + '"/></svg>';
+    }
+    if (kind === 'line') {
+      return '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="2" y1="50" x2="98" y2="50" stroke="' + cor + '" stroke-width="6"/></svg>';
+    }
+    if (kind === 'arrow') {
+      return '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="2" y1="50" x2="78" y2="50" stroke="' + cor + '" stroke-width="6"/><polygon points="70,32 98,50 70,68" fill="' + cor + '"/></svg>';
+    }
+    return null;
+  }
+
+  function renderizarCanvasAtual() {
+    destruirChartsDoBoardAtual();
+    currentCanvasEl.innerHTML = '';
+    var b = boardAtual();
+    if (!b) return;
+
+    b.elements.forEach(function (el) {
+      var div = document.createElement('div');
+      div.className = 'craft-element' + (el.locked ? ' locked' : '') + (el.hidden ? ' hidden-layer' : '');
+      div.setAttribute('data-id', el.id);
+      div.setAttribute('data-type', el.type);
+      div.style.left = el.x + 'px';
+      div.style.top = el.y + 'px';
+      div.style.width = el.w + 'px';
+      div.style.height = el.h + 'px';
+      div.style.opacity = (el.opacity != null ? el.opacity : 100) / 100;
+      div.style.transform = 'rotate(' + (el.rotation || 0) + 'deg)';
+
+      try {
+        if (el.type === 'text') {
+          div.setAttribute('contenteditable', (isPreviewMode || el.locked) ? 'false' : 'true');
+          div.innerHTML = el.html || 'Texto';
+          div.style.fontSize = (el.fontSize || 24) + 'px';
+          aplicarCorDeTextoNoElemento(div, el);
+          if (!isPreviewMode) {
+            div.addEventListener('input', function () { el.html = div.innerHTML; agendarGravacao(); });
+          }
+        } else if (el.type === 'image') {
+          var img = document.createElement('img');
+          img.src = el.src;
+          img.addEventListener('error', function () { img.classList.add('img-broken'); });
+          div.appendChild(img);
+        } else if (el.type === 'shape') {
+          if (el.shapeKind === 'rect') {
+            div.style.background = el.color || '#7C3AED';
+          } else if (el.shapeKind === 'ellipse') {
+            div.classList.add('shape-ellipse');
+            div.style.background = el.color || '#7C3AED';
+          } else {
+            var wrap = document.createElement('div');
+            wrap.className = 'shape-svg-wrap';
+            wrap.innerHTML = svgParaForma(el.shapeKind, el.color || '#7C3AED') || '';
+            div.appendChild(wrap);
+          }
+        } else if (el.type === 'chart') {
+          var canvas = document.createElement('canvas');
+          div.appendChild(canvas);
+          (function (canvasEl, config, key) {
+            requestAnimationFrame(function () {
+              if (typeof Chart === 'undefined') return;
+              try {
+                chartInstancesBoards[key] = new Chart(canvasEl.getContext('2d'), aplicarTemaAoConfigDeChart(config));
+              } catch (e) {}
+            });
+          })(canvas, el.chartConfig || { type: 'bar', data: { labels: [], datasets: [] } }, currentBoardIndex + ':' + el.id);
+        }
+      } catch (erroElemento) {
+        div.innerHTML = '';
+        div.style.background = 'rgba(127,127,127,0.08)';
+        div.style.border = '1px dashed rgba(127,127,127,0.3)';
+      }
+
+      var lockBadge = document.createElement('div');
+      lockBadge.className = 'lock-badge';
+      lockBadge.innerHTML = '<svg viewBox="0 0 24 24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="1.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>';
+      div.appendChild(lockBadge);
+
+      if (!isPreviewMode) {
+        criarHandlesDeRedimensionamento(div, el);
+        criarHandleDeRotacao(div, el);
+        div.addEventListener('click', function (evento) { evento.stopPropagation(); selecionarElemento(el.id); });
+        ligarArrasteElemento(div, el);
+      }
+
+      currentCanvasEl.appendChild(div);
+    });
+
+    atualizarThumbAtiva();
+    atualizarEstadoToolbarParaSelecao();
+  }
+
+  function aplicarCorDeTextoNoElemento(div, el) {
+    if (el.colorExplicit && el.color) div.style.color = el.color;
+    else div.style.color = '';
+  }
+
+  function aplicarTemaAoConfigDeChart(configOriginal) {
+    var cor = corDeTextoResolvidaDoTema();
+    var config = JSON.parse(JSON.stringify(configOriginal || { type: 'bar', data: { labels: [], datasets: [] } }));
+    config.options = config.options || {};
+    config.options.color = cor;
+    config.options.plugins = config.options.plugins || {};
+    config.options.plugins.legend = config.options.plugins.legend || {};
+    config.options.plugins.legend.labels = config.options.plugins.legend.labels || {};
+    config.options.plugins.legend.labels.color = cor;
+    config.options.plugins.title = config.options.plugins.title || {};
+    config.options.plugins.title.color = cor;
+    config.options.scales = config.options.scales || {};
+    ['x', 'y'].forEach(function (eixo) {
+      config.options.scales[eixo] = config.options.scales[eixo] || {};
+      config.options.scales[eixo].ticks = config.options.scales[eixo].ticks || {};
+      config.options.scales[eixo].ticks.color = cor;
+      config.options.scales[eixo].grid = config.options.scales[eixo].grid || {};
+      config.options.scales[eixo].grid.color = temaEstaEscuro() ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
+    });
+    return config;
+  }
+
+  function criarHandlesDeRedimensionamento(div, el) {
+    ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach(function (pos) {
+      var handle = document.createElement('div');
+      handle.className = 'resize-handle';
+      handle.setAttribute('data-pos', pos);
+      div.appendChild(handle);
+      ligarResizeHandle(handle, div, el, pos);
+    });
+  }
+
+  function criarHandleDeRotacao(div, el) {
+    var handle = document.createElement('div');
+    handle.className = 'rotate-handle';
+    div.appendChild(handle);
+    ligarRotateHandle(handle, div, el);
+  }
+
+  function ligarRotateHandle(handle, div, el) {
+    var girando = false;
+    function posClient(evento) {
+      return evento.touches && evento.touches.length ? { x: evento.touches[0].clientX, y: evento.touches[0].clientY } : { x: evento.clientX, y: evento.clientY };
+    }
+    function aoIniciar(evento) {
+      if (el.locked) return;
+      evento.preventDefault(); evento.stopPropagation();
+      girando = true;
+    }
+    function aoMover(evento) {
+      if (!girando || el.locked) return;
+      evento.preventDefault();
+      var pos = posClient(evento);
+      var rect = div.getBoundingClientRect();
+      var cx = rect.left + rect.width / 2;
+      var cy = rect.top + rect.height / 2;
+      var angulo = Math.atan2(pos.y - cy, pos.x - cx) * 180 / Math.PI + 90;
+      el.rotation = Math.round(angulo);
+      div.style.transform = 'rotate(' + el.rotation + 'deg)';
+    }
+    function aoTerminar() {
+      if (!girando) return;
+      girando = false;
+      agendarGravacao();
+    }
+    handle.addEventListener('mousedown', aoIniciar);
+    handle.addEventListener('touchstart', aoIniciar, { passive: false });
+    window.addEventListener('mousemove', aoMover);
+    window.addEventListener('touchmove', aoMover, { passive: false });
+    window.addEventListener('mouseup', aoTerminar);
+    window.addEventListener('touchend', aoTerminar);
+  }
+
+  function ligarResizeHandle(handle, div, el, pos) {
+    var arrastando = false, startX = 0, startY = 0, startW = 0, startH = 0, startElX = 0, startElY = 0;
+    function posClient(evento) { return evento.touches && evento.touches.length ? { x: evento.touches[0].clientX, y: evento.touches[0].clientY } : { x: evento.clientX, y: evento.clientY }; }
+    function aoIniciar(evento) {
+      if (el.locked) return;
+      evento.preventDefault(); evento.stopPropagation();
+      arrastando = true;
+      var p = posClient(evento);
+      startX = p.x; startY = p.y;
+      startW = el.w; startH = el.h; startElX = el.x; startElY = el.y;
+    }
+    function aoMover(evento) {
+      if (!arrastando || el.locked) return;
+      evento.preventDefault();
+      var p = posClient(evento);
+      var dx = (p.x - startX) / fitScale;
+      var dy = (p.y - startY) / fitScale;
+      var nx = startElX, ny = startElY, nw = startW, nh = startH;
+      if (pos.indexOf('e') !== -1) nw = Math.max(16, startW + dx);
+      if (pos.indexOf('w') !== -1) {
+        var tw = startW - dx;
+        if (tw >= 16) { nw = tw; nx = startElX + dx; } else { nw = 16; nx = startElX + (startW - 16); }
+      }
+      if (pos.indexOf('s') !== -1) nh = Math.max(16, startH + dy);
+      if (pos.indexOf('n') !== -1) {
+        var th = startH - dy;
+        if (th >= 16) { nh = th; ny = startElY + dy; } else { nh = 16; ny = startElY + (startH - 16); }
+      }
+      el.x = nx; el.y = ny; el.w = nw; el.h = nh;
+      div.style.left = el.x + 'px'; div.style.top = el.y + 'px';
+      div.style.width = el.w + 'px'; div.style.height = el.h + 'px';
+      if (el.type === 'chart') {
+        var key = currentBoardIndex + ':' + el.id;
+        if (chartInstancesBoards[key]) { try { chartInstancesBoards[key].resize(); } catch (e) {} }
+      }
+    }
+    function aoTerminar() {
+      if (!arrastando) return;
+      arrastando = false;
+      agendarGravacao();
+      renderizarThumbs();
+    }
+    handle.addEventListener('mousedown', aoIniciar);
+    handle.addEventListener('touchstart', aoIniciar, { passive: false });
+    window.addEventListener('mousemove', aoMover);
+    window.addEventListener('touchmove', aoMover, { passive: false });
+    window.addEventListener('mouseup', aoTerminar);
+    window.addEventListener('touchend', aoTerminar);
+  }
+
+  function ligarArrasteElemento(div, el) {
+    var arrastando = false, startX = 0, startY = 0, startElX = 0, startElY = 0, moved = false;
+    function posClient(evento) { return evento.touches && evento.touches.length ? { x: evento.touches[0].clientX, y: evento.touches[0].clientY } : { x: evento.clientX, y: evento.clientY }; }
+    function aoIniciar(evento) {
+      if (el.locked) return;
+      if (evento.target.classList.contains('resize-handle') || evento.target.classList.contains('rotate-handle')) return;
+      arrastando = true; moved = false;
+      var p = posClient(evento);
+      startX = p.x; startY = p.y; startElX = el.x; startElY = el.y;
+    }
+    function aoMover(evento) {
+      if (!arrastando || el.locked) return;
+      evento.preventDefault();
+      moved = true;
+      var p = posClient(evento);
+      var b = boardAtual();
+      var dx = (p.x - startX) / fitScale;
+      var dy = (p.y - startY) / fitScale;
+      el.x = Math.max(-el.w * 0.5, Math.min(b.w - el.w * 0.5, startElX + dx));
+      el.y = Math.max(-el.h * 0.5, Math.min(b.h - el.h * 0.5, startElY + dy));
+      div.style.left = el.x + 'px'; div.style.top = el.y + 'px';
+    }
+    function aoTerminar() {
+      if (!arrastando) return;
+      arrastando = false;
+      if (moved) { agendarGravacao(); renderizarThumbs(); }
+    }
+    div.addEventListener('mousedown', aoIniciar);
+    div.addEventListener('touchstart', aoIniciar, { passive: false });
+    window.addEventListener('mousemove', aoMover);
+    window.addEventListener('touchmove', aoMover, { passive: false });
+    window.addEventListener('mouseup', aoTerminar);
+    window.addEventListener('touchend', aoTerminar);
+  }
+
+  function selecionarElemento(id) {
+    selectedElementId = id;
+    currentCanvasEl.querySelectorAll('.craft-element').forEach(function (elDiv) {
+      elDiv.classList.toggle('selected', elDiv.getAttribute('data-id') === String(id));
+    });
+    atualizarEstadoToolbarParaSelecao();
+    renderizarCamadas();
+    if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+      window.flutter_inappwebview.callHandler('onElementSelected', String(id));
+    }
+  }
+
+  mainStage.addEventListener('click', function (evento) {
+    if (evento.target === mainStage || evento.target === canvasWrap) {
+      selectedElementId = null;
+      currentCanvasEl.querySelectorAll('.craft-element').forEach(function (elDiv) { elDiv.classList.remove('selected'); });
+      atualizarEstadoToolbarParaSelecao();
+      renderizarCamadas();
+    }
+  });
+
+  function getElementoSelecionadoDados() {
+    if (selectedElementId === null) return null;
+    var b = boardAtual();
+    if (!b) return null;
+    return b.elements.find(function (e) { return e.id === selectedElementId; }) || null;
+  }
+
+  function atualizarEstadoToolbarParaSelecao() {
+    var lockBtn = document.getElementById('lockBtn');
+    var opacitySlider = document.getElementById('opacitySlider');
+    var dados = getElementoSelecionadoDados();
+    if (lockBtn) lockBtn.classList.toggle('is-locked-on', !!(dados && dados.locked));
+    if (opacitySlider) opacitySlider.value = dados ? (dados.opacity != null ? dados.opacity : 100) : 100;
+  }
+
+  function agendarGravacaoSemHistorico() {
+    if (isPreviewMode) return;
+    clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(function () {
+      if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+        window.flutter_inappwebview.callHandler('saveDocument', getContent());
+      }
+    }, 500);
+  }
+
+  function agendarGravacao() {
+    if (isPreviewMode) return;
+    clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(function () {
+      if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+        window.flutter_inappwebview.callHandler('saveDocument', getContent());
+      }
+      pushHistory();
+    }, 500);
+  }
+
+  function renderizarThumbs() {
+    thumbStrip.innerHTML = '';
+    var corFormaFallback = temaEstaEscuro() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
+    var borderFallback = temaEstaEscuro() ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.14)';
+    var corTextoThumb = corDeTextoResolvidaDoTema();
+
+    boards.forEach(function (b, idx) {
+      var thumbScale = Math.min(84 / b.w, 47 / b.h);
+      var thumb = document.createElement('div');
+      thumb.className = 'thumb-item' + (idx === currentBoardIndex ? ' active' : '');
+      thumb.setAttribute('data-idx', idx);
+
+      var scaled = document.createElement('div');
+      scaled.className = 'thumb-scaled';
+      scaled.style.width = b.w + 'px';
+      scaled.style.height = b.h + 'px';
+      scaled.style.transform = 'scale(' + thumbScale + ')';
+
+      b.elements.forEach(function (el) {
+        if (el.hidden) return;
+        var mini = document.createElement('div');
+        mini.style.position = 'absolute';
+        mini.style.left = el.x + 'px';
+        mini.style.top = el.y + 'px';
+        mini.style.width = el.w + 'px';
+        mini.style.height = el.h + 'px';
+        mini.style.overflow = 'hidden';
+        mini.style.opacity = (el.opacity != null ? el.opacity : 100) / 100;
+        mini.style.transform = 'rotate(' + (el.rotation || 0) + 'deg)';
+        if (el.type === 'text') {
+          mini.style.fontSize = (el.fontSize || 24) + 'px';
+          mini.style.color = (el.colorExplicit && el.color) ? el.color : corTextoThumb;
+          mini.innerHTML = el.html || '';
+        } else if (el.type === 'image') {
+          var img = document.createElement('img');
+          img.src = el.src; img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = 'contain';
+          mini.appendChild(img);
+        } else if (el.type === 'shape') {
+          if (el.shapeKind === 'rect' || el.shapeKind === 'ellipse') {
+            mini.style.background = el.color || '#7C3AED';
+            mini.style.borderRadius = el.shapeKind === 'ellipse' ? '50%' : '0';
+          } else {
+            mini.innerHTML = svgParaForma(el.shapeKind, el.color || '#7C3AED') || '';
+          }
+        } else if (el.type === 'chart') {
+          mini.style.background = corFormaFallback;
+          mini.style.border = '1px solid ' + borderFallback;
+        }
+        scaled.appendChild(mini);
+      });
+
+      var number = document.createElement('div');
+      number.className = 'thumb-number';
+      number.textContent = String(idx + 1);
+      thumb.appendChild(scaled);
+      thumb.appendChild(number);
+      thumb.addEventListener('click', function () { goToBoard(idx); });
+      thumbStrip.appendChild(thumb);
+    });
+
+    if (!isPreviewMode) {
+      var addBtn = document.createElement('div');
+      addBtn.className = 'thumb-add';
+      addBtn.textContent = '+';
+      addBtn.addEventListener('click', function () { abrirModalNovoBoard(); });
+      thumbStrip.appendChild(addBtn);
+    }
+  }
+
+  function atualizarThumbAtiva() {
+    var itens = thumbStrip.querySelectorAll('.thumb-item');
+    itens.forEach(function (item, idx) { item.classList.toggle('active', idx === currentBoardIndex); });
+    var ativo = thumbStrip.querySelector('.thumb-item.active');
+    if (ativo) ativo.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }
+
+  /* ───────── Painel de camadas ───────── */
+  function nomeParaElemento(el) {
+    if (el.type === 'text') {
+      var texto = (el.html || '').replace(/<[^>]*>/g, '').trim();
+      return texto ? ('Texto: ' + texto.slice(0, 18)) : 'Texto';
+    }
+    if (el.type === 'image') return 'Imagem';
+    if (el.type === 'shape') {
+      var nomes = { rect: 'Retângulo', ellipse: 'Elipse', triangle: 'Triângulo', line: 'Linha', arrow: 'Seta' };
+      return nomes[el.shapeKind] || 'Forma';
+    }
+    if (el.type === 'chart') return 'Gráfico';
+    return 'Elemento';
+  }
+
+  function iconeParaElemento(el) {
+    if (el.type === 'text') return '<path d="M5 5.5h14M12 5.5V19"/>';
+    if (el.type === 'image') return '<rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="8.3" cy="9.3" r="1.3"/><path d="M21 16.5 16 11l-9.5 9.5"/>';
+    if (el.type === 'chart') return '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>';
+    return '<rect x="4" y="4" width="16" height="16" rx="1"/>';
+  }
+
+  function renderizarCamadas() {
+    layersList.innerHTML = '';
+    var b = boardAtual();
+    if (!b) return;
+    var ordemInversa = b.elements.slice().reverse();
+    ordemInversa.forEach(function (el) {
+      var row = document.createElement('div');
+      row.className = 'layer-row' + (el.id === selectedElementId ? ' selected' : '') + (el.hidden ? ' is-hidden' : '');
+      row.setAttribute('data-id', el.id);
+
+      var drag = document.createElement('div');
+      drag.className = 'layer-row-drag';
+      drag.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>';
+      row.appendChild(drag);
+
+      var icon = document.createElement('svg');
+      icon.setAttribute('class', 'layer-icon');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('fill', 'none');
+      icon.setAttribute('stroke', 'currentColor');
+      icon.setAttribute('stroke-width', '1.8');
+      icon.innerHTML = iconeParaElemento(el);
+      row.appendChild(icon);
+
+      var nome = document.createElement('div');
+      nome.className = 'layer-name';
+      nome.textContent = nomeParaElemento(el);
+      row.appendChild(nome);
+
+      var btnVis = document.createElement('button');
+      btnVis.className = 'layer-row-btn' + (!el.hidden ? ' is-on' : '');
+      btnVis.innerHTML = el.hidden
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6 0 9.5 5.5 9.9 7a10.6 10.6 0 0 1-2.2 3.5M6.6 6.6C4 8.3 2.3 11 2.1 12c.3 1.3 2.6 5.3 7 6.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.1 12S5.6 5 12 5s9.9 7 9.9 7-3.5 7-9.9 7-9.9-7-9.9-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+      btnVis.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleElementoVisivel(el.id);
+      });
+      row.appendChild(btnVis);
+
+      var btnLock = document.createElement('button');
+      btnLock.className = 'layer-row-btn' + (el.locked ? ' is-on' : '');
+      btnLock.innerHTML = el.locked
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="1.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="1.2"/><path d="M8 10.5V7a4 4 0 0 1 7-2.6"/></svg>';
+      btnLock.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setElementoLockPorId(el.id, !el.locked);
+      });
+      row.appendChild(btnLock);
+
+      row.addEventListener('click', function () { selecionarElemento(el.id); });
+      layersList.appendChild(row);
+    });
+  }
+
+  function toggleElementoVisivel(id) {
+    var b = boardAtual();
+    var el = b.elements.find(function (e) { return e.id === id; });
+    if (!el) return;
+    el.hidden = !el.hidden;
+    if (el.hidden && selectedElementId === id) selectedElementId = null;
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function setElementoLockPorId(id, locked) {
+    var b = boardAtual();
+    var el = b.elements.find(function (e) { return e.id === id; });
+    if (!el) return;
+    el.locked = !!locked;
+    renderizarCanvasAtual();
+    if (selectedElementId === id) selecionarElemento(id);
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  // ── API ───────────────────────────────────────────────────────
+
+  function goToBoard(index) {
+    if (index < 0 || index >= boards.length) return;
+    currentBoardIndex = index;
+    selectedElementId = null;
+    aplicarTamanhoCanvas();
+    renderizarCanvasAtual();
+    renderizarCamadas();
+  }
+
+  function addBoard(presetId) {
+    var preset = CANVAS_PRESETS.find(function (p) { return p.id === presetId; }) || CANVAS_PRESETS[0];
+    boards.push({ id: boards.length, w: preset.w, h: preset.h, elements: [] });
+    currentBoardIndex = boards.length - 1;
+    selectedElementId = null;
+    aplicarTamanhoCanvas();
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function duplicateCurrentBoard() {
+    var atual = boardAtual();
+    var copia = JSON.parse(JSON.stringify(atual));
+    copia.elements.forEach(function (el) { el.id = nextElementId++; });
+    boards.splice(currentBoardIndex + 1, 0, copia);
+    currentBoardIndex = currentBoardIndex + 1;
+    selectedElementId = null;
+    aplicarTamanhoCanvas();
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function deleteCurrentBoard() {
+    if (boards.length <= 1) return;
+    boards.splice(currentBoardIndex, 1);
+    currentBoardIndex = Math.max(0, currentBoardIndex - 1);
+    selectedElementId = null;
+    aplicarTamanhoCanvas();
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function elementoBase(extra) {
+    var b = boardAtual();
+    return Object.assign({
+      id: nextElementId++,
+      locked: false,
+      hidden: false,
+      opacity: 100,
+      rotation: 0
+    }, extra);
+  }
+
+  function insertTextBox() {
+    var b = boardAtual();
+    var novo = elementoBase({ type: 'text', x: b.w * 0.1, y: b.h * 0.1, w: b.w * 0.5, h: 70, fontSize: 28, color: null, colorExplicit: false, html: 'Novo texto' });
+    b.elements.push(novo);
+    renderizarCanvasAtual();
+    selecionarElemento(novo.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function insertImage(url) {
+    var probe = new Image();
+    probe.onload = function () {
+      var naturalW = probe.naturalWidth || 300, naturalH = probe.naturalHeight || 200;
+      var ratio = naturalW / naturalH;
+      var maxDim = Math.min(boardAtual().w, boardAtual().h) * 0.6;
+      var w, h;
+      if (naturalW >= naturalH) { w = Math.min(maxDim, naturalW); h = w / ratio; }
+      else { h = Math.min(maxDim, naturalH); w = h * ratio; }
+      criarElementoImagem(url, Math.round(w), Math.round(h));
+    };
+    probe.onerror = function () { criarElementoImagem(url, 300, 200); };
+    probe.src = url;
+  }
+
+  function criarElementoImagem(url, w, h) {
+    var b = boardAtual();
+    var novo = elementoBase({ type: 'image', x: Math.max(0, (b.w - w) / 2), y: Math.max(0, (b.h - h) / 2), w: w, h: h, src: url });
+    b.elements.push(novo);
+    renderizarCanvasAtual();
+    selecionarElemento(novo.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function insertShape(shapeKind, hexColor) {
+    var b = boardAtual();
+    var isLine = shapeKind === 'line' || shapeKind === 'arrow';
+    var novo = elementoBase({
+      type: 'shape', shapeKind: shapeKind || 'rect',
+      x: b.w * 0.25, y: b.h * 0.25,
+      w: isLine ? b.w * 0.3 : b.w * 0.25,
+      h: isLine ? 6 : b.w * 0.25,
+      color: hexColor || '#7C3AED'
+    });
+    b.elements.push(novo);
+    renderizarCanvasAtual();
+    selecionarElemento(novo.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function insertChart(chartConfigJson) {
+    var config = typeof chartConfigJson === 'string' ? JSON.parse(chartConfigJson) : chartConfigJson;
+    var b = boardAtual();
+    var novo = elementoBase({ type: 'chart', x: b.w * 0.1, y: b.h * 0.1, w: b.w * 0.6, h: b.h * 0.4, chartConfig: config });
+    b.elements.push(novo);
+    renderizarCanvasAtual();
+    selecionarElemento(novo.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function deleteSelectedElement() {
+    if (selectedElementId === null) return;
+    var b = boardAtual();
+    var key = currentBoardIndex + ':' + selectedElementId;
+    if (chartInstancesBoards[key]) { try { chartInstancesBoards[key].destroy(); } catch (e) {} delete chartInstancesBoards[key]; }
+    b.elements = b.elements.filter(function (el) { return el.id !== selectedElementId; });
+    selectedElementId = null;
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function toggleSelectedElementLock() {
+    var dados = getElementoSelecionadoDados();
+    if (!dados) return;
+    dados.locked = !dados.locked;
+    renderizarCanvasAtual();
+    selecionarElemento(dados.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function setSelectedOpacity(valor) {
+    var dados = getElementoSelecionadoDados();
+    if (!dados || dados.locked) return;
+    dados.opacity = Math.max(0, Math.min(100, valor));
+    var div = currentCanvasEl.querySelector('[data-id="' + selectedElementId + '"]');
+    if (div) div.style.opacity = dados.opacity / 100;
+    renderizarThumbs();
+    agendarGravacao();
+  }
+
+  function alignSelectedToCanvas(axis) {
+    var dados = getElementoSelecionadoDados();
+    if (!dados || dados.locked) return;
+    var b = boardAtual();
+    if (axis === 'h') dados.x = (b.w - dados.w) / 2;
+    else dados.y = (b.h - dados.h) / 2;
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    agendarGravacao();
+  }
+
+  function bringSelectedToFront() {
+    var b = boardAtual();
+    var idx = b.elements.findIndex(function (e) { return e.id === selectedElementId; });
+    if (idx === -1) return;
+    var el = b.elements.splice(idx, 1)[0];
+    b.elements.push(el);
+    renderizarCanvasAtual();
+    selecionarElemento(el.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function sendSelectedToBack() {
+    var b = boardAtual();
+    var idx = b.elements.findIndex(function (e) { return e.id === selectedElementId; });
+    if (idx === -1) return;
+    var el = b.elements.splice(idx, 1)[0];
+    b.elements.unshift(el);
+    renderizarCanvasAtual();
+    selecionarElemento(el.id);
+    renderizarThumbs();
+    renderizarCamadas();
+    agendarGravacao();
+  }
+
+  function applyTextFormat(command) {
+    if (selectedElementId === null) return;
+    var dados = getElementoSelecionadoDados();
+    if (dados && dados.locked) return;
+    var el = currentCanvasEl.querySelector('[data-id="' + selectedElementId + '"]');
+    if (!el || el.getAttribute('data-type') !== 'text') return;
+    el.focus();
+    document.execCommand('styleWithCSS', false, true);
+    if (command === 'bold') document.execCommand('bold');
+    else if (command === 'italic') document.execCommand('italic');
+    if (dados) dados.html = el.innerHTML;
+    agendarGravacao();
+  }
+
+  function setSelectedTextColor(hexColor) {
+    var dados = getElementoSelecionadoDados();
+    if (!dados || dados.type !== 'text' || dados.locked) return;
+    dados.color = hexColor;
+    dados.colorExplicit = true;
+    var div = currentCanvasEl.querySelector('[data-id="' + selectedElementId + '"]');
+    if (div) div.style.color = hexColor;
+    agendarGravacao();
+    renderizarThumbs();
+  }
+
+  function setSelectedShapeColor(hexColor) {
+    var dados = getElementoSelecionadoDados();
+    if (!dados || dados.type !== 'shape' || dados.locked) return;
+    dados.color = hexColor;
+    renderizarCanvasAtual();
+    agendarGravacao();
+    renderizarThumbs();
+  }
+
+  function setSelectedFontSize(px) {
+    var dados = getElementoSelecionadoDados();
+    if (!dados || dados.type !== 'text' || dados.locked) return;
+    dados.fontSize = px;
+    var div = currentCanvasEl.querySelector('[data-id="' + selectedElementId + '"]');
+    if (div) div.style.fontSize = px + 'px';
+    agendarGravacao();
+    renderizarThumbs();
+  }
+
+  function getContent() {
+    return JSON.stringify({ boards: boards, currentBoardIndex: currentBoardIndex });
+  }
+
+  function aplicarBoardsData(dados) {
+    if (dados.boards && dados.boards.length) {
+      boards = dados.boards;
+      currentBoardIndex = dados.currentBoardIndex || 0;
+      nextElementId = 0;
+      boards.forEach(function (b) {
+        if (!b.w) b.w = 1080;
+        if (!b.h) b.h = 1080;
+        b.elements.forEach(function (el) {
+          if (el.locked === undefined) el.locked = false;
+          if (el.hidden === undefined) el.hidden = false;
+          if (el.opacity === undefined) el.opacity = 100;
+          if (el.rotation === undefined) el.rotation = 0;
+          if (el.type === 'text' && el.colorExplicit === undefined) el.colorExplicit = !!el.color;
+          if (el.id >= nextElementId) nextElementId = el.id + 1;
+        });
+      });
+      aplicarTamanhoCanvas();
+      renderizarCanvasAtual();
+      renderizarThumbs();
+      renderizarCamadas();
+    }
+  }
+
+  function setContent(json) {
+    try {
+      var dados = JSON.parse(json || '{}');
+      aplicarBoardsData(dados);
+      historyStack = [snapshotState()];
+      historyIndex = 0;
+      updateUndoRedoButtons();
+    } catch (e) {}
+  }
+
+  function setContentFromAi(json) { setContent(json); return true; }
+  function getBoardCount() { return boards.length; }
+
+  /* ── Tema (mesmo mecanismo do Sheets) ── */
+  function temaEstaEscuro() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+  function corDeTextoResolvidaDoTema() { return temaEstaEscuro() ? '#F2F2F2' : '#1A1A1A'; }
+  function sincronizarTemaComOSite() {
+    document.body.classList.toggle('dark', temaEstaEscuro());
+    renderizarCanvasAtual();
+    renderizarThumbs();
+  }
+
+  var temaGuardado = null;
+  try { temaGuardado = localStorage.getItem('softwave-theme'); } catch (e) {}
+  if (temaGuardado === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+
+  var temaObserver = new MutationObserver(function (mutations) {
+    mutations.forEach(function (m) { if (m.attributeName === 'data-theme') sincronizarTemaComOSite(); });
+  });
+  temaObserver.observe(document.documentElement, { attributes: true });
+
+  function setThemeMode(mode) {
+    if (mode === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else if (mode === 'light') document.documentElement.removeAttribute('data-theme');
+    sincronizarTemaComOSite();
+  }
+  function getThemeMode() { return JSON.stringify({ resolved: temaEstaEscuro() ? 'dark' : 'light' }); }
+  function setPrimaryColor(hex) { if (hex) document.documentElement.style.setProperty('--craft-primary', hex); }
+
+  window.addEventListener('error', function () { return true; });
+
+  window.editorApi = {
+    goToBoard: goToBoard,
+    addBoard: addBoard,
+    duplicateCurrentBoard: duplicateCurrentBoard,
+    deleteCurrentBoard: deleteCurrentBoard,
+    insertTextBox: insertTextBox,
+    insertImage: insertImage,
+    insertShape: insertShape,
+    insertChart: insertChart,
+    deleteSelectedElement: deleteSelectedElement,
+    toggleSelectedElementLock: toggleSelectedElementLock,
+    setSelectedOpacity: setSelectedOpacity,
+    alignSelectedToCanvas: alignSelectedToCanvas,
+    bringSelectedToFront: bringSelectedToFront,
+    sendSelectedToBack: sendSelectedToBack,
+    applyTextFormat: applyTextFormat,
+    setSelectedTextColor: setSelectedTextColor,
+    setSelectedShapeColor: setSelectedShapeColor,
+    setSelectedFontSize: setSelectedFontSize,
+    getContent: getContent,
+    setContent: setContent,
+    setContentFromAi: setContentFromAi,
+    getBoardCount: getBoardCount,
+    setThemeMode: setThemeMode,
+    getThemeMode: getThemeMode,
+    setPrimaryColor: setPrimaryColor,
+    undo: doUndo,
+    redo: doRedo
+  };
+
+  function iniciar() {
+    detectarModoPreview();
+    aplicarTamanhoCanvas();
+    window.addEventListener('resize', ajustarZoom);
+    window.addEventListener('orientationchange', ajustarZoom);
+    renderizarCanvasAtual();
+    renderizarThumbs();
+    renderizarCamadas();
+    sincronizarTemaComOSite();
+    historyStack = [snapshotState()];
+    historyIndex = 0;
+    updateUndoRedoButtons();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+  else iniciar();
+
+  window._craftPresets = CANVAS_PRESETS;
+  window._craftDisplayMax = DISPLAY_MAX;
+})();
+
+/* ══════════ UI: toolbar, camadas, novo artboard, imagem ══════════ */
+(function () {
+  document.getElementById('undoBtn').addEventListener('click', function () { window.editorApi.undo(); });
+  document.getElementById('redoBtn').addEventListener('click', function () { window.editorApi.redo(); });
+
+  document.getElementById('deleteBoardBtn').addEventListener('click', function () { window.editorApi.deleteCurrentBoard(); });
+  document.getElementById('duplicateBoardBtn').addEventListener('click', function () { window.editorApi.duplicateCurrentBoard(); });
+
+  document.getElementById('shareBtn').addEventListener('click', function () {
+    if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+      window.flutter_inappwebview.callHandler('shareCraftLab');
+    }
+  });
+
+  document.getElementById('addTextBtn').addEventListener('click', function () { window.editorApi.insertTextBox(); });
+
+  document.getElementById('shapeBtn').addEventListener('click', function () {
+    var tipo = prompt('Tipo de forma (rect, ellipse, triangle, line, arrow):', 'rect');
+    if (!tipo) return;
+    window.editorApi.insertShape(tipo.trim(), '#7C3AED');
+  });
+
+  document.getElementById('chartBtn').addEventListener('click', function () {
+    var configStr = prompt('Configuração do gráfico (JSON Chart.js):', '{"type":"bar","data":{"labels":["A","B"],"datasets":[{"label":"Valores","data":[3,7]}]}}');
+    if (!configStr) return;
+    try { window.editorApi.insertChart(JSON.parse(configStr)); } catch (e) { alert('JSON inválido.'); }
+  });
+
+  document.getElementById('boldBtn').addEventListener('click', function () { window.editorApi.applyTextFormat('bold'); });
+  document.getElementById('italicBtn').addEventListener('click', function () { window.editorApi.applyTextFormat('italic'); });
+
+  document.getElementById('sizeSelect').addEventListener('change', function (e) {
+    window.editorApi.setSelectedFontSize(parseInt(e.target.value, 10));
+  });
+
+  document.getElementById('textColorBtn').addEventListener('click', function () {
+    var picker = document.createElement('input');
+    picker.type = 'color';
+    picker.addEventListener('input', function (e) { window.editorApi.setSelectedTextColor(e.target.value); });
+    picker.click();
+  });
+
+  document.getElementById('shapeColorBtn').addEventListener('click', function () {
+    var picker = document.createElement('input');
+    picker.type = 'color';
+    picker.addEventListener('input', function (e) { window.editorApi.setSelectedShapeColor(e.target.value); });
+    picker.click();
+  });
+
+  document.getElementById('opacitySlider').addEventListener('input', function (e) {
+    window.editorApi.setSelectedOpacity(parseInt(e.target.value, 10));
+  });
+
+  document.getElementById('alignHCenterBtn').addEventListener('click', function () { window.editorApi.alignSelectedToCanvas('h'); });
+  document.getElementById('alignVCenterBtn').addEventListener('click', function () { window.editorApi.alignSelectedToCanvas('v'); });
+  document.getElementById('bringFrontBtn').addEventListener('click', function () { window.editorApi.bringSelectedToFront(); });
+  document.getElementById('sendBackBtn').addEventListener('click', function () { window.editorApi.sendSelectedToBack(); });
+
+  document.getElementById('lockBtn').addEventListener('click', function () { window.editorApi.toggleSelectedElementLock(); });
+  document.getElementById('deleteElementBtn').addEventListener('click', function () { window.editorApi.deleteSelectedElement(); });
+
+  /* ───────── Painel de camadas ───────── */
+  var layersBtn = document.getElementById('layersBtn');
+  var layersOverlay = document.getElementById('layersOverlay');
+  var closeLayersBtn = document.getElementById('closeLayersBtn');
+
+  layersBtn.addEventListener('click', function () {
+    layersOverlay.classList.add('show');
+    layersBtn.classList.add('is-active');
+  });
+  function fecharCamadas() {
+    layersOverlay.classList.remove('show');
+    layersBtn.classList.remove('is-active');
+  }
+  closeLayersBtn.addEventListener('click', fecharCamadas);
+  layersOverlay.addEventListener('click', function (e) { if (e.target === layersOverlay) fecharCamadas(); });
+
+  /* ───────── Modal de novo artboard ───────── */
+  var newBoardOverlay = document.getElementById('newBoardOverlay');
+  var closeNewBoardBtn = document.getElementById('closeNewBoardBtn');
+  var newBoardCancel = document.getElementById('newBoardCancel');
+  var newBoardConfirm = document.getElementById('newBoardConfirm');
+  var presetGrid = document.getElementById('presetGrid');
+  var presetSelecionado = window._craftPresets[0].id;
+
+  function renderizarPresets() {
+    presetGrid.innerHTML = '';
+    window._craftPresets.forEach(function (p) {
+      var item = document.createElement('button');
+      item.className = 'preset-item' + (p.id === presetSelecionado ? ' active' : '');
+      item.innerHTML = '<div class="pi-name">' + p.name + '</div><div class="pi-dims">' + p.w + ' × ' + p.h + ' px</div>';
+      item.addEventListener('click', function () {
+        presetSelecionado = p.id;
+        renderizarPresets();
+      });
+      presetGrid.appendChild(item);
+    });
+  }
+
+  window.abrirModalNovoBoard = function () {
+    renderizarPresets();
+    newBoardOverlay.classList.add('show');
+  };
+  function fecharNovoBoard() { newBoardOverlay.classList.remove('show'); }
+  closeNewBoardBtn.addEventListener('click', fecharNovoBoard);
+  newBoardCancel.addEventListener('click', fecharNovoBoard);
+  newBoardOverlay.addEventListener('click', function (e) { if (e.target === newBoardOverlay) fecharNovoBoard(); });
+  newBoardConfirm.addEventListener('click', function () {
+    window.editorApi.addBoard(presetSelecionado);
+    fecharNovoBoard();
+  });
+
+  /* ───────── Modal de imagem (carregar / link) ───────── */
+  var imageBtn = document.getElementById('imageBtn');
+  var imageDialogOverlay = document.getElementById('imageDialogOverlay');
+  var closeImageDialog = document.getElementById('closeImageDialog');
+  var imageDialogCancel = document.getElementById('imageDialogCancel');
+  var imageDialogConfirm = document.getElementById('imageDialogConfirm');
+  var tabUploadBtn = document.getElementById('tabUploadBtn');
+  var tabLinkBtn = document.getElementById('tabLinkBtn');
+  var panelUpload = document.getElementById('panelUpload');
+  var panelLink = document.getElementById('panelLink');
+  var uploadDropzone = document.getElementById('uploadDropzone');
+  var fileInput = document.getElementById('fileInput');
+  var uploadPreview = document.getElementById('uploadPreview');
+  var uploadPreviewImg = document.getElementById('uploadPreviewImg');
+  var uploadPreviewName = document.getElementById('uploadPreviewName');
+  var linkUrlInput = document.getElementById('linkUrlInput');
+  var linkPreviewBox = document.getElementById('linkPreviewBox');
+
+  var activeImageTab = 'upload';
+  var pendingUploadDataUrl = null;
+  var pendingLinkUrl = null;
+
+  function resetImageDialog() {
+    activeImageTab = 'upload';
+    pendingUploadDataUrl = null;
+    pendingLinkUrl = null;
+    tabUploadBtn.classList.add('active');
+    tabLinkBtn.classList.remove('active');
+    panelUpload.classList.add('active');
+    panelLink.classList.remove('active');
+    uploadPreview.style.display = 'none';
+    uploadDropzone.style.display = 'flex';
+    fileInput.value = '';
+    linkUrlInput.value = '';
+    linkPreviewBox.innerHTML = '<div class="lp-empty">A pré-visualização aparece aqui</div>';
+    imageDialogConfirm.disabled = true;
+  }
+
+  function openImageDialog() { resetImageDialog(); imageDialogOverlay.classList.add('show'); }
+  function closeImageDialogFn() { imageDialogOverlay.classList.remove('show'); }
+
+  imageBtn.addEventListener('click', openImageDialog);
+  closeImageDialog.addEventListener('click', closeImageDialogFn);
+  imageDialogCancel.addEventListener('click', closeImageDialogFn);
+  imageDialogOverlay.addEventListener('click', function (e) { if (e.target === imageDialogOverlay) closeImageDialogFn(); });
+
+  tabUploadBtn.addEventListener('click', function () {
+    activeImageTab = 'upload';
+    tabUploadBtn.classList.add('active'); tabLinkBtn.classList.remove('active');
+    panelUpload.classList.add('active'); panelLink.classList.remove('active');
+    imageDialogConfirm.disabled = !pendingUploadDataUrl;
+  });
+  tabLinkBtn.addEventListener('click', function () {
+    activeImageTab = 'link';
+    tabLinkBtn.classList.add('active'); tabUploadBtn.classList.remove('active');
+    panelLink.classList.add('active'); panelUpload.classList.remove('active');
+    imageDialogConfirm.disabled = !pendingLinkUrl;
+  });
+
+  uploadDropzone.addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      pendingUploadDataUrl = ev.target.result;
+      uploadPreviewImg.src = pendingUploadDataUrl;
+      uploadPreviewName.textContent = file.name;
+      uploadPreview.style.display = 'flex';
+      uploadDropzone.style.display = 'none';
+      imageDialogConfirm.disabled = false;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  var linkPreviewTimeout = null;
+  linkUrlInput.addEventListener('input', function () {
+    var url = linkUrlInput.value.trim();
+    clearTimeout(linkPreviewTimeout);
+    if (!url) {
+      pendingLinkUrl = null;
+      linkPreviewBox.innerHTML = '<div class="lp-empty">A pré-visualização aparece aqui</div>';
+      imageDialogConfirm.disabled = (activeImageTab === 'link');
+      return;
+    }
+    linkPreviewTimeout = setTimeout(function () {
+      var testImg = new Image();
+      testImg.onload = function () {
+        pendingLinkUrl = url;
+        linkPreviewBox.innerHTML = '';
+        linkPreviewBox.appendChild(testImg);
+        if (activeImageTab === 'link') imageDialogConfirm.disabled = false;
+      };
+      testImg.onerror = function () {
+        pendingLinkUrl = null;
+        linkPreviewBox.innerHTML = '<div class="lp-empty">Não foi possível carregar esta imagem</div>';
+        if (activeImageTab === 'link') imageDialogConfirm.disabled = true;
+      };
+      testImg.src = url;
+    }, 350);
+  });
+
+  imageDialogConfirm.addEventListener('click', function () {
+    var srcFinal = activeImageTab === 'upload' ? pendingUploadDataUrl : pendingLinkUrl;
+    if (!srcFinal) return;
+    window.editorApi.insertImage(srcFinal);
+    closeImageDialogFn();
+  });
+})();
+</script>
+</body>
+</html>

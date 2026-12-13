@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Softwave</title>
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --body-bg: #F7F7F8;
+    --surface: #F5F5F5;
+    --surface2: #ECECEE;
+    --text: #1C1C1E;
+    --text2: #6E6E73;
+    --accent: #007AFF;
+    --on-accent: #FFFFFF;
+    --border: #ECECEE;
+    --danger: #FF3B30;
+    --ios: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  [data-theme="dark"] {
+    --bg: #0D0D0D;
+    --body-bg: #161616;
+    --surface: #1F1F1F;
+    --surface2: #2A2A2C;
+    --text: #F2F2F2;
+    --text2: #9B9B9F;
+    --border: #3A3A3C;
+    --danger: #FF453A;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 20px 16px;
+    background: var(--bg);
+  }
+
+  .page-title {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.9px;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: var(--text);
+  }
+
+  .icon-btn svg { width: 20px; height: 20px; }
+
+  .avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    overflow: hidden;
+    display: block;
+  }
+
+  .avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .apps-wrap { position: relative; }
+
+  .apps-popup {
+    position: absolute;
+    top: 50px;
+    right: 0;
+    background: var(--bg);
+    border-radius: 18px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.10), 0 0 0 1px rgba(0,0,0,0.04);
+    width: 260px;
+    padding: 16px;
+    transform: scale(0.88);
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: top right;
+    transition: transform 0.3s var(--ios), opacity 0.22s ease;
+    z-index: 20;
+  }
+
+  .apps-popup.show {
+    transform: scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .apps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .app-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text);
+    text-decoration: none;
+    transition: transform 0.15s var(--ios);
+  }
+
+  .app-item:active { transform: scale(.92); }
+
+  .app-circle {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-size: 19px;
+    font-weight: 750;
+  }
+
+  .app-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text2);
+    text-align: center;
+  }
+
+  .body-area {
+    background: var(--body-bg);
+    border-radius: 24px 24px 0 0;
+    min-height: calc(100vh - 86px);
+  }
+
+  @media (max-width: 520px) {
+    .topbar { padding: 20px 16px 16px; }
+    .page-title { font-size: 28px; }
+    .body-area { min-height: calc(100vh - 82px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="page-title">Softwave</div>
+  <div class="top-actions">
+    <button class="icon-btn" id="searchBtn" aria-label="Pesquisar" title="Pesquisar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    </button>
+    <div class="apps-wrap">
+      <button class="icon-btn" id="appsBtn" aria-label="Apps" aria-expanded="false" title="Apps">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>
+      </button>
+      <div class="apps-popup" id="appsPopup">
+        <div class="apps-grid">
+          <a class="app-item" href="Wordflow/index.html"><span class="app-circle">W</span><span class="app-label">Wordflow</span></a>
+          <a class="app-item" href="Sheetflow/index.html"><span class="app-circle">▦</span><span class="app-label">Sheetflow</span></a>
+          <a class="app-item" href="Slideflow/index.html"><span class="app-circle">▣</span><span class="app-label">Slideflow</span></a>
+          <a class="app-item" href="Craftlab/index.html"><span class="app-circle">✳</span><span class="app-label">Craftlab</span></a>
+          <a class="app-item" href="Flashgames/index.html"><span class="app-circle">▶</span><span class="app-label">Flashgames</span></a>
+        </div>
+      </div>
+    </div>
+    <button class="avatar" id="avatarBtn" aria-label="Definições" title="Definições">
+      <img src="https://i.pravatar.cc/80?img=12" alt="Avatar">
+    </button>
+  </div>
+</div>
+
+<div class="body-area"></div>
+
+<script>
+  const appsBtn = document.getElementById("appsBtn");
+  const appsPopup = document.getElementById("appsPopup");
+  const avatarBtn = document.getElementById("avatarBtn");
+  const searchBtn = document.getElementById("searchBtn");
+
+  const savedTheme = localStorage.getItem("softwave-theme");
+  if (savedTheme === "dark") {
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
+
+  appsBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const isOpen = appsPopup.classList.toggle("show");
+    appsBtn.setAttribute("aria-expanded", String(isOpen));
+  });
+
+  document.addEventListener("click", () => {
+    appsPopup.classList.remove("show");
+    appsBtn.setAttribute("aria-expanded", "false");
+  });
+
+  avatarBtn.addEventListener("click", () => {
+    window.location.href = "settings.html";
+  });
+
+  searchBtn.addEventListener("click", () => {
+    window.location.href = "search.html";
+  });
+</script>
+
+</body>
+</html>

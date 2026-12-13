@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pesquisar</title>
+<style>
+  :root {
+    --bg:#FFFFFF; --body-bg:#F7F7F8; --surface:#F5F5F5; --text:#1C1C1E;
+    --text2:#6E6E73; --ios:cubic-bezier(0.32,0.72,0,1);
+  }
+  [data-theme="dark"] {
+    --bg:#0D0D0D; --body-bg:#161616; --surface:#1F1F1F; --text:#F2F2F2; --text2:#9B9B9F;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;
+    min-height:100vh; overflow-x:hidden; transition:background .3s ease,color .3s ease;
+  }
+  .page { position:fixed; inset:0; background:var(--bg); z-index:30; display:flex; flex-direction:column; }
+  .page-bar { display:flex; align-items:center; gap:10px; padding:20px 16px 12px; background:var(--bg); }
+  .search-input-wrap {
+    display:flex; align-items:center; gap:8px; height:40px; padding:0 14px;
+    background:var(--surface); border-radius:20px; flex:1;
+  }
+  .search-input-wrap svg { width:17px; height:17px; color:var(--text2); flex-shrink:0; }
+  .search-input-wrap input {
+    flex:1; min-width:0; border:0; outline:0; background:transparent;
+    font-size:16px; font-family:inherit; color:var(--text);
+  }
+  .search-input-wrap input::placeholder { color:var(--text2); }
+  .page-body { flex:1; background:var(--body-bg); border-radius:24px 24px 0 0; padding:16px 16px 0; }
+</style>
+</head>
+<body>
+<div class="page open" id="searchPage">
+  <div class="page-bar">
+    <div class="search-input-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input type="text" placeholder="Pesquisar" id="searchInput" autofocus>
+    </div>
+  </div>
+  <div class="page-body"></div>
+</div>
+<script>
+  if (localStorage.getItem("softwave-theme") === "dark") {
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
+</script>
+</body>
+</html>
