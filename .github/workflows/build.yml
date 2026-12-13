@@ -47,7 +47,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.0'
+          flutter-version: '3.50.1'
           channel: stable
           cache: false
 
@@ -244,31 +244,32 @@ jobs:
               print(f"Patched for AGP 9 built-in Kotlin: {gradle_file}")
           PYTHON
 
-      - name: Validate BrowseIt release keystore from repository
+      - name: Restore and validate the official BrowseIt release keystore
         id: signing
         shell: bash
+        env:
+          BROWSEIT_KEYSTORE_BASE64: ${{ secrets.BROWSEIT_KEYSTORE_BASE64 }}
+          BROWSEIT_STORE_PASSWORD: ${{ secrets.BROWSEIT_STORE_PASSWORD }}
+          BROWSEIT_KEY_PASSWORD: ${{ secrets.BROWSEIT_KEY_PASSWORD }}
+          BROWSEIT_KEY_ALIAS: browseit
         run: |
           set -euo pipefail
 
+          : "${BROWSEIT_KEYSTORE_BASE64:?Missing GitHub secret BROWSEIT_KEYSTORE_BASE64}"
+          : "${BROWSEIT_STORE_PASSWORD:?Missing GitHub secret BROWSEIT_STORE_PASSWORD}"
+          : "${BROWSEIT_KEY_PASSWORD:?Missing GitHub secret BROWSEIT_KEY_PASSWORD}"
+          KEY_ALIAS="${BROWSEIT_KEY_ALIAS:-browseit}"
           KEYSTORE_PATH="$GITHUB_WORKSPACE/$PROJECT_DIR/android/app/browseit-release.keystore"
-          # Keep the same signing credentials used by the original BrowseIt workflow.
-          # No GitHub Actions secret is required for this existing keystore.
-          STORE_PASSWORD='@browseit00'
-          KEY_PASSWORD='@browseit00'
-          KEY_ALIAS='browseit'
-          EXPECTED_SHA1='A4:7C:4A:F0:16:1C:28:F3:CF:6A:1C:92:9B:26:57:55:82:0A:F7:1E'
+          EXPECTED_SHA1='D8:D2:AF:AC:01:42:68:F8:7C:42:C5:68:F6:59:DB:83:40:C9:68:6D'
 
-          if [[ ! -f "$KEYSTORE_PATH" ]]; then
-            echo "ERROR: BrowseIt keystore was not found: $PROJECT_DIR/android/app/browseit-release.keystore"
-            echo "Keep your existing browseit-release.keystore at android/app/; it is intentionally not included in this ZIP."
-            exit 1
-          fi
-
+          mkdir -p "$(dirname "$KEYSTORE_PATH")"
+          printf '%s' "$BROWSEIT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
+
           KEY_INFO="$(LC_ALL=C keytool -list -v \
             -storetype JKS \
             -keystore "$KEYSTORE_PATH" \
-            -storepass "$STORE_PASSWORD" \
+            -storepass "$BROWSEIT_STORE_PASSWORD" \
             -alias "$KEY_ALIAS")"
 
           if ! printf '%s\n' "$KEY_INFO" | grep -qF 'Entry type: PrivateKeyEntry'; then
@@ -278,27 +279,28 @@ jobs:
 
           ACTUAL_SHA1="$(printf '%s\n' "$KEY_INFO" | awk -F': ' '/SHA1:/{gsub(/[[:space:]]/, "", $2); print toupper($2); exit}')"
           if [[ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]]; then
-            echo "ERROR: The keystore certificate does not match the existing BrowseIt release key."
-            echo "Expected SHA-1: $EXPECTED_SHA1"
-            echo "Found SHA-1:    ${ACTUAL_SHA1:-not available}"
+            echo "ERROR: The restored key does not match the official BrowseIt signing certificate."
+            echo "Expected official SHA-1: $EXPECTED_SHA1"
+            echo "Found SHA-1: ${ACTUAL_SHA1:-not available}"
             exit 1
           fi
 
-          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$BROWSEIT_STORE_PASSWORD"
+          echo "::add-mask::$BROWSEIT_KEY_PASSWORD"
           {
             echo "BROWSEIT_KEYSTORE_PATH=$KEYSTORE_PATH"
-            echo "BROWSEIT_STORE_PASSWORD=$STORE_PASSWORD"
-            echo "BROWSEIT_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "BROWSEIT_STORE_PASSWORD=$BROWSEIT_STORE_PASSWORD"
+            echo "BROWSEIT_KEY_PASSWORD=$BROWSEIT_KEY_PASSWORD"
             echo "BROWSEIT_KEY_ALIAS=$KEY_ALIAS"
           } >> "$GITHUB_ENV"
 
-          echo "BrowseIt release keystore validated."
-          echo "SHA-1: $ACTUAL_SHA1"
+          echo "Official BrowseIt release keystore restored and validated (SHA-1 verified)."
 
       - name: Build BrowseIt APK
         shell: bash
         env:
-          BROWSEIT_WORKER_URL: ${{ vars.BROWSEIT_WORKER_URL }}
+          BROWSEIT_WORKER_URL: ${{ vars.BROWSEIT_WORKER_URL || 'https://browseit-community.browseit-community.workers.dev' }}
+          BROWSEIT_GOOGLE_WEB_CLIENT_ID: ${{ secrets.BROWSEIT_GOOGLE_WEB_CLIENT_ID || '391370248709-t7rbdm2e6lpe1pujf2u9tb7g8n19cgs1.apps.googleusercontent.com' }}
         run: |
           set -euo pipefail
 
@@ -307,7 +309,8 @@ jobs:
             exit 1
           fi
           if [[ -z "$BROWSEIT_WORKER_URL" ]]; then
-            echo "::warning::BROWSEIT_WORKER_URL is not configured; cloud backup remains disabled."
+            echo "ERROR: BrowseIt Community Worker URL is empty."
+            exit 1
           fi
 
           cd "$PROJECT_DIR"

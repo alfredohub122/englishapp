@@ -287,10 +287,19 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   Future<void> _repost(NewsArticle article) async {
-    final repost = await NewsService.repostLocally(article);
-    if (!mounted) return;
-    setState(() { _articles = <NewsArticle>[repost, ..._articles.where((item) => item.url != repost.url)]; });
-    showBrowseItSnackbar(context, const SnackBar(content: Text('Republicação guardada no teu feed local.')));
+    try {
+      if (article.isCommunityPost) {
+        await NewsService.repostCommunityArticle(article);
+        if (mounted) showBrowseItSnackbar(context, const SnackBar(content: Text('Republicação publicada no feed da comunidade.')));
+      } else {
+        final repost = await NewsService.repostLocally(article);
+        if (!mounted) return;
+        setState(() { _articles = <NewsArticle>[repost, ..._articles.where((item) => item.url != repost.url)]; });
+        showBrowseItSnackbar(context, const SnackBar(content: Text('Republicação guardada no teu feed local.')));
+      }
+    } catch (error) {
+      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+    }
   }
 }
 
@@ -357,25 +366,41 @@ class _NewsTileState extends State<_NewsTile> {
         if (decoded is List) commentCount = decoded.length;
       } catch (_) {}
     }
+    var liked = prefs.getBool('browseit_news_like_$_key') ?? false;
+    if (widget.article.isCommunityPost) {
+      try { liked = await NewsService.communityLikeState(widget.article); } catch (_) {}
+    }
     if (!mounted) return;
     setState(() {
-      _liked = prefs.getBool('browseit_news_like_$_key') ?? false;
+      _liked = liked;
       _disliked = prefs.getBool('browseit_news_dislike_$_key') ?? false;
-      _likes = prefs.getInt('browseit_news_like_count_$_key') ?? 0;
+      _likes = widget.article.isCommunityPost
+          ? widget.article.likeCount
+          : (prefs.getInt('browseit_news_like_count_$_key') ?? 0);
       _subscribed = prefs.getBool('browseit_news_subscribed_$_publisherKey') ?? false;
-      _views = viewCount;
-      _comments = commentCount;
+      _views = widget.article.isCommunityPost ? widget.article.viewCount : viewCount;
+      _comments = widget.article.isCommunityPost ? widget.article.commentCount : commentCount;
     });
   }
 
   Future<void> _toggleLike() async {
+    if (widget.article.isCommunityPost) {
+      try {
+        final liked = await NewsService.toggleCommunityLike(widget.article);
+        if (!mounted) return;
+        setState(() {
+          _liked = liked;
+          _likes = (_likes + (liked ? 1 : -1)).clamp(0, 1 << 30).toInt();
+          if (liked) _disliked = false;
+        });
+      } catch (error) {
+        if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      }
+      return;
+    }
     final next = !_liked;
     final count = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30).toInt();
-    setState(() {
-      _liked = next;
-      _likes = count;
-      if (next) _disliked = false;
-    });
+    setState(() { _liked = next; _likes = count; if (next) _disliked = false; });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('browseit_news_like_$_key', next);
     if (next) await prefs.setBool('browseit_news_dislike_$_key', false);
@@ -398,6 +423,22 @@ class _NewsTileState extends State<_NewsTile> {
   }
 
   Future<void> _toggleSubscription() async {
+    if (widget.article.isCommunityPost) {
+      if (_subscribed) {
+        showBrowseItSnackbar(context, const SnackBar(content: Text('Já estás a seguir este autor.')));
+        return;
+      }
+      try {
+        await NewsService.subscribeToCommunityAuthor(widget.article);
+        if (!mounted) return;
+        setState(() => _subscribed = true);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('browseit_news_subscribed_$_publisherKey', true);
+      } catch (error) {
+        if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      }
+      return;
+    }
     final next = !_subscribed;
     setState(() => _subscribed = next);
     final prefs = await SharedPreferences.getInstance();

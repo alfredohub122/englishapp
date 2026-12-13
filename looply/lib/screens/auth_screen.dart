@@ -20,19 +20,28 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _ownerSetupCodeController = TextEditingController();
+  final FocusNode _nameFocus = FocusNode();
   final FocusNode _emailFocus = FocusNode();
   final FocusNode _passwordFocus = FocusNode();
+  final FocusNode _ownerCodeFocus = FocusNode();
   _AuthBusy _busy = _AuthBusy.none;
   bool _obscurePassword = true;
+  bool _registerMode = false;
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _ownerSetupCodeController.dispose();
+    _nameFocus.dispose();
     _emailFocus.dispose();
     _passwordFocus.dispose();
+    _ownerCodeFocus.dispose();
     super.dispose();
   }
 
@@ -44,10 +53,10 @@ class _AuthScreenState extends State<AuthScreen> {
       if (authController.value != null) Navigator.of(context).pop();
     } on PlatformException catch (error) {
       if (mounted) _showMessage(_googleErrorMessage(error));
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         _showMessage(
-          'Não foi possível iniciar o Google Sign-In. Confirma a configuração OAuth do Android.',
+          error.toString().replaceFirst('Bad state: ', ''),
         );
       }
     } finally {
@@ -70,25 +79,34 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _emailSignIn() async {
+    if (_busy != _AuthBusy.none) return;
     setState(() => _busy = _AuthBusy.email);
     try {
-      await authController.signInWithEmail(
-        _emailController.text,
-        _passwordController.text,
-      );
-      if (mounted && authController.value != null) {
-        Navigator.of(context).pop();
+      if (_registerMode) {
+        await authController.registerWithEmail(
+          displayName: _nameController.text,
+          email: _emailController.text,
+          password: _passwordController.text,
+          ownerSetupCode: _ownerSetupCodeController.text,
+        );
+      } else {
+        await authController.signInWithEmail(
+          _emailController.text,
+          _passwordController.text,
+        );
       }
+      if (mounted && authController.value != null) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
-      _showMessage(
-        error is StateError
-            ? 'O login por email ainda não está ativado no backend Cloudflare do BrowseIt.'
-            : error.toString().replaceFirst('Invalid argument(s): ', ''),
-      );
+      _showMessage(error.toString().replaceFirst('Bad state: ', '').replaceFirst('Invalid argument(s): ', ''));
     } finally {
       if (mounted) setState(() => _busy = _AuthBusy.none);
     }
+  }
+
+  void _toggleRegisterMode() {
+    if (_busy != _AuthBusy.none) return;
+    setState(() => _registerMode = !_registerMode);
   }
 
   void _showMessage(String message) {
@@ -265,6 +283,18 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: TextStyle(color: muted, fontSize: 13, height: 1.45),
                     ),
                     const SizedBox(height: 30),
+                    if (_registerMode) ...[
+                      _dashedField(
+                        controller: _nameController,
+                        focusNode: _nameFocus,
+                        hint: 'Nome completo',
+                        icon: AppIcons.user,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.name],
+                        onSubmitted: (_) => _emailFocus.requestFocus(),
+                      ),
+                      const SizedBox(height: 13),
+                    ],
                     _dashedField(
                       controller: _emailController,
                       focusNode: _emailFocus,
@@ -272,23 +302,26 @@ class _AuthScreenState extends State<AuthScreen> {
                       icon: AppIcons.envelopeSimple,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
-                      autofillHints: const [
-                        AutofillHints.username,
-                        AutofillHints.email,
-                      ],
+                      autofillHints: const [AutofillHints.username, AutofillHints.email],
                       onSubmitted: (_) => _passwordFocus.requestFocus(),
                     ),
                     const SizedBox(height: 13),
                     _dashedField(
                       controller: _passwordController,
                       focusNode: _passwordFocus,
-                      hint: appText('password'),
+                      hint: _registerMode ? 'Palavra-passe (mínimo 10 caracteres)' : appText('password'),
                       icon: AppIcons.lockSimple,
                       obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.password],
+                      textInputAction: _registerMode ? TextInputAction.next : TextInputAction.done,
+                      autofillHints: _registerMode
+                          ? const [AutofillHints.newPassword]
+                          : const [AutofillHints.password],
                       onSubmitted: (_) {
-                        if (!anyBusy) _emailSignIn();
+                        if (_registerMode) {
+                          _ownerCodeFocus.requestFocus();
+                        } else if (!anyBusy) {
+                          _emailSignIn();
+                        }
                       },
                       suffixIcon: IconButton(
                         tooltip: _obscurePassword
@@ -306,6 +339,22 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                     ),
+                    if (_registerMode) ...[
+                      const SizedBox(height: 13),
+                      _dashedField(
+                        controller: _ownerSetupCodeController,
+                        focusNode: _ownerCodeFocus,
+                        hint: 'Código do primeiro administrador (opcional)',
+                        icon: AppIcons.key,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) { if (!anyBusy) _emailSignIn(); },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'A conta principal é ativada automaticamente pelo Google. Para ativá-la por email é necessário o código inicial; as restantes contas são registadas como autores.',
+                        style: TextStyle(color: muted, fontSize: 11.5, height: 1.35),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     SizedBox(
                       height: 52,
@@ -321,8 +370,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         child: emailBusy
                             ? const BrowseItLoader(size: 21, strokeWidth: 2)
-                            : const Text(
-                                'Entrar',
+                            : Text(
+                                _registerMode ? 'Criar conta' : 'Entrar',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 15,
@@ -330,7 +379,17 @@ class _AuthScreenState extends State<AuthScreen> {
                               ),
                       ),
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 9),
+                    Center(
+                      child: TextButton(
+                        onPressed: anyBusy ? null : _toggleRegisterMode,
+                        child: Text(
+                          _registerMode ? 'Já tens uma conta? Entrar' : 'Não tens uma conta? Criar conta',
+                          style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(child: Divider(color: lineColor(context))),

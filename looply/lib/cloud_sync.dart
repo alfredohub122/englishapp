@@ -6,18 +6,18 @@ import 'package:http/http.dart' as http;
 
 import 'data_transfer.dart';
 
-/// Sincronização remota opcional do BrowseIt com o Cloudflare Worker próprio.
-/// Até BROWSEIT_WORKER_URL estar definido, o login Google continua local e
-/// nenhuma credencial é guardada como sessão de servidor.
+/// Sessões e sincronização remotas do BrowseIt Community no Cloudflare Worker.
+/// O URL de produção é o padrão; BROWSEIT_WORKER_URL permite substituí-lo em builds.
 class BrowseItCloudSync {
   BrowseItCloudSync._();
 
   static const String _workerUrl = String.fromEnvironment(
     'BROWSEIT_WORKER_URL',
-    defaultValue: '',
+    defaultValue: 'https://browseit-community.browseit-community.workers.dev',
   );
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
   static const String _sessionKey = 'browseit_cloud_session_v1';
+  static const String _editorialSessionKey = 'browseit_editorial_session_v1';
   static Timer? _syncDebounce;
   static Future<void>? _syncInFlight;
   static bool _syncQueued = false;
@@ -27,8 +27,7 @@ class BrowseItCloudSync {
 
   static Uri _uri(String path) => Uri.parse('${_workerUrl.replaceFirst(RegExp(r'/+$'), '')}$path');
 
-  /// Returns the user's Cloudflare session header without exposing the token
-  /// to the UI or persisting it outside flutter_secure_storage.
+  /// Authorization header for personal data and app backup endpoints.
   static Future<Map<String, String>> aiAuthorizationHeaders() async {
     if (!isConfigured) {
       throw StateError('O serviço Cloudflare ainda não está configurado.');
@@ -38,6 +37,247 @@ class BrowseItCloudSync {
       throw StateError('Inicia sessão com Google para utilizar a pesquisa com IA.');
     }
     return <String, String>{'Authorization': 'Bearer $token'};
+  }
+
+  static Future<Map<String, String>> editorialAuthorizationHeaders() async {
+    if (!isConfigured) throw StateError('O serviço BrowseIt Community não está configurado.');
+    final token = await _secureStorage.read(key: _editorialSessionKey);
+    if (token == null || token.isEmpty) {
+      throw StateError('Inicia sessão no BrowseIt para publicar e interagir com artigos.');
+    }
+    return <String, String>{'Authorization': 'Bearer $token'};
+  }
+
+  static Future<bool> get hasEditorialSession async {
+    final token = await _secureStorage.read(key: _editorialSessionKey);
+    return token != null && token.isNotEmpty;
+  }
+
+  static Future<Map<String, dynamic>?> validateEditorialSession() async {
+    final token = await _secureStorage.read(key: _editorialSessionKey);
+    if (token == null || token.isEmpty || !isConfigured) return null;
+    final response = await http.get(
+      _uri('/api/v1/editorial/me'),
+      headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 12));
+    if (response.statusCode == 401) { await _clearExpiredSessions(); return null; }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(_decode(response)['error']?.toString() ?? 'Não foi possível validar a sessão.');
+    }
+    final user = _decode(response)['user'];
+    return user is Map ? Map<String, dynamic>.from(user) : null;
+  }
+
+  static Future<Map<String, dynamic>> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    return _authenticateEditorial('/api/v1/editorial/login', <String, dynamic>{
+      'email': email.trim().toLowerCase(),
+      'password': password,
+    });
+  }
+
+  static Future<Map<String, dynamic>> registerWithEmail({
+    required String email,
+    required String password,
+    required String displayName,
+    String? ownerSetupCode,
+  }) async {
+    final payload = <String, dynamic>{
+      'email': email.trim().toLowerCase(),
+      'password': password,
+      'displayName': displayName.trim(),
+      if (ownerSetupCode != null && ownerSetupCode.trim().isNotEmpty)
+        'ownerSetupCode': ownerSetupCode.trim(),
+    };
+    return _authenticateEditorial('/api/v1/editorial/register', payload);
+  }
+
+  static Future<Map<String, dynamic>> _authenticateEditorial(
+    String path,
+    Map<String, dynamic> payload,
+  ) async {
+    if (!isConfigured) throw StateError('O servidor de autenticação não está configurado.');
+    final response = await http.post(
+      _uri(path),
+      headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 25));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível autenticar a conta.');
+    }
+    await _storeAuthTokens(body);
+    return body;
+  }
+
+  static Future<void> _storeAuthTokens(Map<String, dynamic> body) async {
+    final userToken = body['sessionToken'];
+    final editorialToken = body['editorialToken'];
+    if (userToken is! String || userToken.length < 32 ||
+        editorialToken is! String || editorialToken.length < 32) {
+      throw StateError('O servidor não devolveu as duas sessões necessárias.');
+    }
+    await _secureStorage.write(key: _sessionKey, value: userToken);
+    await _secureStorage.write(key: _editorialSessionKey, value: editorialToken);
+  }
+
+  static Future<void> _clearExpiredSessions() async {
+    await _secureStorage.delete(key: _sessionKey);
+    await _secureStorage.delete(key: _editorialSessionKey);
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchCommunityFeed({int limit = 40}) async {
+    if (!isConfigured) return const <Map<String, dynamic>>[];
+    final response = await http.get(
+      _uri('/api/v1/feed').replace(queryParameters: {'limit': '$limit'}),
+      headers: const {'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 15));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar o feed da comunidade.');
+    }
+    final posts = body['posts'];
+    if (posts is! List) return const <Map<String, dynamic>>[];
+    return posts.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+  }
+
+  /// Loads the authenticated author's own posts from D1.
+  static Future<List<Map<String, dynamic>>> fetchMyCommunityPosts() async {
+    if (!isConfigured || !await hasEditorialSession) {
+      return const <Map<String, dynamic>>[];
+    }
+    try {
+      final headers = await editorialAuthorizationHeaders();
+      final response = await http.get(
+        _uri('/api/v1/posts'),
+        headers: {...headers, 'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 15));
+      final body = _decode(response);
+      if (response.statusCode == 401) {
+        await _clearExpiredSessions();
+        return const <Map<String, dynamic>>[];
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return const <Map<String, dynamic>>[];
+      }
+      final posts = body['posts'];
+      if (posts is! List) return const <Map<String, dynamic>>[];
+      return posts
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+    } catch (_) {
+      // The public feed remains usable when this private endpoint is offline.
+      return const <Map<String, dynamic>>[];
+    }
+  }
+
+  static Future<Map<String, dynamic>> createCommunityPost({
+    required String title,
+    required String summary,
+    required String content,
+    required String visibility,
+    String postType = 'article',
+    String contentFormat = 'plain',
+    String category = 'Geral',
+    String? imageData,
+    String? imageContentType,
+  }) async {
+    final headers = await editorialAuthorizationHeaders();
+    final payload = <String, dynamic>{
+      'title': title, 'summary': summary, 'content': content,
+      'visibility': visibility, 'postType': postType,
+      'contentFormat': contentFormat, 'category': category, 'status': 'published',
+      if (imageData != null) 'imageData': imageData,
+      if (imageContentType != null) 'imageContentType': imageContentType,
+    };
+    final response = await http.post(
+      _uri('/api/v1/posts'),
+      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 35));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'O servidor não conseguiu publicar o artigo.');
+    }
+    final post = body['post'];
+    if (post is! Map) throw StateError('O servidor não devolveu o artigo publicado.');
+    return Map<String, dynamic>.from(post);
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchPostComments(String postId) async {
+    final response = await http.get(_uri('/api/v1/posts/$postId/comments'), headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 12));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar os comentários.');
+    }
+    final comments = body['comments'];
+    if (comments is! List) return const <Map<String, dynamic>>[];
+    return comments.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
+  }
+
+  static Future<void> addPostComment(String postId, String value) async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(
+      _uri('/api/v1/posts/$postId/comments'),
+      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'body': value}),
+    ).timeout(const Duration(seconds: 15));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível enviar o comentário.');
+    }
+  }
+
+  static Future<bool> togglePostLike(String postId) async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(_uri('/api/v1/posts/$postId/like'), headers: headers)
+        .timeout(const Duration(seconds: 15));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível atualizar o gosto.');
+    }
+    return body['liked'] == true;
+  }
+
+  static Future<bool> getPostLikeState(String postId) async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.get(_uri('/api/v1/posts/$postId/like'), headers: headers)
+        .timeout(const Duration(seconds: 12));
+    final body = _decode(response);
+    if (response.statusCode == 401) { await _clearExpiredSessions(); return false; }
+    if (response.statusCode < 200 || response.statusCode >= 300) return false;
+    return body['liked'] == true;
+  }
+
+  static Future<void> repostCommunityPost(String postId) async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(_uri('/api/v1/posts/$postId/repost'), headers: headers)
+        .timeout(const Duration(seconds: 15));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível republicar o artigo.');
+    }
+  }
+
+  static Future<void> recordCommunityPostView(String postId) async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(_uri('/api/v1/posts/$postId/view'), headers: headers)
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode < 200 || response.statusCode >= 300) return;
+  }
+
+  static Future<void> subscribeToAuthor(String authorId) async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(_uri('/api/v1/authors/$authorId/subscribe'), headers: headers)
+        .timeout(const Duration(seconds: 12));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível seguir o autor.');
+    }
   }
 
   /// Dados por utilizador para sincronizar comentários/reação entre os
@@ -51,7 +291,7 @@ class BrowseItCloudSync {
       headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 10));
     if (response.statusCode == 401) {
-      await _secureStorage.delete(key: _sessionKey);
+      await _clearExpiredSessions();
       return null;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) return null;
@@ -73,7 +313,7 @@ class BrowseItCloudSync {
       body: jsonEncode({'data': data}),
     ).timeout(const Duration(seconds: 10));
     if (response.statusCode == 401) {
-      await _secureStorage.delete(key: _sessionKey);
+      await _clearExpiredSessions();
       return false;
     }
     return response.statusCode >= 200 && response.statusCode < 300;
@@ -111,11 +351,7 @@ class BrowseItCloudSync {
     if (response.statusCode != 200) {
       throw StateError(body['error']?.toString() ?? 'O servidor não aceitou a conta Google.');
     }
-    final token = body['sessionToken'];
-    if (token is! String || token.length < 32) {
-      throw StateError('O servidor não devolveu uma sessão válida.');
-    }
-    await _secureStorage.write(key: _sessionKey, value: token);
+    await _storeAuthTokens(body);
   }
 
   /// Agenda a cópia completa do JSON depois de alterações locais, agrupando
@@ -169,7 +405,7 @@ class BrowseItCloudSync {
         .timeout(const Duration(seconds: 25));
 
     if (response.statusCode == 401) {
-      await _secureStorage.delete(key: _sessionKey);
+      await _clearExpiredSessions();
       return;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -181,20 +417,27 @@ class BrowseItCloudSync {
     _syncDebounce?.cancel();
     _syncDebounce = null;
     _syncQueued = false;
-    final token = await _secureStorage.read(key: _sessionKey);
-    if (token != null && token.isNotEmpty && isConfigured) {
-      try {
-        await http
-            .post(
-              _uri('/api/v1/auth/logout'),
-              headers: {'Authorization': 'Bearer $token'},
-            )
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // A sessão local deve ser removida mesmo sem rede.
+    final userToken = await _secureStorage.read(key: _sessionKey);
+    final editorialToken = await _secureStorage.read(key: _editorialSessionKey);
+    if (isConfigured) {
+      if (userToken != null && userToken.isNotEmpty) {
+        try {
+          await http.post(
+            _uri('/api/v1/auth/logout'),
+            headers: {'Authorization': 'Bearer $userToken'},
+          ).timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+      if (editorialToken != null && editorialToken.isNotEmpty) {
+        try {
+          await http.post(
+            _uri('/api/v1/editorial/logout'),
+            headers: {'Authorization': 'Bearer $editorialToken'},
+          ).timeout(const Duration(seconds: 8));
+        } catch (_) {}
       }
     }
-    await _secureStorage.delete(key: _sessionKey);
+    await _clearExpiredSessions();
   }
 
   static Map<String, dynamic> _decode(http.Response response) {

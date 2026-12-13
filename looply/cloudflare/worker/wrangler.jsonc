@@ -6,7 +6,9 @@
   "workers_dev": true,
   "vars": {
     "GOOGLE_WEB_CLIENT_ID": "PASTE_WEB_CLIENT_ID_HERE",
-    "ALLOWED_ORIGIN": "*"
+    "ALLOWED_ORIGIN": "*",
+    "NEWS_RSS_BATCH_SIZE": "2",
+    "NEWS_OPML_IMPORT_CHUNK_SIZE": "35"
   },
   "d1_databases": [
     {
@@ -15,5 +17,10 @@
       "database_id": "REPLACE_WITH_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  }
 }

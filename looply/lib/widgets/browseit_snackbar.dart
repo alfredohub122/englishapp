@@ -11,6 +11,30 @@ Timer? _dismissTimer;
 /// Exibe avisos globais no topo, em superfície translúcida e arredondada.
 /// Mantém a duração e a ação da SnackBar original para os chamadores atuais.
 void showBrowseItSnackbar(BuildContext context, SnackBar snackBar) {
+  _showBrowseItToast(
+    context,
+    content: snackBar.content,
+    action: snackBar.action,
+    duration: snackBar.duration,
+  );
+}
+
+/// Lightweight variant for callers that also import UI packages which expose
+/// a different SnackBar class. It avoids cross-package SnackBar type clashes.
+void showBrowseItToast(
+  BuildContext context,
+  Widget content, {
+  Duration duration = const Duration(seconds: 4),
+}) {
+  _showBrowseItToast(context, content: content, action: null, duration: duration);
+}
+
+void _showBrowseItToast(
+  BuildContext context, {
+  required Widget content,
+  required SnackBarAction? action,
+  required Duration duration,
+}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   _dismissTimer?.cancel();
@@ -40,8 +64,8 @@ void showBrowseItSnackbar(BuildContext context, SnackBar snackBar) {
           child: _BrowseItToast(
             background: background,
             foreground: foreground,
-            content: snackBar.content,
-            action: snackBar.action,
+            content: content,
+            action: action,
             onDismiss: () {
               if (_activeEntry == entry) {
                 _activeEntry = null;
@@ -58,7 +82,7 @@ void showBrowseItSnackbar(BuildContext context, SnackBar snackBar) {
   });
   _activeEntry = entry;
   overlay.insert(entry);
-  _dismissTimer = Timer(snackBar.duration, () {
+  _dismissTimer = Timer(duration, () {
     if (_activeEntry == entry && entry.mounted) {
       entry.remove();
       entry.dispose();

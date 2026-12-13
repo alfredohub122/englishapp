@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../theme.dart';
 import 'app_svg_icon.dart';
@@ -71,10 +72,15 @@ class _QualityNetworkImageState extends State<QualityNetworkImage> {
       return file.existsSync() ? FileImage(file) : null;
     }
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return NetworkImage(uri.toString(), headers: const <String, String>{
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-        'Accept': 'image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
-      });
+      return CachedNetworkImageProvider(
+        uri.toString(),
+        maxWidth: 1600,
+        maxHeight: 1600,
+        headers: const <String, String>{
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          'Accept': 'image/webp,image/avif,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
+        },
+      );
     }
     // Local paths created by the image picker are accepted as well.
     if (uri.scheme.isEmpty) {

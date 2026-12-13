@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../cloud_sync.dart';
 
 class NewsArticle {
   const NewsArticle({
@@ -15,6 +16,17 @@ class NewsArticle {
     this.content = '',
     this.imageUrl,
     this.publishedAt,
+    this.category,
+    this.language,
+    this.country,
+    this.isCommunityPost = false,
+    this.communityVisibility = 'public',
+    this.communityPostId,
+    this.authorId,
+    this.likeCount = 0,
+    this.commentCount = 0,
+    this.repostCount = 0,
+    this.viewCount = 0,
   });
 
   final String id;
@@ -26,6 +38,17 @@ class NewsArticle {
   final String content;
   final String? imageUrl;
   final DateTime? publishedAt;
+  final String? category;
+  final String? language;
+  final String? country;
+  final bool isCommunityPost;
+  final String communityVisibility;
+  final String? communityPostId;
+  final String? authorId;
+  final int likeCount;
+  final int commentCount;
+  final int repostCount;
+  final int viewCount;
 
   Map<String, dynamic> toMap() => <String, dynamic>{
         'id': id,
@@ -36,6 +59,17 @@ class NewsArticle {
         'content': content,
         'imageUrl': imageUrl,
         'publishedAt': publishedAt?.toIso8601String(),
+        'category': category,
+        'language': language,
+        'country': country,
+        'isCommunityPost': isCommunityPost,
+        'communityVisibility': communityVisibility,
+        'communityPostId': communityPostId,
+        'authorId': authorId,
+        'likeCount': likeCount,
+        'commentCount': commentCount,
+        'repostCount': repostCount,
+        'viewCount': viewCount,
       };
 
   factory NewsArticle.fromMap(Map<String, dynamic> map) => NewsArticle(
@@ -49,34 +83,41 @@ class NewsArticle {
         publishedAt: map['publishedAt'] == null
             ? null
             : DateTime.tryParse(map['publishedAt'].toString()),
+        category: map['category']?.toString(),
+        language: map['language']?.toString(),
+        country: map['country']?.toString(),
+        isCommunityPost: map['isCommunityPost'] == true,
+        communityVisibility: map['communityVisibility']?.toString() ?? 'public',
+        communityPostId: map['communityPostId']?.toString(),
+        authorId: map['authorId']?.toString(),
+        likeCount: (map['likeCount'] as num?)?.toInt() ?? 0,
+        commentCount: (map['commentCount'] as num?)?.toInt() ?? 0,
+        repostCount: (map['repostCount'] as num?)?.toInt() ?? 0,
+        viewCount: (map['viewCount'] as num?)?.toInt() ?? 0,
       );
 }
 
-class _ArticleMetadata {
-  const _ArticleMetadata({this.summary = '', this.imageUrl});
-  final String summary;
-  final String? imageUrl;
-}
-
-/// International news collector backed by GDELT DOC 2.0.
-/// GDELT returns a large, worldwide article list; full article text remains
-/// hosted by the publisher and is never copied into the feed.
+/// News reader backed by the BrowseIt normalized JSON aggregator.
+/// RSS/Atom ingestion and GDELT discovery run on the server, never on the phone.
+/// The Android client only downloads compact article metadata; article bodies
+/// remain on the publisher and are requested only when the user opens a story.
 class NewsService {
   NewsService._();
 
-  /// Bridge to the native on-device RSS generator (OkHttp + Jsoup).
-  static const MethodChannel _nativeRssChannel = MethodChannel('browseit/news_rss');
-
+  static const String _workerUrl = String.fromEnvironment('BROWSEIT_WORKER_URL', defaultValue: 'https://browseit-community.browseit-community.workers.dev');
+  static const String _workerEtagKey = 'browseit_news_worker_etag_v1';
   static const String _gdeltEndpoint = 'https://api.gdeltproject.org/api/v2/doc/doc';
+  // GDELT translates monitored coverage from dozens of languages into English.
+  // Do not restrict sourcelang to English: the query is intentionally multilingual.
   static const String _internationalQuery =
-      'sourcelang:English (international OR global OR geopolitics OR diplomacy OR '
+      '(international OR global OR geopolitics OR diplomacy OR '
       '"United Nations" OR NATO OR G7 OR G20 OR conflict OR war OR election OR '
       '"world economy" OR global markets OR climate OR energy OR technology OR science OR '
       'security OR trade OR sanctions OR migration OR humanitarian OR "foreign policy")';
 
   static const Map<String, String> _headers = <String, String>{
     'User-Agent': 'BrowseIt/1.0 (international news reader)',
-    'Accept': 'application/json, text/html;q=0.8, */*;q=0.5',
+    'Accept': 'application/json, */*;q=0.5',
   };
 
   static const String _feedCacheKey = 'browseit_news_feed_cache_v2';
@@ -90,29 +131,142 @@ class NewsService {
   static DateTime? _lastRequestStartedAt;
   static Future<List<NewsArticle>>? _inFlight;
 
-  static const Set<String> _trustedPublisherDomains = <String>{
-    'reuters.com', 'apnews.com', 'afp.com', 'bbc.com', 'bbc.co.uk', 'cnn.com',
-    'aljazeera.com', 'aljazeera.net', 'theguardian.com', 'nytimes.com',
-    'washingtonpost.com', 'ft.com', 'bloomberg.com', 'wsj.com', 'cnbc.com',
-    'npr.org', 'pbs.org', 'politico.com', 'axios.com', 'thehill.com',
-    'time.com', 'newsweek.com', 'fortune.com', 'marketwatch.com', 'economist.com',
-    'foreignpolicy.com', 'foreignaffairs.com', 'dw.com', 'france24.com',
-    'euronews.com', 'rfi.fr', 'sky.com', 'independent.co.uk', 'telegraph.co.uk',
-    'scmp.com', 'nikkei.com', 'asia.nikkei.com', 'japantimes.co.jp',
-    'channelnewsasia.com', 'straitstimes.com', 'thehindu.com', 'hindustantimes.com',
-    'economictimes.indiatimes.com', 'timesofindia.indiatimes.com', 'koreaherald.com',
-    'koreatimes.co.kr', 'taipeitimes.com', 'taiwannews.com.tw', 'bangkokpost.com',
-    'thenationalnews.com', 'arabnews.com', 'gulfnews.com', 'haaretz.com',
-    'timesofisrael.com', 'middleeasteye.net', 'al-monitor.com', 'iranintl.com',
-    'africanews.com', 'theafricareport.com', 'allafrica.com', 'dailymaverick.co.za',
-    'news24.com', 'businessdailyafrica.com', 'theeastafrican.co.ke',
-    'nature.com', 'science.org', 'sciencemag.org', 'technologyreview.com',
-    'wired.com', 'theverge.com', 'arstechnica.com', 'newscientist.com',
-    'sciencenews.org', 'space.com', 'theconversation.com', 'businessinsider.com',
-    'abcnews.go.com', 'cbsnews.com', 'nbcnews.com', 'voanews.com', 'theatlantic.com',
-  };
 
-  /// Cria uma publicação local. Sem backend de utilizadores configurado,
+  static Future<NewsArticle> publishCommunityPost({
+    required String title,
+    required String summary,
+    required String content,
+    required String visibility,
+    String? imagePath,
+  }) async {
+    String? imageData;
+    String? imageContentType;
+    if (imagePath != null && imagePath.trim().isNotEmpty) {
+      final file = File(imagePath);
+      if (!await file.exists()) {
+        throw StateError('A imagem selecionada já não está disponível. Escolhe-a novamente.');
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 1300000) {
+        throw StateError('A imagem tem de ficar abaixo de 1,3 MB. Escolhe uma imagem mais pequena.');
+      }
+      imageData = base64Encode(bytes);
+      final ext = imagePath.split('.').last.toLowerCase();
+      imageContentType = switch (ext) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'gif' => 'image/gif',
+        _ => 'image/jpeg',
+      };
+    }
+    final raw = await BrowseItCloudSync.createCommunityPost(
+      title: title.trim(),
+      summary: summary.trim(),
+      content: content.trim(),
+      visibility: visibility,
+      postType: 'article',
+      contentFormat: 'plain',
+      category: 'Geral',
+      imageData: imageData,
+      imageContentType: imageContentType,
+    );
+    final article = _parseCommunityPost(raw);
+    await _restorePersistedCache();
+    _cachedArticles = List<NewsArticle>.unmodifiable(
+      _mergeArticles(<NewsArticle>[article, ..._localArticles], _cachedArticles).take(120),
+    );
+    await _persistFeedCache();
+    return article;
+  }
+
+  static Future<bool> toggleCommunityLike(NewsArticle article) async {
+    final postId = article.communityPostId ?? article.id;
+    return BrowseItCloudSync.togglePostLike(postId);
+  }
+
+  static Future<bool> communityLikeState(NewsArticle article) async {
+    return BrowseItCloudSync.getPostLikeState(article.communityPostId ?? article.id);
+  }
+
+  static Future<List<Map<String, dynamic>>> communityComments(NewsArticle article) async {
+    return BrowseItCloudSync.fetchPostComments(article.communityPostId ?? article.id);
+  }
+
+  static Future<void> addCommunityComment(NewsArticle article, String text) async {
+    await BrowseItCloudSync.addPostComment(article.communityPostId ?? article.id, text);
+  }
+
+  static Future<void> repostCommunityArticle(NewsArticle article) async {
+    await BrowseItCloudSync.repostCommunityPost(article.communityPostId ?? article.id);
+  }
+
+  static Future<void> subscribeToCommunityAuthor(NewsArticle article) async {
+    final authorId = article.authorId;
+    if (authorId == null || authorId.isEmpty) throw StateError('O autor desta publicação não está disponível.');
+    await BrowseItCloudSync.subscribeToAuthor(authorId);
+  }
+
+  static NewsArticle _parseCommunityPost(Map<String, dynamic> raw) {
+    final id = raw['id']?.toString() ?? '';
+    final title = raw['title']?.toString() ?? '';
+    final text = raw['content']?.toString() ?? '';
+    final publishedRaw = raw['published_at'];
+    DateTime? publishedAt;
+    if (publishedRaw is num) {
+      publishedAt = DateTime.fromMillisecondsSinceEpoch(publishedRaw.toInt() * 1000, isUtc: true).toLocal();
+    } else if (publishedRaw != null) {
+      publishedAt = DateTime.tryParse(publishedRaw.toString())?.toLocal();
+    }
+    final image = raw['image_url']?.toString();
+    final plain = text.trim();
+    final html = plain.split(RegExp(r'\n{2,}')).map((part) => '<p>${const HtmlEscape().convert(part).replaceAll('\n', '<br>')}</p>').join();
+    return NewsArticle(
+      id: id,
+      title: title,
+      publisher: raw['author_name']?.toString() ?? 'BrowseIt',
+      summary: raw['summary']?.toString() ?? (plain.length > 220 ? '${plain.substring(0, 217)}…' : plain),
+      url: 'browseit://community-post/$id',
+      content: html,
+      imageUrl: image == null || image.isEmpty ? null : image,
+      publishedAt: publishedAt,
+      category: raw['category']?.toString() ?? 'Geral',
+      isCommunityPost: true,
+      communityVisibility: raw['visibility']?.toString() ?? 'public',
+      communityPostId: id,
+      authorId: raw['author_id']?.toString(),
+      likeCount: (raw['like_count'] as num?)?.toInt() ?? 0,
+      commentCount: (raw['comment_count'] as num?)?.toInt() ?? 0,
+      repostCount: (raw['repost_count'] as num?)?.toInt() ?? 0,
+      viewCount: (raw['view_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  static Future<List<NewsArticle>> _fetchCommunityPosts() async {
+    try {
+      final results = await Future.wait<List<Map<String, dynamic>>>([
+        BrowseItCloudSync.fetchCommunityFeed(limit: 50),
+        BrowseItCloudSync.fetchMyCommunityPosts(),
+      ]);
+      final publicPosts = results[0];
+      final ownPosts = results[1];
+      // The public endpoint contains only published public articles. The
+      // authenticated endpoint also returns the author's private entries;
+      // only published private/unlisted entries are merged into this feed.
+      final privatePosts = ownPosts.where((post) =>
+        post['status'] == 'published' && post['visibility'] != 'public'
+      );
+      return <Map<String, dynamic>>[
+        ...publicPosts,
+        ...privatePosts,
+      ].map(_parseCommunityPost)
+       .where((post) => post.id.isNotEmpty && post.title.isNotEmpty)
+       .toList(growable: false);
+    } catch (_) {
+      return const <NewsArticle>[];
+    }
+  }
+
+  /// Cria uma publicação local apenas para o modo offline legado.
   /// esta ação mantém o artigo no dispositivo em vez de simular publicação pública.
   static Future<NewsArticle> publishLocalArticle({
     required String title,
@@ -155,6 +309,9 @@ class NewsService {
   }
 
   static Future<int> recordArticleView(NewsArticle article) async {
+    if (article.isCommunityPost) {
+      try { await BrowseItCloudSync.recordCommunityPostView(article.communityPostId ?? article.id); } catch (_) {}
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final key = 'browseit_news_views_${_stableArticleKey(article.id)}';
@@ -183,6 +340,13 @@ class NewsService {
   /// next bounded update. A network failure never removes previously cached news.
   static Future<List<NewsArticle>> fetchLatest({bool forceRefresh = false}) async {
     await _restorePersistedCache();
+    if (!await BrowseItCloudSync.hasEditorialSession) {
+      _cachedArticles = List<NewsArticle>.unmodifiable(
+        _cachedArticles.where((article) =>
+          !article.isCommunityPost || article.communityVisibility == 'public'
+        ),
+      );
+    }
     final last = _lastSuccessfulFetch;
     if (!forceRefresh && _cachedArticles.isNotEmpty && last != null &&
         DateTime.now().difference(last) < const Duration(minutes: 15)) {
@@ -199,7 +363,7 @@ class NewsService {
     }
 
     _lastRequestStartedAt = DateTime.now();
-    final request = _fetchNativeRssOrGdelt(forceRefresh: forceRefresh);
+    final request = _fetchAllFeeds(forceRefresh: forceRefresh);
     _inFlight = request;
     try {
       final fetched = await request;
@@ -267,6 +431,31 @@ class NewsService {
     }
   }
 
+  static Future<void> clearPrivateCommunityCache() async {
+    await _restorePersistedCache();
+    _cachedArticles = List<NewsArticle>.unmodifiable(
+      _cachedArticles.where((article) =>
+        !article.isCommunityPost || article.communityVisibility == 'public'
+      ),
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_openedArticlesKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final safe = decoded.whereType<Map>()
+              .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
+              .where((article) => !article.isCommunityPost || article.communityVisibility == 'public')
+              .map((article) => article.toMap())
+              .toList(growable: false);
+          await prefs.setString(_openedArticlesKey, jsonEncode(safe));
+        }
+      }
+    } catch (_) {}
+    await _persistFeedCache();
+  }
+
   static Future<void> _persistFeedCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -302,6 +491,19 @@ class NewsService {
           content: old.content,
           imageUrl: fresh.imageUrl ?? old.imageUrl,
           publishedAt: fresh.publishedAt ?? old.publishedAt,
+          category: fresh.category ?? old.category,
+          language: fresh.language ?? old.language,
+          country: fresh.country ?? old.country,
+          isCommunityPost: fresh.isCommunityPost || old.isCommunityPost,
+          communityVisibility: fresh.communityVisibility != 'public'
+              ? fresh.communityVisibility
+              : old.communityVisibility,
+          communityPostId: fresh.communityPostId ?? old.communityPostId,
+          authorId: fresh.authorId ?? old.authorId,
+          likeCount: fresh.likeCount > 0 ? fresh.likeCount : old.likeCount,
+          commentCount: fresh.commentCount > 0 ? fresh.commentCount : old.commentCount,
+          repostCount: fresh.repostCount > 0 ? fresh.repostCount : old.repostCount,
+          viewCount: fresh.viewCount > 0 ? fresh.viewCount : old.viewCount,
         );
       }
     }
@@ -342,6 +544,19 @@ class NewsService {
         content: article.content.isEmpty ? (previous?.content ?? '') : article.content,
         imageUrl: article.imageUrl ?? previous?.imageUrl,
         publishedAt: article.publishedAt ?? previous?.publishedAt,
+        category: article.category ?? previous?.category,
+        language: article.language ?? previous?.language,
+        country: article.country ?? previous?.country,
+        isCommunityPost: article.isCommunityPost || (previous?.isCommunityPost ?? false),
+        communityVisibility: article.communityVisibility != 'public'
+            ? article.communityVisibility
+            : (previous?.communityVisibility ?? 'public'),
+        communityPostId: article.communityPostId ?? previous?.communityPostId,
+        authorId: article.authorId ?? previous?.authorId,
+        likeCount: article.likeCount,
+        commentCount: article.commentCount,
+        repostCount: article.repostCount,
+        viewCount: article.viewCount,
       );
       final values = entries.values.toList(growable: false);
       await prefs.setString(_openedArticlesKey, jsonEncode(values.reversed.take(100).map((item) => item.toMap()).toList()));
@@ -359,6 +574,17 @@ class NewsService {
       content: body,
       imageUrl: article.imageUrl,
       publishedAt: article.publishedAt,
+      category: article.category,
+      language: article.language,
+      country: article.country,
+      isCommunityPost: article.isCommunityPost,
+      communityVisibility: article.communityVisibility,
+      communityPostId: article.communityPostId,
+      authorId: article.authorId,
+      likeCount: article.likeCount,
+      commentCount: article.commentCount,
+      repostCount: article.repostCount,
+      viewCount: article.viewCount,
     );
     await saveOpenedArticle(updated);
   }
@@ -378,61 +604,121 @@ class NewsService {
     return null;
   }
 
-  /// Generates the feed from public news sites directly on the Android
-  /// device. GDELT is kept only as a fallback for unsupported/non-Android
-  /// platforms or when the native crawler cannot extract usable articles.
-  static Future<List<NewsArticle>> _fetchNativeRssOrGdelt({required bool forceRefresh}) async {
-    if (Platform.isAndroid) {
+  static Future<List<NewsArticle>> _fetchAllFeeds({required bool forceRefresh}) async {
+    final results = await Future.wait<List<NewsArticle>>([
+      _fetchAggregatedJsonOrGdelt(forceRefresh: forceRefresh),
+      _fetchCommunityPosts(),
+    ]);
+    final hasEditorialSession = await BrowseItCloudSync.hasEditorialSession;
+    final previous = hasEditorialSession
+        ? _cachedArticles
+        : _cachedArticles.where((article) =>
+            !article.isCommunityPost || article.communityVisibility == 'public'
+          ).toList(growable: false);
+    return _mergeArticles(<NewsArticle>[...results[1], ...results[0]], previous);
+  }
+
+  /// Fetches one normalized JSON document from the BrowseIt Worker.
+  /// When the Worker is not configured, GDELT is the single-request fallback.
+  /// The old on-device HTML crawler is deliberately not invoked here.
+  static Future<List<NewsArticle>> _fetchAggregatedJsonOrGdelt({required bool forceRefresh}) async {
+    final base = _workerUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    if (base.startsWith('https://') && !base.contains('YOUR_SUBDOMAIN')) {
       try {
-        final response = await _nativeRssChannel.invokeMapMethod<String, dynamic>(
-          'generate',
-          <String, Object>{
-            'forceRefresh': forceRefresh,
-            'maxArticles': 120,
-          },
-        );
-
-        final rawArticles = response?['articles'];
-        if (rawArticles is List) {
-          final articles = <NewsArticle>[];
-          for (final raw in rawArticles) {
-            if (raw is! Map) continue;
-            final item = Map<String, dynamic>.from(raw);
-            final title = item['title']?.toString().trim() ?? '';
-            final url = item['url']?.toString().trim() ?? '';
-            if (title.isEmpty || url.isEmpty) continue;
-
-            final image = item['imageUrl']?.toString().trim();
-            final published = item['publishedAt']?.toString().trim();
-            articles.add(NewsArticle(
-              id: item['id']?.toString() ?? url,
-              title: title,
-              publisher: item['publisher']?.toString().trim().isNotEmpty == true
-                  ? item['publisher'].toString().trim()
-                  : 'Notícias',
-              summary: item['summary']?.toString() ?? '',
-              url: url,
-              imageUrl: image == null || image.isEmpty ? null : image,
-              publishedAt: published == null || published.isEmpty
-                  ? null
-                  : DateTime.tryParse(published),
-            ));
+        final preferences = await SharedPreferences.getInstance();
+        final previousEtag = preferences.getString(_workerEtagKey);
+        final uri = Uri.parse('$base/api/v1/news/feed').replace(queryParameters: const <String, String>{
+          'limit': '100',
+        });
+        final headers = <String, String>{..._headers, 'Accept': 'application/json'};
+        // Keep conditional requests even on a manual refresh. A refresh asks
+        // the Worker for the newest version; it does not require downloading
+        // the same JSON payload again when the ETag has not changed.
+        if (previousEtag != null && previousEtag.isNotEmpty) {
+          headers['If-None-Match'] = previousEtag;
+        }
+        final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 14));
+        if (response.statusCode == HttpStatus.notModified) {
+          _lastSuccessfulFetch = DateTime.now();
+          await _persistFeedCache();
+          return _cachedArticles;
+        }
+        if (response.statusCode == HttpStatus.notFound) {
+          return _fetchGdelt();
+        }
+        if (response.statusCode == HttpStatus.ok && response.bodyBytes.length <= 2 * 1024 * 1024) {
+          final etag = response.headers['etag'];
+          if (etag != null && etag.isNotEmpty) {
+            await preferences.setString(_workerEtagKey, etag);
           }
-
-          if (articles.isNotEmpty) {
-            return List<NewsArticle>.unmodifiable(articles);
+          final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+          if (decoded is Map<String, dynamic>) {
+            final rawItems = decoded['items'] ?? decoded['articles'];
+            if (rawItems is List) {
+              // Empty-but-valid feed responses are cached too, so startup does
+              // not repeatedly download the same JSON while catalog import is
+              // still in progress.
+              _lastSuccessfulFetch = DateTime.now();
+              await _persistFeedCache();
+              final articles = <NewsArticle>[];
+              final seen = <String>{};
+              for (final raw in rawItems) {
+                if (raw is! Map) continue;
+                final item = _parseNormalizedArticle(Map<String, dynamic>.from(raw));
+                if (item == null || !seen.add(item.url)) continue;
+                articles.add(item);
+                if (articles.length >= 120) break;
+              }
+              if (articles.isNotEmpty) {
+                articles.sort((a, b) {
+                  final ad = a.publishedAt;
+                  final bd = b.publishedAt;
+                  if (ad == null && bd == null) return 0;
+                  if (ad == null) return 1;
+                  if (bd == null) return -1;
+                  return bd.compareTo(ad);
+                });
+                return List<NewsArticle>.unmodifiable(articles);
+              }
+            }
           }
         }
-      } on PlatformException {
-        // If the native bridge reports an error, keep the existing fallback.
-      } on MissingPluginException {
-        // Tests and non-native runtimes may not register the Android channel.
       } catch (_) {
-        // A blocked publisher must not break the whole news screen.
+        // A configured Worker is the single news transport. On a transient
+        // outage, keep the cache instead of issuing another mobile request to
+        // GDELT and increasing data use.
+        return _cachedArticles;
       }
+      return _cachedArticles;
     }
-
+    // GDELT direct mode is only for installations with no Worker URL.
     return _fetchGdelt();
+  }
+
+  static NewsArticle? _parseNormalizedArticle(Map<String, dynamic> raw) {
+    final title = _plainText(raw['title']?.toString() ?? '');
+    final rawUrl = raw['url']?.toString().trim() ?? '';
+    final uri = Uri.tryParse(rawUrl);
+    if (title.length < 8 || uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+    final url = uri.replace(fragment: '').toString();
+    final imageValue = raw['imageUrl'] ?? raw['image_url'];
+    final publishedValue = raw['publishedAt'] ?? raw['published_at'];
+    return NewsArticle(
+      id: raw['id']?.toString().trim().isNotEmpty == true ? raw['id'].toString() : url,
+      title: title,
+      publisher: raw['publisher']?.toString().trim().isNotEmpty == true
+          ? raw['publisher'].toString().trim()
+          : _publisherName(uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '')),
+      summary: _plainText(raw['summary']?.toString() ?? ''),
+      url: url,
+      imageUrl: imageValue == null || imageValue.toString().trim().isEmpty
+          ? null
+          : _normalizeImageUrl(imageValue.toString(), uri),
+      publishedAt: publishedValue == null ? null : DateTime.tryParse(publishedValue.toString())?.toLocal(),
+      category: raw['category']?.toString(),
+      language: raw['language']?.toString(),
+      country: raw['country']?.toString(),
+    );
   }
 
   static Future<List<NewsArticle>> _fetchGdelt() async {
@@ -440,13 +726,13 @@ class NewsService {
       'query': _internationalQuery,
       'mode': 'ArtList',
       'format': 'json',
-      'maxrecords': '80',
-      'timespan': '7d',
+      'maxrecords': '50',
+      'timespan': '12h',
       'sort': 'DateDesc',
     });
 
     try {
-      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 22));
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
       if (response.statusCode != HttpStatus.ok || response.bodyBytes.length > 4 * 1024 * 1024) {
         return _cachedArticles;
       }
@@ -466,9 +752,7 @@ class NewsService {
         if (articles.length == 250) break;
       }
 
-      // Enrich the first page with publisher-provided descriptions and use
-      // only images that are unlikely to be tiny thumbnails.
-      await _hydrateArticleMetadata(articles.take(3).toList(growable: false), articles);
+      // No publisher HTML requests during feed loading. RSS/GDELT metadata is enough.
       articles.sort((a, b) {
         final ad = a.publishedAt;
         final bd = b.publishedAt;
@@ -490,15 +774,11 @@ class NewsService {
     if (rawTitle.length < 18 || uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
 
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
-    if (_isExcludedDomain(host) || !_isTrustedPublisher(host) || _isLowQualityHeadline(rawTitle)) return null;
+    if (_isExcludedDomain(host) || _isLowQualityHeadline(rawTitle)) return null;
 
     final sourceCountry = raw['sourcecountry']?.toString().trim() ?? '';
-    // The source-country field describes the publisher, not the event location.
-    // Excluding Angola-based publishers keeps the feed from turning local.
-    if (sourceCountry.toLowerCase() == 'angola') return null;
-
     final language = raw['language']?.toString().trim() ?? '';
-    if (language.isNotEmpty && language.toLowerCase() != 'english') return null;
+    // Keep source-country and language metadata instead of dropping non-English editions.
 
     final articleUrl = uri.replace(fragment: '').toString();
     final image = _normalizeImageUrl(raw['socialimage']?.toString(), uri);
@@ -511,11 +791,11 @@ class NewsService {
       url: articleUrl,
       imageUrl: image,
       publishedAt: date,
+      category: _inferArticleCategory(rawTitle),
+      language: language.isEmpty ? null : language,
+      country: sourceCountry.isEmpty ? null : sourceCountry,
     );
   }
-
-  static bool _isTrustedPublisher(String host) =>
-      _trustedPublisherDomains.any((domain) => host == domain || host.endsWith('.$domain'));
 
   static bool _isExcludedDomain(String host) {
     const blocked = <String>{
@@ -524,6 +804,16 @@ class NewsService {
       't.me', 'whatsapp.com', 'threads.net',
     };
     return blocked.any((domain) => host == domain || host.endsWith('.$domain'));
+  }
+
+  static String _inferArticleCategory(String title) {
+    final value = title.toLowerCase();
+    if (RegExp(r'\b(football|soccer|fifa|uefa|premier league|champions league|afcon)\b').hasMatch(value)) return 'sports';
+    if (RegExp(r'\b(technology|artificial intelligence|software|smartphone|cybersecurity|startup)\b').hasMatch(value)) return 'technology';
+    if (RegExp(r'\b(election|parliament|president|government|minister|politics|policy)\b').hasMatch(value)) return 'politics';
+    if (RegExp(r'\b(economy|markets|business|trade|inflation|finance)\b').hasMatch(value)) return 'business';
+    if (RegExp(r'\b(science|research|climate|health|space|environment)\b').hasMatch(value)) return 'science';
+    return 'world';
   }
 
   static bool _isLowQualityHeadline(String title) {
@@ -576,68 +866,6 @@ class NewsService {
         int.parse(match.group(5)!),
         int.parse(match.group(6)!),
       ).toLocal();
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static Future<void> _hydrateArticleMetadata(List<NewsArticle> batch, List<NewsArticle> articles) async {
-    // Only the first three stories are enriched, in a single bounded batch.
-    // GDELT already supplies headline, publisher, date and social image for
-    // the entire 80-result list, so enrichment must not serialize feed load.
-    final group = batch.take(3).toList(growable: false);
-    final updates = await Future.wait<_ArticleMetadata?>(
-      group.map((article) => _fetchArticleMetadata(article.url)),
-    ).timeout(const Duration(seconds: 4), onTimeout: () => List<_ArticleMetadata?>.filled(group.length, null));
-    for (var index = 0; index < group.length; index++) {
-      final metadata = updates[index];
-      if (metadata == null) continue;
-      final articleIndex = articles.indexWhere((item) => item.id == group[index].id);
-      if (articleIndex < 0) continue;
-      final old = articles[articleIndex];
-      articles[articleIndex] = NewsArticle(
-        id: old.id,
-        title: old.title,
-        publisher: old.publisher,
-        summary: metadata.summary.isNotEmpty ? metadata.summary : old.summary,
-        url: old.url,
-        content: old.content,
-        imageUrl: old.imageUrl ?? metadata.imageUrl,
-        publishedAt: old.publishedAt,
-      );
-    }
-  }
-
-  static Future<_ArticleMetadata?> _fetchArticleMetadata(String url) async {
-    try {
-      final response = await http.get(Uri.parse(url), headers: _headers).timeout(const Duration(seconds: 5));
-      if (response.statusCode < 200 || response.statusCode >= 400 || response.bodyBytes.length > 2 * 1024 * 1024) return null;
-      final html = utf8.decode(response.bodyBytes, allowMalformed: true);
-      final baseUri = response.request?.url ?? Uri.parse(url);
-      final description = _firstMeta(html, const <(String, String)>[
-        ('og:description', 'property'),
-        ('description', 'name'),
-        ('twitter:description', 'name'),
-      ]);
-      final candidates = <String?>[
-        _metaContent(html, property: 'og:image'),
-        _metaContent(html, property: 'og:image:secure_url'),
-        _metaContent(html, name: 'twitter:image'),
-        _metaContent(html, name: 'twitter:image:src'),
-        _linkImage(html),
-      ];
-      String? image;
-      final width = int.tryParse(_metaContent(html, property: 'og:image:width') ?? '');
-      final height = int.tryParse(_metaContent(html, property: 'og:image:height') ?? '');
-      for (final candidate in candidates) {
-        final normalized = _normalizeImageUrl(candidate, baseUri);
-        if (normalized == null) continue;
-        if (width != null && width < 720) continue;
-        if (height != null && height < 405) continue;
-        image = normalized;
-        break;
-      }
-      return _ArticleMetadata(summary: _plainText(description ?? ''), imageUrl: image);
     } catch (_) {
       return null;
     }
@@ -740,16 +968,6 @@ class NewsService {
     return false;
   }
 
-  static String? _firstMeta(String html, List<(String, String)> descriptors) {
-    for (final descriptor in descriptors) {
-      final value = descriptor.$2 == 'property'
-          ? _metaContent(html, property: descriptor.$1)
-          : _metaContent(html, name: descriptor.$1);
-      if (value != null && value.trim().isNotEmpty) return value;
-    }
-    return null;
-  }
-
   static String? _metaContent(String html, {String? property, String? name}) {
     final tags = RegExp(r'<meta\b[^>]*>', caseSensitive: false).allMatches(html);
     final key = property ?? name;
@@ -760,16 +978,6 @@ class NewsService {
       if (_htmlAttribute(tag, keyAttribute)?.toLowerCase() != key.toLowerCase()) continue;
       final content = _htmlAttribute(tag, 'content');
       if (content != null && content.trim().isNotEmpty) return _decodeEntities(content.trim());
-    }
-    return null;
-  }
-
-  static String? _linkImage(String html) {
-    final tags = RegExp(r'<link\b[^>]*>', caseSensitive: false).allMatches(html);
-    for (final match in tags) {
-      final tag = match.group(0) ?? '';
-      final rel = _htmlAttribute(tag, 'rel')?.toLowerCase() ?? '';
-      if (rel == 'image_src') return _htmlAttribute(tag, 'href');
     }
     return null;
   }

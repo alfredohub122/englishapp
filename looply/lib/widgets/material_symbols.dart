@@ -53,6 +53,8 @@ class AppIcons {
   static const IconData magnifyingGlass = Symbols.search_rounded;
   static const IconData mapPin = Symbols.location_on_rounded;
   static const IconData menu = Symbols.menu_rounded;
+  static const IconData person = Symbols.person_rounded;
+  static const IconData key = Symbols.key_rounded;
   static const IconData microphone = Symbols.mic_rounded;
   static const IconData moon = Symbols.dark_mode_rounded;
   static const IconData notifications = Symbols.notifications_rounded;

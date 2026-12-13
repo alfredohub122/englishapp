@@ -38,9 +38,9 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
     try {
       final selected = await _picker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 92,
-        maxWidth: 2600,
-        maxHeight: 2600,
+        imageQuality: 78,
+        maxWidth: 1600,
+        maxHeight: 1600,
       );
       if (selected == null || !mounted) return;
       final support = await getApplicationSupportDirectory();
@@ -97,19 +97,20 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
     }
     setState(() => _publishing = true);
     try {
-      final article = await NewsService.publishLocalArticle(
+      final article = await NewsService.publishCommunityPost(
         title: _makeTitle(content),
         summary: _makeSummary(normalized),
         content: content,
-        imageUrl: _imagePath == null ? null : Uri.file(_imagePath!).toString(),
+        visibility: _visibility == 'Privada' ? 'private' : 'public',
+        imagePath: _imagePath,
       );
       if (!mounted) return;
       Navigator.of(context).pop(article);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         showBrowseItSnackbar(
           context,
-          const SnackBar(content: Text('Não foi possível guardar a publicação.')),
+          SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
         );
       }
     } finally {
@@ -132,8 +133,8 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
               child: Text('Visibilidade', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
             ),
             const SizedBox(height: 10),
-            _visibilityOption(sheetContext, 'global', 'Pública', 'A publicação fica visível no feed local.', 'Pública'),
-            _visibilityOption(sheetContext, 'lock', 'Privada', 'A publicação fica identificada como privada neste dispositivo.', 'Privada'),
+            _visibilityOption(sheetContext, 'global', 'Pública', 'Visível no feed público da comunidade BrowseIt.', 'Pública'),
+            _visibilityOption(sheetContext, 'lock', 'Privada', 'Visível apenas para ti na tua lista de publicações.', 'Privada'),
           ]),
         ),
       ),

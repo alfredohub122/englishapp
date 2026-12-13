@@ -101,6 +101,20 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     } catch (_) {
       // A falha nas preferências nunca deve impedir a leitura da notícia.
     }
+    if (widget.article.isCommunityPost) {
+      try {
+        final remoteComments = await NewsService.communityComments(widget.article);
+        _comments
+          ..clear()
+          ..addAll(remoteComments.map(_LocalArticleComment.fromCommunityMap));
+      } catch (_) {}
+      try { _liked = await NewsService.communityLikeState(widget.article); } catch (_) {}
+      _likes = widget.article.likeCount;
+      _views = await NewsService.articleViews(widget.article);
+      if (mounted) setState(() => _loadingComments = false);
+      return;
+    }
+
     try {
       final remote = await BrowseItCloudSync.readUserData(_cloudNamespace);
       if (remote != null && mounted) {
@@ -127,7 +141,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   }
 
   Future<void> _loadPublisherBody() async {
-    if (widget.article.url.startsWith('browseit://local-news/')) return;
+    if (widget.article.isCommunityPost || widget.article.url.startsWith('browseit://local-news/')) return;
     if (_loadingBody || _fetchedBody != null) return;
     _loadingBody = true;
     if (mounted) setState(() {});
@@ -160,30 +174,49 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     final value = _commentController.text.trim();
     if (value.isEmpty || _savingComment) return;
     FocusScope.of(context).unfocus();
-    setState(() {
-      _savingComment = true;
-      _comments.insert(0, _LocalArticleComment(text: value, createdAt: DateTime.now()));
-      _commentController.clear();
-    });
+    setState(() => _savingComment = true);
     try {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setString(_storageKey, jsonEncode(_comments.map((entry) => entry.toMap()).toList(growable: false)));
-      await BrowseItCloudSync.writeUserData(_cloudNamespace, <String, dynamic>{
-        'comments': _comments.map((entry) => entry.toMap()).toList(growable: false),
-        'liked': _liked,
-        'likes': _likes,
-      });
-    } catch (_) {}
-    if (mounted) setState(() => _savingComment = false);
+      if (widget.article.isCommunityPost) {
+        await NewsService.addCommunityComment(widget.article, value);
+        final remote = await NewsService.communityComments(widget.article);
+        _comments
+          ..clear()
+          ..addAll(remote.map(_LocalArticleComment.fromCommunityMap));
+      } else {
+        _comments.insert(0, _LocalArticleComment(text: value, createdAt: DateTime.now()));
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString(_storageKey, jsonEncode(_comments.map((entry) => entry.toMap()).toList(growable: false)));
+        await BrowseItCloudSync.writeUserData(_cloudNamespace, <String, dynamic>{
+          'comments': _comments.map((entry) => entry.toMap()).toList(growable: false),
+          'liked': _liked,
+          'likes': _likes,
+        });
+      }
+      _commentController.clear();
+    } catch (error) {
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+    } finally {
+      if (mounted) setState(() => _savingComment = false);
+    }
   }
 
   Future<void> _toggleLike() async {
+    if (widget.article.isCommunityPost) {
+      try {
+        final liked = await NewsService.toggleCommunityLike(widget.article);
+        if (!mounted) return;
+        setState(() {
+          _liked = liked;
+          _likes = (_likes + (liked ? 1 : -1)).clamp(0, 1 << 30).toInt();
+        });
+      } catch (error) {
+        if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      }
+      return;
+    }
     final next = !_liked;
     final nextCount = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30).toInt();
-    setState(() {
-      _liked = next;
-      _likes = nextCount;
-    });
+    setState(() { _liked = next; _likes = nextCount; });
     try {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setBool(_reactionKey, next);
@@ -198,16 +231,18 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
   Future<void> _repostArticle() async {
     try {
-      await NewsService.repostLocally(widget.article);
+      if (widget.article.isCommunityPost) {
+        await NewsService.repostCommunityArticle(widget.article);
+        if (!mounted) return;
+        showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Republicação publicada no feed da comunidade.')));
+      } else {
+        await NewsService.repostLocally(widget.article);
+        if (!mounted) return;
+        showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Republicação guardada no teu feed local.')));
+      }
+    } catch (error) {
       if (!mounted) return;
-      showBrowseItSnackbar(context, 
-        const flutter_material.SnackBar(content: Text('Republicação guardada no teu feed local.')),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      showBrowseItSnackbar(context, 
-        const flutter_material.SnackBar(content: Text('Não foi possível republicar esta publicação.')),
-      );
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
     }
   }
 
@@ -304,7 +339,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
   Widget _publisherAvatar(BuildContext context) {
     final uri = Uri.tryParse(widget.article.url);
-    final host = uri?.host;
+    final host = widget.article.isCommunityPost || widget.article.url.startsWith('browseit://') ? null : uri?.host;
     final favicon = host == null || host.isEmpty
         ? null
         : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
@@ -365,7 +400,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(width: 34, height: 34, decoration: BoxDecoration(color: surface, shape: BoxShape.circle), child: Center(child: AppSvgIcon('profile', color: muted, size: 19))),
             const SizedBox(width: 11),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_publishedLabel(comment.createdAt), style: TextStyle(color: muted, fontSize: 11)), const SizedBox(height: 4), Text(comment.text, style: TextStyle(color: text, fontSize: 14, height: 1.45))])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [if (comment.authorName.isNotEmpty) Text(comment.authorName, style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w700)), Text(_publishedLabel(comment.createdAt), style: TextStyle(color: muted, fontSize: 11)), const SizedBox(height: 4), Text(comment.text, style: TextStyle(color: text, fontSize: 14, height: 1.45))])),
           ])),
     ]);
   }
@@ -426,8 +461,10 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     final bg = pageBg(context);
     final surface = settingsCardColor(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final articleBody = article.content.trim().length >= 240
+    final articleBody = article.isCommunityPost
         ? article.content
+        : article.content.trim().length >= 240
+            ? article.content
         : ((_fetchedBody ?? article.content).trim().length >= 240
             ? (_fetchedBody ?? article.content)
             : article.summary);
@@ -482,7 +519,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
                 const SizedBox(height: 2),
                 Text(article.url.startsWith('browseit://local-news/') ? '@browseit' : '@${Uri.tryParse(article.url)?.host ?? article.publisher}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12.5)),
               ])),
-              if (!article.url.startsWith('browseit://local-news/'))
+              if (!article.isCommunityPost && !article.url.startsWith('browseit://local-news/'))
                 GestureDetector(
                   onTap: () => openOrbitTab(context, article.url, title: article.publisher),
                   child: Container(
@@ -684,12 +721,30 @@ class _BottomAction extends StatelessWidget {
 }
 
 class _LocalArticleComment {
-  const _LocalArticleComment({required this.text, required this.createdAt});
+  const _LocalArticleComment({required this.text, required this.createdAt, this.authorName = ''});
   final String text;
   final DateTime createdAt;
-  Map<String, dynamic> toMap() => <String, dynamic>{'text': text, 'createdAt': createdAt.toIso8601String()};
+  final String authorName;
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+    'text': text, 'createdAt': createdAt.toIso8601String(), 'authorName': authorName,
+  };
+
   factory _LocalArticleComment.fromMap(Map<String, dynamic> map) => _LocalArticleComment(
         text: map['text']?.toString() ?? '',
         createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? '') ?? DateTime.now(),
+        authorName: map['authorName']?.toString() ?? '',
       );
+
+  factory _LocalArticleComment.fromCommunityMap(Map<String, dynamic> map) {
+    final rawDate = map['created_at'];
+    final date = rawDate is num
+        ? DateTime.fromMillisecondsSinceEpoch(rawDate.toInt() * 1000, isUtc: true).toLocal()
+        : DateTime.tryParse(rawDate?.toString() ?? '')?.toLocal() ?? DateTime.now();
+    return _LocalArticleComment(
+      text: map['body']?.toString() ?? '',
+      authorName: map['author_name']?.toString() ?? 'Utilizador',
+      createdAt: date,
+    );
+  }
 }
