@@ -291,14 +291,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final searchController = TextEditingController();
     final query = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.38),
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => BrowseItModalSheet(
+        showHandle: false,
+        child: Padding(
         padding: EdgeInsets.fromLTRB(
           18, 12, 18, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
         ),
@@ -329,7 +328,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           const SizedBox(height: 12),
           _NexaTextAction(label: 'Pesquisar', primary: true, onTap: () => Navigator.of(sheetContext).pop(searchController.text)),
         ]),
-      ),
+      )),
     );
     searchController.dispose();
     if (query == null || query.trim().isEmpty || !mounted) return;
@@ -338,12 +337,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     if (matches.isEmpty) return;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.38),
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SizedBox(
+      builder: (sheetContext) => BrowseItModalSurface(
+        safeArea: false,
+        child: SizedBox(
         height: MediaQuery.sizeOf(sheetContext).height * .66,
         child: Column(children: [
           const SizedBox(height: 12),
@@ -359,7 +359,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             itemBuilder: (ctx, index) => SelectableText(matches[index].text, style: TextStyle(color: mainText(ctx), fontSize: 13.5, height: 1.45)),
           )),
         ]),
-      ),
+      )),
     );
   }
 
@@ -367,14 +367,20 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final saved = await _historyFuture;
     if (!mounted) return;
     final controller = TextEditingController();
-    final selected = await showGeneralDialog<Map<String, dynamic>>(
+    final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Fechar pesquisa',
-      barrierColor: Colors.black.withOpacity(.35),
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(.40),
+      builder: (dialogContext) => FractionallySizedBox(
+        heightFactor: .94,
+        child: BrowseItModalSurface(
+          backgroundColor: pageBg(dialogContext),
+          safeArea: false,
+          child: StatefulBuilder(
+            builder: (dialogContext, setDialogState) {
           final query = controller.text.trim().toLowerCase();
           final matches = saved.where((item) {
             final title = item['title']?.toString().toLowerCase() ?? '';
@@ -384,10 +390,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                 : '';
             return query.isEmpty || title.contains(query) || content.contains(query);
           }).toList(growable: false);
-          return Material(
-            color: pageBg(dialogContext),
-            child: SafeArea(
-              child: Column(children: [
+          return SafeArea(
+            child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 4),
+                  child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(dialogContext).withOpacity(.42), borderRadius: BorderRadius.circular(9))),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Row(children: [
@@ -454,13 +462,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                 ),
               ]),
             ),
-          );
-        },
+          },
+        ),
       ),
-      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-        return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: .94, end: 1).animate(curved), child: child));
-      },
+    ),
     );
     controller.dispose();
     if (selected != null && mounted) await _openSavedConversation(selected);
@@ -717,12 +722,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final controller = TextEditingController();
     final url = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.35),
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => BrowseItModalSheet(
+        showHandle: false,
+        child: Padding(
         padding: EdgeInsets.fromLTRB(18, 12, 18, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
@@ -733,7 +739,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           const SizedBox(height: 12),
           _NexaTextAction(label: 'Adicionar', primary: true, onTap: () => Navigator.pop(sheetContext, controller.text.trim())),
         ]),
-      ),
+      )),
     );
     controller.dispose();
     if (url == null || url.trim().isEmpty || !mounted) return;
@@ -749,11 +755,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final pinned = item['pinned'] == true;
     final choice = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.38),
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => BrowseItModalSheet(
+        showHandle: false,
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
@@ -765,7 +772,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           _sheetItem(sheetContext, 'edit', 'Renomear', 'rename'),
           _sheetItem(sheetContext, 'trash', 'Eliminar', 'delete', danger: true),
         ]),
-      ),
+      )),
     );
     if (!mounted || choice == null || id == null) return;
     if (choice == 'open') {
@@ -828,11 +835,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final controller = TextEditingController(text: item['title']?.toString() ?? '');
     final title = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => BrowseItModalSheet(
+        showHandle: false,
+        child: Padding(
         padding: EdgeInsets.fromLTRB(18, 16, 18, 20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
@@ -843,7 +851,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           const SizedBox(height: 12),
           _NexaTextAction(label: 'Guardar', primary: true, onTap: () => Navigator.of(sheetContext).pop(controller.text.trim())),
         ]),
-      ),
+      )),
     );
     controller.dispose();
     if (title == null || title.trim().isEmpty || !mounted) return;
@@ -871,10 +879,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     if (id == null) return;
     final confirm = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => BrowseItModalSheet(
+        showHandle: false,
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
@@ -885,7 +894,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           const SizedBox(height: 16),
           Row(children: [Expanded(child: _NexaTextAction(label: 'Cancelar', onTap: () => Navigator.pop(sheetContext, false))), const SizedBox(width: 10), Expanded(child: _NexaTextAction(label: 'Eliminar', danger: true, onTap: () => Navigator.pop(sheetContext, true)))]),
         ]),
-      ),
+      )),
     );
     if (confirm != true || !mounted) return;
     final prefs = await SharedPreferences.getInstance();
@@ -985,8 +994,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           child: SizedBox(
                             width: 40, height: 40,
                             child: photo != null && photo.startsWith('http')
-                                ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('assets/images/avatar_fallback.png', fit: BoxFit.cover))
-                                : Image.asset('assets/images/avatar_fallback.png', fit: BoxFit.cover),
+                                ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('images/avatar.png', fit: BoxFit.cover))
+                                : Image.asset('images/avatar.png', fit: BoxFit.cover),
                           ),
                         ),
                       ),
@@ -1048,11 +1057,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   Future<void> _showComposerActions() async {
     final action = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: popupSurfaceColor(context),
+      backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withOpacity(.38),
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => BrowseItModalSheet(
+        showHandle: false,
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
@@ -1060,7 +1070,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           _sheetItem(sheetContext, 'folder-open', 'Biblioteca', 'library'),
           _sheetItem(sheetContext, 'settings', 'Personalizar', 'settings'),
         ]),
-      ),
+      )),
     );
     if (!mounted || action == null) return;
     await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
@@ -1347,50 +1357,25 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       barrierLabel: 'Fechar menu',
       barrierColor: Colors.transparent,
       transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        final menuItems = <Widget>[
-          _popupItem(dialogContext, 'new-chat', 'Nova conversa', 'new'),
-          _popupItem(dialogContext, 'pin', _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', 'pin', disabled: _messages.isEmpty),
-          _popupItem(dialogContext, 'search', 'Buscar na conversa', 'search', disabled: _messages.isEmpty),
-          _popupItem(dialogContext, 'share', 'Compartilhar', 'share', disabled: _messages.isEmpty),
-          _popupItem(dialogContext, 'close', 'Fechar o chat', 'close'),
-        ];
-        return Stack(children: [
-          Positioned(
-            left: left, top: top, width: popupWidth,
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                decoration: BoxDecoration(color: popupSurfaceColor(dialogContext), borderRadius: BorderRadius.circular(22), border: Border.all(color: lineColor(dialogContext).withOpacity(.25)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15), blurRadius: 24, offset: const Offset(0, 8))]),
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var index = 0; index < menuItems.length; index++)
-                      Builder(builder: (itemContext) {
-                        final begin = (index * .105).clamp(0.0, .42).toDouble();
-                        final itemAnimation = CurvedAnimation(
-                          parent: animation,
-                          curve: Interval(begin, 1, curve: Curves.easeOutCubic),
-                        );
-                        return FadeTransition(
-                          opacity: itemAnimation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, -.10),
-                              end: Offset.zero,
-                            ).animate(itemAnimation),
-                            child: menuItems[index],
-                          ),
-                        );
-                      }),
-                  ],
-                ),
-              ),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) => Stack(children: [
+        Positioned(
+          left: left, top: top, width: popupWidth,
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              decoration: BoxDecoration(color: popupSurfaceColor(dialogContext), borderRadius: BorderRadius.circular(22), border: Border.all(color: lineColor(dialogContext).withOpacity(.25)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15), blurRadius: 24, offset: const Offset(0, 8))]),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _popupItem(dialogContext, 'new-chat', 'Nova conversa', 'new'),
+              _popupItem(dialogContext, 'pin', _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', 'pin', disabled: _messages.isEmpty),
+              _popupItem(dialogContext, 'search', 'Buscar na conversa', 'search', disabled: _messages.isEmpty),
+              _popupItem(dialogContext, 'share', 'Compartilhar', 'share', disabled: _messages.isEmpty),
+                _popupItem(dialogContext, 'close', 'Fechar o chat', 'close'),
+              ]),
             ),
           ),
-        ]);
-      },
+        ),
+      ]),
       transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
         return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: .85, end: 1).animate(curved), alignment: Alignment.topRight, child: child));

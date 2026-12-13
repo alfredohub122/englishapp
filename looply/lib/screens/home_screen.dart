@@ -337,15 +337,21 @@ class _HomeLandingState extends State<_HomeLanding> {
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: _publishNewsArticle,
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: pillColor(context),
-                                borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Center(
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: pillColor(context),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: AppSvgIcon('edit', size: 18, color: mainText(context)),
+                                ),
                               ),
-                              alignment: Alignment.center,
-                              child: AppSvgIcon('edit', size: 18, color: mainText(context)),
                             ),
                           ),
                         ),
@@ -353,24 +359,18 @@ class _HomeLandingState extends State<_HomeLanding> {
                       ),
                     ),
                   ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        _hasScrolled ? 0 : 18,
-                        18,
-                        _hasScrolled ? 0 : 18,
-                        0,
-                      ),
-                      child: StaggeredTabItem(
-                        active: widget.isActive,
-                        index: 3,
-                        child: NewsFeedSection(
-                        key: _newsFeedKey,
-                        isScrolled: _hasScrolled,
-                        category: _newsCategory,
-                        showCategoryBar: false,
-                      ),
-                      ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      _hasScrolled ? 0 : 18,
+                      18,
+                      _hasScrolled ? 0 : 18,
+                      0,
+                    ),
+                    sliver: NewsFeedSection(
+                      key: _newsFeedKey,
+                      isScrolled: _hasScrolled,
+                      category: _newsCategory,
+                      showCategoryBar: false,
                     ),
                   ),
                   const SliverToBoxAdapter(child: SizedBox(height: 30)),
@@ -414,9 +414,9 @@ class _NewsCategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
       ),
       alignment: Alignment.center,
       padding: EdgeInsets.symmetric(
-        vertical: math.max(0.0, (extent - 38) / 2).toDouble(),
+        vertical: math.max(0.0, (extent - 44) / 2).toDouble(),
       ),
-      child: SizedBox(height: 38, child: child),
+      child: SizedBox(height: 44, child: child),
     );
   }
 
@@ -437,17 +437,13 @@ Future<void> _showAllSitesSheet(BuildContext context) async {
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withOpacity(.54),
     showDragHandle: false,
-    builder: (sheetContext) => LooplyModalSystemBar(
-      navigationBarColor: pageBg(sheetContext),
-      child: FractionallySizedBox(
-        heightFactor: .94,
-        child: Container(
-          decoration: BoxDecoration(
-            color: pageBg(sheetContext),
-            border: Border.all(color: lineColor(sheetContext).withOpacity(.65), width: .8),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-          ),
-          clipBehavior: Clip.antiAlias,
+    builder: (sheetContext) => FractionallySizedBox(
+      heightFactor: .94,
+      child: BrowseItModalSurface(
+        backgroundColor: pageBg(sheetContext),
+        safeArea: false,
+        child: SafeArea(
+          top: false,
           child: Column(
             children: [
               Padding(
@@ -503,9 +499,7 @@ class _PrimaryBottomBar extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 420),
-                    curve: Curves.easeInOutCubicEmphasized,
+                  Positioned(
                     left: slotWidth * safeIndex + (slotWidth - 68) / 2,
                     top: 4,
                     width: 68,
@@ -527,24 +521,10 @@ class _PrimaryBottomBar extends StatelessWidget {
                             child: SizedBox(
                               height: 48,
                               child: Center(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 300),
-                                  reverseDuration: const Duration(milliseconds: 240),
-                                  switchInCurve: Curves.easeInOutCubic,
-                                  switchOutCurve: Curves.easeInOutCubic,
-                                  transitionBuilder: (child, animation) => FadeTransition(
-                                    opacity: animation,
-                                    child: ScaleTransition(
-                                      scale: Tween<double>(begin: .86, end: 1).animate(animation),
-                                      child: child,
-                                    ),
-                                  ),
-                                  child: AppSvgIcon(
-                                    key: ValueKey<String>(i == safeIndex ? items[i].$2 : items[i].$1),
-                                    i == safeIndex ? items[i].$2 : items[i].$1,
-                                    size: 25,
-                                    color: text,
-                                  ),
+                                child: AppSvgIcon(
+                                  i == safeIndex ? items[i].$2 : items[i].$1,
+                                  size: 25,
+                                  color: text,
                                 ),
                               ),
                             ),

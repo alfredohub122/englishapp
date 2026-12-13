@@ -59,6 +59,11 @@
         <item name="android:colorAccent">#0095F6</item>
     </style>
 
+    <style name="LooplyPaperSheetWindowAnimation">
+        <item name="android:windowEnterAnimation">@anim/looply_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/looply_sheet_exit</item>
+    </style>
+
     <style name="LooplyNativePopupWindowAnimation">
         <item name="android:windowEnterAnimation">@anim/looply_popup_enter</item>
         <item name="android:windowExitAnimation">@anim/looply_popup_exit</item>

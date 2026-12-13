@@ -793,6 +793,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             26f,
             "Início",
         )
+        homeButtonIcon.translationY = dp(2).toFloat()
         val home = android.widget.FrameLayout(this).apply {
             contentDescription = "Início"
             isClickable = true
@@ -801,7 +802,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
             addView(homeButtonIcon, android.widget.FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
             setOnClickListener { finishToFlutter("home") }
         }
-        home.translationY = dp(2).toFloat()
         toolbar.addView(home, LinearLayout.LayoutParams(dp(42), dp(46)))
 
         titlePill = LinearLayout(this).apply {
@@ -817,7 +817,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         faviconView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageDrawable(
-                MaterialSymbolsRounded.bitmapDrawable(
+                MaterialSymbolsRounded.svgDrawable(
                     this@OrbitBrowserActivity,
                     "search",
                     secondaryText,
@@ -859,8 +859,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         newTabButton = actionButton("add", "Nova aba") {
             finishToFlutter("newTab")
+        }.also { button ->
+            (button as? ViewGroup)?.getChildAt(0)?.translationY = dp(2).toFloat()
         }
-        newTabButton.translationY = dp(2).toFloat()
         toolbar.addView(newTabButton, LinearLayout.LayoutParams(dp(38), dp(46)))
 
         tabsButton = tabCountButton(tabCount) {
@@ -876,8 +877,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
         // arredondado, mas o botão original da barra não é substituído.
         moreButton = actionButton("more_vert", menuText("options", "More options")) {
             showBrowserPopupMenu(moreButton)
+        }.also { button ->
+            (button as? ViewGroup)?.getChildAt(0)?.translationY = dp(2).toFloat()
         }
-        moreButton.translationY = dp(2).toFloat()
         toolbar.addView(moreButton, LinearLayout.LayoutParams(dp(42), dp(46)))
 
         progress = ProgressBar(
@@ -1389,7 +1391,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 // origin. This preserves same-origin rules and supports local ES
                 // modules, fetch(), IndexedDB and service-worker registration.
                 offlineAssetLoader.shouldInterceptRequest(request.url)?.let { return it }
-
                 if (adBlockEnabled && isBlocked(request.url, request)) {
                     recordBlockedRequest()
                     return WebResourceResponse(
@@ -1968,10 +1969,26 @@ class OrbitBrowserActivity : AppCompatActivity() {
             }
             val card = LinearLayout(this@OrbitBrowserActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(22), dp(20), dp(22), dp(16))
-                background = rounded(surface, 20)
+                setPadding(dp(22), dp(20), dp(22), dp(18))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    val radius = dp(16).toFloat()
+                    setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
+                    setColor(surface)
+                }
                 elevation = dp(18).toFloat()
+                clipToOutline = true
             }
+
+            card.addView(View(this@OrbitBrowserActivity).apply {
+                background = rounded(
+                    if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
+                    99,
+                )
+            }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(18)
+            })
 
             dialogTitle?.takeIf { it.isNotBlank() }?.let { heading ->
                 card.addView(TextView(this@OrbitBrowserActivity).apply {
@@ -2050,11 +2067,13 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 attrs.dimAmount = .34f
                 attributes = attrs
                 setLayout(
-                    (resources.displayMetrics.widthPixels - dp(40)).coerceAtMost(dp(440)),
+                    resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
                     WindowManager.LayoutParams.WRAP_CONTENT,
                 )
-                setGravity(Gravity.CENTER)
-                setWindowAnimations(R.style.LooplyNativePopupWindowAnimation)
+                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                attributes = attributes.apply { y = navigationBarInsetPx() }
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
             }
             return dialog
         }
@@ -2066,7 +2085,28 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun showOrbitBottomSheet(content: View): Dialog {
         val dialog = Dialog(this)
-        dialog.setContentView(content)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                val radius = dp(16).toFloat()
+                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
+                setColor(pageBg)
+            }
+            elevation = dp(16).toFloat()
+            clipToOutline = true
+        }
+        sheet.addView(View(this).apply {
+            background = rounded(if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194), 99)
+        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(16)
+        })
+        (content.parent as? ViewGroup)?.removeView(content)
+        if (content is LinearLayout) content.background = null
+        sheet.addView(content, LinearLayout.LayoutParams(-1, -2))
+        dialog.setContentView(sheet)
         dialog.setCanceledOnTouchOutside(true)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -2075,16 +2115,17 @@ class OrbitBrowserActivity : AppCompatActivity() {
             attrs.dimAmount = .38f
             attributes = attrs
             setLayout(
-                (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(240)),
+                resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
                 WindowManager.LayoutParams.WRAP_CONTENT,
             )
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = dp(10) + navigationBarInsetPx() }
-            setWindowAnimations(R.style.LooplyNativePopupWindowAnimation)
+            attributes = attributes.apply { y = navigationBarInsetPx() }
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
         }
         dialog.show()
         dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels - dp(24)).coerceAtLeast(dp(240)),
+            resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
             WindowManager.LayoutParams.WRAP_CONTENT,
         )
         dialog.window?.setNavigationBarColor(pageBg)
@@ -2246,7 +2287,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 addView(
                     ImageView(this@OrbitBrowserActivity).apply {
                         setImageDrawable(
-                            MaterialSymbolsRounded.bitmapDrawable(
+                            MaterialSymbolsRounded.svgDrawable(
                                 this@OrbitBrowserActivity,
                                 iconName,
                                 secondaryText,
@@ -2278,10 +2319,8 @@ class OrbitBrowserActivity : AppCompatActivity() {
                     action()
                 }
             }
-            // Each option starts just above its resting position and is
-            // revealed sequentially after the popup surface has appeared.
             row.alpha = 0f
-            row.translationY = -dp(7).toFloat()
+            row.translationY = -dp(6).toFloat()
             animatedMenuRows += row
             menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
         }
@@ -2362,33 +2401,18 @@ class OrbitBrowserActivity : AppCompatActivity() {
             if (popupWindowRef === popup) popupWindowRef = null
         }
 
-        val anchorLocation = IntArray(2)
-        anchor.getLocationOnScreen(anchorLocation)
-        val visibleFrame = Rect()
-        anchor.getWindowVisibleDisplayFrame(visibleFrame)
-        val popupX = (anchorLocation[0] + anchor.width - popupWidth)
-            .coerceIn(dp(8), (screenWidth - popupWidth - dp(8)).coerceAtLeast(dp(8)))
-        val preferredY = anchorLocation[1]
-        val popupY = if (preferredY + popupHeight > visibleFrame.bottom) {
-            (anchorLocation[1] + anchor.height - popupHeight).coerceAtLeast(visibleFrame.top)
-        } else {
-            preferredY.coerceAtLeast(visibleFrame.top)
-        }
-        popup.showAtLocation(root, Gravity.TOP or Gravity.LEFT, popupX, popupY)
-        menuItems.post {
-            if (popupWindowRef !== popup || !popup.isShowing) return@post
-            animatedMenuRows.forEachIndexed { index, row ->
-                row.animate().cancel()
-                row.alpha = 0f
-                row.translationY = -dp(7).toFloat()
-                row.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setStartDelay(index * 19L)
-                    .setDuration(138L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
-                    .start()
-            }
+        // Attach the popup to the actual overflow button. A negative vertical
+        // offset aligns its top edge with the anchor while keeping Android's
+        // native PopupWindow placement, clipping and anchor lifecycle handling.
+        popup.showAsDropDown(anchor, 0, -anchor.height, Gravity.END)
+        animatedMenuRows.forEachIndexed { index, row ->
+            row.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(index * 18L)
+                .setDuration(155L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
         }
     }
 
@@ -2531,9 +2555,21 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val divider = if (!dark) Color.rgb(232, 234, 237) else Color.rgb(52, 53, 54)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(surface, 25)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                val radius = dp(16).toFloat()
+                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
+                setColor(surface)
+            }
             clipToOutline = true
         }
+        card.addView(View(this).apply {
+            background = rounded(if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194), 99)
+        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(12)
+            bottomMargin = dp(6)
+        })
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2693,9 +2729,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         actionScroll.addView(actions, android.widget.FrameLayout.LayoutParams(-1, -2))
         card.addView(actionScroll, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(card, ViewGroup.LayoutParams(-1, -2))
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialog.show()
-        val dialogWidth = minOf(dp(560), (resources.displayMetrics.widthPixels * .80f).toInt())
+        val dialogWidth = minOf(dp(560), resources.displayMetrics.widthPixels)
         val maxDialogHeight = (resources.displayMetrics.heightPixels * .82f).toInt()
         card.measure(
             View.MeasureSpec.makeMeasureSpec(dialogWidth, View.MeasureSpec.EXACTLY),
@@ -2704,10 +2738,17 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val dialogHeight = card.measuredHeight.coerceAtLeast(dp(180)).coerceAtMost(maxDialogHeight)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
             setLayout(dialogWidth, dialogHeight)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(.46f)
+            navigationBarColor = surface
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            attributes = attributes.apply { y = navigationBarInsetPx() }
         }
+        dialog.show()
+        dialog.window?.setLayout(dialogWidth, dialogHeight)
         loadContextThumbnail(thumbnailUrl, thumb, dialog, primaryTarget)
     }
 
@@ -2857,9 +2898,21 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val dialog = Dialog(this)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(pageBg, 14)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                val radius = dp(16).toFloat()
+                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
+                setColor(pageBg)
+            }
             clipToOutline = true
         }
+        container.addView(View(this).apply {
+            background = rounded(if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194), 99)
+        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(12)
+            bottomMargin = dp(8)
+        })
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2938,7 +2991,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
         previewWebView = preview
         container.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
-        container.addView(preview, LinearLayout.LayoutParams(-1, dp(480)))
+        val previewHeight = minOf(
+            dp(480),
+            (resources.displayMetrics.heightPixels * .58f).toInt().coerceAtLeast(dp(240)),
+        )
+        container.addView(preview, LinearLayout.LayoutParams(-1, previewHeight))
         dialog.setContentView(container)
         dialog.setOnDismissListener {
             previewWebView?.let { view ->
@@ -2952,17 +3009,19 @@ class OrbitBrowserActivity : AppCompatActivity() {
             }
             previewWebView = null
         }
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialog.show()
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(
-                (resources.displayMetrics.widthPixels * .92f).toInt(),
-                WindowManager.LayoutParams.WRAP_CONTENT,
-            )
+            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
+            setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(.42f)
+            navigationBarColor = pageBg
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            attributes = attributes.apply { y = navigationBarInsetPx() }
         }
+        dialog.show()
+        dialog.window?.setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
 
         val previewBackground = cssColor(pageBg)
         val previewForeground = cssColor(primaryText)
@@ -3566,19 +3625,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
             setPadding(dp(22), dp(18), dp(22), dp(18))
             background = rounded(pageBg, 32)
         }
-        val handle = View(this).apply {
-            background = rounded(
-                if (dark) 0xFF5B5F64.toInt() else 0xFFD0D4D8.toInt(),
-                99
-            )
-        }
-        card.addView(
-            handle,
-            LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(18)
-            }
-        )
 
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3881,11 +3927,15 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * HTTP and HTTPS authentication routes intentionally remain in the active
-     * BrowseIt WebView. Some identity providers may reject embedded user agents
-     * by their own policy; the browser must not silently launch another browser.
-     */
+
+    private fun showNativeInformationDialog(title: String, message: String) {
+        OrbitDialogBuilder()
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(menuText("close", "Close"), null)
+            .show()
+    }
+
     private fun isPassiveMediaRequest(request: WebResourceRequest?): Boolean {
         if (request == null) return false
         val destination = request.requestHeaders.entries
@@ -4007,7 +4057,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val topDrawable = homeButtonIcon.compoundDrawables[1] ?: return
         val tinted = topDrawable.mutate().apply {
             // Use Drawable tint rather than TextView text tint: the Solar home
-            // symbol is a BitmapDrawable attached as a compound drawable.
+            // symbol is an SVG-backed Drawable attached as a compound drawable.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 setTint(color)
             } else {

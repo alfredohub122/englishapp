@@ -324,135 +324,59 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     final anchorContext = _infoButtonKey.currentContext;
     if (anchorContext == null || !mounted) return;
     final anchor = anchorContext.findRenderObject();
-    final overlay = Overlay.of(context, rootOverlay: true).context.findRenderObject();
-    if (anchor is! RenderBox || !anchor.hasSize ||
-        overlay is! RenderBox || !overlay.hasSize) return;
+    final overlay = Overlay.of(context).context.findRenderObject();
+    if (anchor is! RenderBox || overlay is! RenderBox) return;
 
     final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
-    const popupHeight = 138.0;
-    final popupWidth = overlay.size.width < 312
-        ? (overlay.size.width - 24).clamp(180.0, 280.0).toDouble()
-        : 280.0;
-    final maxLeft = (overlay.size.width - popupWidth - 8)
-        .clamp(8.0, double.infinity).toDouble();
-    final left = (topLeft.dx + anchor.size.width - popupWidth)
-        .clamp(8.0, maxLeft).toDouble();
-    final maxTop = (overlay.size.height - popupHeight - 8)
-        .clamp(8.0, double.infinity).toDouble();
-    final top = (topLeft.dy + anchor.size.height + 6)
-        .clamp(8.0, maxTop).toDouble();
+    final bottomRight = anchor.localToGlobal(anchor.size.bottomRight(Offset.zero), ancestor: overlay);
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(topLeft, bottomRight),
+      Offset.zero & overlay.size,
+    );
 
-    await showGeneralDialog<void>(
+    await showMenu<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Fechar informações das extensões',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 190),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        final panelAnimation = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
-        final headingAnimation = CurvedAnimation(
-          parent: animation,
-          curve: const Interval(0, .72, curve: Curves.easeOutCubic),
-        );
-        final descriptionAnimation = CurvedAnimation(
-          parent: animation,
-          curve: const Interval(.18, 1, curve: Curves.easeOutCubic),
-        );
-
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(dialogContext).pop(),
-                child: const SizedBox.expand(),
-              ),
-            ),
-            Positioned(
-              left: left,
-              top: top,
-              width: popupWidth,
-              child: FadeTransition(
-                opacity: panelAnimation,
-                child: ScaleTransition(
-                  alignment: Alignment.topRight,
-                  scale: Tween<double>(begin: .94, end: 1).animate(panelAnimation),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: popupSurfaceColor(dialogContext),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: lineColor(dialogContext).withOpacity(.55)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(
-                            Theme.of(dialogContext).brightness == Brightness.dark ? .40 : .14,
-                          ),
-                          blurRadius: 22,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+      position: position,
+      color: popupSurfaceColor(context),
+      elevation: 12,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: lineColor(context).withOpacity(.55)),
+      ),
+      items: <PopupMenuEntry<void>>[
+        PopupMenuItem<void>(
+          enabled: false,
+          padding: EdgeInsets.zero,
+          height: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    AppSvgIcon('info', size: 24, color: mutedText(context)),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        'Sobre as extensões',
+                        style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
                     ),
-                    padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FadeTransition(
-                          opacity: headingAnimation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, -.10),
-                              end: Offset.zero,
-                            ).animate(headingAnimation),
-                            child: Row(
-                              children: [
-                                AppSvgIcon('info', size: 22, color: mutedText(dialogContext)),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: Text(
-                                    'Sobre as extensões',
-                                    style: TextStyle(
-                                      color: mainText(dialogContext),
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        FadeTransition(
-                          opacity: descriptionAnimation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, -.08),
-                              end: Offset.zero,
-                            ).animate(descriptionAnimation),
-                            child: Text(
-                              'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e a Chrome Web Store não são suportadas nesta versão.',
-                              style: TextStyle(
-                                color: mutedText(dialogContext),
-                                fontSize: 12,
-                                height: 1.45,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e a Chrome Web Store não são suportadas nesta versão.',
+                    style: TextStyle(color: mutedText(context), fontSize: 12, height: 1.45),
                   ),
-                ),
+                ],
               ),
             ),
-          ],
-        );
-      },
-      transitionBuilder: (_, __, ___, child) => child,
+          ),
+        ),
+      ],
     );
   }
 

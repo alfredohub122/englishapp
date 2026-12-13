@@ -46,23 +46,16 @@ flutter:
   uses-material-design: true
 
   assets:
-    # Motion and embedded internal app pages.
-    - assets/animations/
-    - assets/apps/ai_search/
-    - assets/apps/docs/
-    - assets/apps/help_center/
-
-    # Shared icon library: Solar UI, NEXA symbols, favicons and brand SVGs.
-    - assets/icons/solar/
+    - assets/animations/game-illustration-dark-lottie.json
+    - assets/animations/game-illustration-light-lottie.json
+    - assets/animations/analytics-illustration-dark-lottie.json
+    - assets/animations/analytics-illustration-light-lottie.json
+    - assets/icons/svg/solar/
     - assets/icons/nexa/
     - assets/icons/favicons/
     - assets/icons/svg/search-engines/
     - assets/icons/svg/ai-models/
-
-    # Application images and game resources.
-    - assets/images/
-    - assets/images/share/
-    - assets/images/ai_search/
-    - assets/images/providers/search_engines/
     - assets/games/
     - assets/games/covers/
+    - assets/images/looply_icon.png
+    - images/avatar.png

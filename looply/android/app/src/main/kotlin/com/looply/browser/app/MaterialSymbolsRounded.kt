@@ -1,15 +1,14 @@
 package com.looply.browser.app
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.widget.TextView
 import android.view.Gravity
-import android.graphics.Color
 import android.graphics.Typeface
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -23,6 +22,8 @@ import io.flutter.FlutterInjector
  * pelo AppSvgIcon do Flutter.
  */
 internal object MaterialSymbolsRounded {
+    private val svgSourceCache = mutableMapOf<String, String>()
+
     private val solarBySymbol = mapOf(
         "home" to "home-smile-linear",
         "more_vert" to "menu-dots-vertical-bold-duotone",
@@ -120,12 +121,18 @@ internal object MaterialSymbolsRounded {
 
     private fun solarSvg(context: Context, name: String, color: Int): SVG {
         val slug = solarBySymbol[name] ?: "info-circle-linear"
-        val source = try {
-            val lookup = FlutterInjector.instance().flutterLoader()
-                .getLookupKeyForAsset("assets/icons/solar/$slug.svg")
-            context.assets.open(lookup).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } catch (_: Exception) {
-            fallbackSvg(slug)
+        val source = synchronized(svgSourceCache) {
+            svgSourceCache[slug] ?: run {
+                val loaded = try {
+                    val lookup = FlutterInjector.instance().flutterLoader()
+                        .getLookupKeyForAsset("assets/icons/svg/solar/$slug.svg")
+                    context.assets.open(lookup).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } catch (_: Exception) {
+                    fallbackSvg(slug)
+                }
+                svgSourceCache[slug] = loaded
+                loaded
+            }
         }
         val hex = String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
         val tinted = source.replace("currentColor", hex, ignoreCase = true)
@@ -137,37 +144,100 @@ internal object MaterialSymbolsRounded {
         }
     }
 
-    private fun solarBitmap(context: Context, name: String, color: Int, sizePx: Int): Bitmap {
-        val dimension = sizePx.coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(dimension, dimension, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+    private fun solarDrawable(context: Context, name: String, color: Int, sizePx: Int): Drawable {
         val svg = solarSvg(context, name, color)
-        try {
-            svg.documentWidth = dimension.toFloat()
-            svg.documentHeight = dimension.toFloat()
-            svg.renderToCanvas(canvas, RectF(0f, 0f, dimension.toFloat(), dimension.toFloat()))
-        } catch (_: Exception) {
-            // Keep the native browser usable even if an SVG parser rejects a
-            // third-party glyph. This fallback is drawn without asset loading.
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                style = Paint.Style.STROKE
-                strokeWidth = (dimension * .075f).coerceAtLeast(1f)
-                strokeCap = Paint.Cap.ROUND
-            }
-            if (name == "tab" || name == "tabs") {
-                canvas.drawRoundRect(
-                    RectF(dimension * .16f, dimension * .16f, dimension * .84f, dimension * .84f),
-                    dimension * .08f, dimension * .08f, paint
-                )
-            } else {
-                canvas.drawCircle(dimension / 2f, dimension / 2f, dimension * .34f, paint)
-            }
+        return NativeSvgDrawable(svg).apply {
+            val dimension = sizePx.coerceAtLeast(1)
+            setBounds(0, 0, dimension, dimension)
         }
-        return bitmap
     }
 
-    fun glyph(name: String): String = ""
+    private class NativeSvgDrawable(private val svg: SVG) : Drawable() {
+        private val layerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var drawableAlpha = 255
+        private var drawableColorFilter: ColorFilter? = null
+
+        override fun draw(canvas: Canvas) {
+            val area = bounds
+            if (area.isEmpty) return
+            svg.documentWidth = area.width().toFloat()
+            svg.documentHeight = area.height().toFloat()
+            val target = RectF(
+                area.left.toFloat(), area.top.toFloat(),
+                area.right.toFloat(), area.bottom.toFloat(),
+            )
+            try {
+                if (drawableAlpha == 255 && drawableColorFilter == null) {
+                    svg.renderToCanvas(canvas, target)
+                } else {
+                    layerPaint.alpha = drawableAlpha
+                    layerPaint.colorFilter = drawableColorFilter
+                    val save = canvas.saveLayer(
+                        target.left, target.top, target.right, target.bottom, layerPaint,
+                    )
+                    try {
+                        svg.renderToCanvas(canvas, target)
+                    } finally {
+                        canvas.restoreToCount(save)
+                    }
+                }
+            } catch (_: Exception) {
+                // An invalid third-party vector stays invisible rather than
+                // replacing a real UI icon with a misleading placeholder.
+            }
+        }
+
+        override fun setAlpha(alpha: Int) {
+            drawableAlpha = alpha.coerceIn(0, 255)
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            drawableColorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Android graphics APIs")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    private class TabsCounterSvgDrawable(
+        private val icon: Drawable,
+        private val label: String,
+        color: Int,
+    ) : Drawable() {
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+
+        override fun draw(canvas: Canvas) {
+            val area = bounds
+            if (area.isEmpty) return
+            icon.bounds = area
+            icon.draw(canvas)
+            textPaint.textSize = area.width() * if (label.length > 2) .315f else .4074f
+            val baseline = area.exactCenterY() - (textPaint.ascent() + textPaint.descent()) / 2f
+            canvas.drawText(label, area.exactCenterX(), baseline, textPaint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            icon.alpha = alpha
+            textPaint.alpha = alpha.coerceIn(0, 255)
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            icon.colorFilter = colorFilter
+            textPaint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Deprecated in Android graphics APIs")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
 
     fun textView(
         context: Context,
@@ -177,9 +247,7 @@ internal object MaterialSymbolsRounded {
         description: String? = null,
     ): TextView {
         val sizePx = (sizeSp * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-        val drawable = BitmapDrawable(context.resources, solarBitmap(context, name, color, sizePx)).apply {
-            setBounds(0, 0, sizePx, sizePx)
-        }
+        val drawable = solarDrawable(context, name, color, sizePx)
         return TextView(context).apply {
             text = ""
             gravity = Gravity.CENTER
@@ -195,26 +263,22 @@ internal object MaterialSymbolsRounded {
         }
     }
 
-    fun bitmapDrawable(context: Context, name: String, color: Int, sizePx: Int): Drawable =
-        BitmapDrawable(context.resources, solarBitmap(context, name, color, sizePx))
+    fun svgDrawable(context: Context, name: String, color: Int, sizePx: Int): Drawable =
+        solarDrawable(context, name, color, sizePx)
 
     fun menuOptionsDrawable(context: Context, color: Int, sizePx: Int): Drawable =
-        bitmapDrawable(context, "more_vert", color, sizePx)
+        svgDrawable(context, "more_vert", color, sizePx)
 
-    /** Usa um quadrado de contorno simples com a contagem de abas centrada. */
+    /** Desenha o contador como SVG + texto vetorial, sem bitmap intermédio. */
     fun tabsCounterDrawable(context: Context, count: Int, color: Int, sizePx: Int): Drawable {
-        val dimension = sizePx.coerceAtLeast(1)
-        val bitmap = solarBitmap(context, "tab", color, dimension)
-        val canvas = Canvas(bitmap)
         val text = if (count > 99) "99+" else count.toString()
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            textAlign = Paint.Align.CENTER
-            textSize = dimension * if (count > 99) .315f else .4074f
-            typeface = Typeface.DEFAULT_BOLD
+        return TabsCounterSvgDrawable(
+            svgDrawable(context, "tab", color, sizePx),
+            text,
+            color,
+        ).apply {
+            val dimension = sizePx.coerceAtLeast(1)
+            setBounds(0, 0, dimension, dimension)
         }
-        val baseline = dimension / 2f - (paint.ascent() + paint.descent()) / 2f
-        canvas.drawText(text, dimension / 2f, baseline, paint)
-        return BitmapDrawable(context.resources, bitmap)
     }
 }

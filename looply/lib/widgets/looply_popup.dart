@@ -31,7 +31,6 @@ class LooplyPopupMenuButton<T> extends StatefulWidget {
     this.iconColor,
     this.svgIcon = 'more-vertical',
     this.menuWidth = 180,
-    this.buttonChild,
   });
 
   final List<LooplyPopupAction<T>> actions;
@@ -41,7 +40,6 @@ class LooplyPopupMenuButton<T> extends StatefulWidget {
   final Color? iconColor;
   final String svgIcon;
   final double menuWidth;
-  final Widget? buttonChild;
 
   @override
   State<LooplyPopupMenuButton<T>> createState() =>
@@ -94,26 +92,20 @@ class _LooplyPopupMenuButtonState<T> extends State<LooplyPopupMenuButton<T>> {
   Widget build(BuildContext context) {
     return Tooltip(
       message: widget.tooltip,
-      child: widget.buttonChild != null
-          ? GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _togglePopup,
-              child: widget.buttonChild,
-            )
-          : IconButton(
-              onPressed: _togglePopup,
-              tooltip: widget.tooltip,
-              visualDensity: VisualDensity.compact,
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                foregroundColor: widget.iconColor ?? mainText(context),
-                highlightColor: pillColor(context).withOpacity(.75),
-                hoverColor: pillColor(context),
-                padding: const EdgeInsets.all(6),
-                shape: const CircleBorder(),
-              ),
-              icon: AppSvgIcon(widget.svgIcon, size: 24, color: widget.iconColor ?? mainText(context)),
-            ),
+      child: IconButton(
+        onPressed: _togglePopup,
+        tooltip: widget.tooltip,
+        visualDensity: VisualDensity.compact,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          foregroundColor: widget.iconColor ?? mainText(context),
+          highlightColor: pillColor(context).withOpacity(.75),
+          hoverColor: pillColor(context),
+          padding: const EdgeInsets.all(6),
+          shape: const CircleBorder(),
+        ),
+        icon: AppSvgIcon(widget.svgIcon, size: 24, color: widget.iconColor ?? mainText(context)),
+      ),
     );
   }
 }
@@ -138,9 +130,8 @@ class _LooplyPopupOverlay<T> extends StatefulWidget {
 }
 
 class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final AnimationController _itemsController;
   late final Animation<double> _fade;
   late final Animation<double> _scale;
   bool _closing = false;
@@ -164,22 +155,7 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
       reverseCurve: Curves.easeIn,
     );
     _scale = Tween<double>(begin: .90, end: 1).animate(curve);
-
-    // Every option has its own staggered time window. This makes the menu
-    // reveal its rows in a clear top-to-bottom cascade instead of fading all
-    // labels at once when the surface appears.
-    const itemDurationMs = 138;
-    const itemStaggerMs = 19;
-    final itemCount = widget.actions.length;
-    final cascadeDurationMs = (itemDurationMs +
-        math.max(0, itemCount - 1) * itemStaggerMs).toInt();
-    _itemsController = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: cascadeDurationMs),
-    );
-
     _controller.forward();
-    _itemsController.forward();
   }
 
   Future<void> _dismiss({T? selected, bool hasSelection = false}) async {
@@ -194,7 +170,6 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
   @override
   void dispose() {
     _controller.dispose();
-    _itemsController.dispose();
     super.dispose();
   }
 
@@ -269,21 +244,10 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
                           children: [
                             for (var index = 0; index < widget.actions.length; index++) ...[
                               Builder(builder: (itemContext) {
-                                const itemDurationMs = 138.0;
-                                const itemStaggerMs = 19.0;
-                                final totalDurationMs =
-                                    itemDurationMs +
-                                    math.max(0, widget.actions.length - 1) * itemStaggerMs;
-                                final begin = (index * itemStaggerMs) / totalDurationMs;
-                                final end = ((index * itemStaggerMs) + itemDurationMs) /
-                                    totalDurationMs;
+                                final begin = (index * .12).clamp(0.0, .72).toDouble();
                                 final itemAnimation = CurvedAnimation(
-                                  parent: _itemsController,
-                                  curve: Interval(
-                                    begin.clamp(0.0, 1.0).toDouble(),
-                                    end.clamp(0.0, 1.0).toDouble(),
-                                    curve: Curves.easeOutCubic,
-                                  ),
+                                  parent: _controller,
+                                  curve: Interval(begin, 1, curve: Curves.easeOutCubic),
                                 );
                                 return FadeTransition(
                                   opacity: itemAnimation,

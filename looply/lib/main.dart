@@ -1070,15 +1070,42 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
         tabsController.getAppScreen(_screenKeys[_selectedTab]);
     _preferredReturnTabId = null;
 
-    // A seleção de separadores é imediata: não captura screenshots nem usa
-    // Container Transform, fade, slide ou escala entre o separador anterior
-    // e o selecionado. As animações continuam reservadas à abertura/fecho da
-    // grelha, não à alternância entre páginas.
+    final sourceKey = targetTab == null
+        ? null
+        : (_previewKeys[targetTab.id] ?? _cardKeys[targetTab.id]);
+    final sourceRect = sourceKey == null ? null : _rectInOverlay(sourceKey);
+
+    Uint8List? bitmap = targetTab?.thumbnail;
+    if (bitmap == null && targetTab?.kind == TabKind.appScreen) {
+      bitmap = _lastScreenSnapshot;
+    }
+    if (bitmap == null && sourceKey != null) {
+      bitmap = await captureWidgetSnapshot(sourceKey, pixelRatio: 1.1);
+    }
+    if (!mounted) {
+      _morphing = false;
+      return;
+    }
+
+    final imageProvider = bitmap == null ? null : await _prepareSnapshotImage(bitmap);
+    if (!mounted) {
+      _morphing = false;
+      return;
+    }
+
     if (targetTab != null && targetTab.kind != TabKind.appScreen) {
       _ensureBrowserTabMounted(targetTab);
+      // Ao regressar da grelha, o movimento é feito pelo Container Transform.
+      // O fade de navegação normal deve começar já na posição final.
       _browserFadeController.stop();
       _browserFadeController.value = 1;
+      // A abertura já está a ser executada pelo Container Transform. Não
+      // impedir que a Activity Kotlin acrescente uma segunda transição.
       _skipNextNativeEnterAnimation = true;
+      setState(() {
+        _activeBrowserTabId = targetTab.id;
+        _showingTabsGrid = false;
+      });
       tabsController.activate(targetTab.id);
       if (!targetTab.isIncognito) {
         unawaited(SessionStore.instance.saveLastActivity({
@@ -1091,37 +1118,110 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
           'screenIndex': _selectedTab,
         }));
       }
-      setState(() {
-        _activeBrowserTabId = targetTab.id;
-        _showingTabsGrid = false;
-        _morphing = false;
-      });
+
+      // A captura é colocada por cima da grelha antes de montar a WebView.
+      // Assim não há um frame intermédio em que a WebView recém-ativada apareça
+      // sem a imagem do cartão, mantendo exatamente o Container Transform.
+      if (imageProvider != null && sourceRect != null) {
+        _insertSnapshotOverlay(
+          image: imageProvider,
+          from: sourceRect,
+          opening: false,
+        );
+      }
+
       await WidgetsBinding.instance.endOfFrame;
-      if (mounted) setState(() => _skipNextNativeEnterAnimation = false);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) {
+        _removeSnapshotOverlay();
+        _morphing = false;
+        return;
+      }
+
+      if (imageProvider != null && sourceRect != null) {
+        final viewportKey = _browserViewportKeys[targetTab.id];
+        final destination = viewportKey == null
+            ? null
+            : _rectInOverlay(viewportKey);
+        if (destination != null) {
+          final firstLoad = _browserFirstLoads[targetTab.id];
+          final needsInitialCover = targetTab.thumbnail == null &&
+              firstLoad != null &&
+              !firstLoad.isCompleted;
+          await _animateSnapshot(
+            to: destination,
+            keepOverlayAtEnd: needsInitialCover,
+          );
+          if (needsInitialCover) {
+            try {
+              await firstLoad.future.timeout(const Duration(seconds: 5));
+            } on TimeoutException {
+              // A captura continua por um limite curto; a navegação não fica
+              // bloqueada indefinidamente quando o site não responde.
+            }
+            _removeSnapshotOverlay();
+          }
+        } else {
+          _removeSnapshotOverlay();
+        }
+      } else {
+        _removeSnapshotOverlay();
+      }
+
+      if (mounted) {
+        setState(() => _morphing = false);
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) setState(() => _skipNextNativeEnterAnimation = false);
+      }
       return;
     }
 
     if (targetTab != null && targetTab.kind == TabKind.appScreen) {
       var index = _screenKeys.indexOf(targetTab.url);
-      // Compatibilidade com separadores de ecrã gravados por versões antigas.
+      // Compatibilidade com separadores de ecrã 'Jogos' e 'Descobrir' gravados
+      // por versões anteriores: encaminha-os para o Início, já que nenhum dos
+      // dois continua exposto na navegação principal.
       if (index < 0 &&
           (targetTab.url == 'games_screen' || targetTab.url == 'discover_screen')) {
         index = 0;
       }
       if (index >= 0) _selectedTab = index;
     }
-
     unawaited(SessionStore.instance.saveLastActivity({
       'type': 'shell',
       'screenIndex': _selectedTab,
     }));
 
+    if (imageProvider != null && sourceRect != null) {
+      _insertSnapshotOverlay(
+        image: imageProvider,
+        from: sourceRect,
+        opening: false,
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
     setState(() {
       _activeBrowserTabId = null;
       _showingTabsGrid = false;
-      _morphing = false;
     });
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+
+    if (imageProvider != null && sourceRect != null && mounted) {
+      final destination = _rectInOverlay(_repaintKey);
+      if (destination != null) {
+        await _animateSnapshot(to: destination);
+      } else {
+        _removeSnapshotOverlay();
+      }
+    } else {
+      _removeSnapshotOverlay();
+    }
+
+    if (mounted) setState(() => _morphing = false);
   }
+
 
   Future<void> _closeBrowserToHomePreview({
     required String tabId,

@@ -415,14 +415,7 @@ class LocalAiModelsService {
     return desired.clamp(1, cores).toInt();
   }
 
-  static int _threadCountForModel(String modelId, int freeBytes) {
-    final availableThreads = _threadCount(freeBytes);
-    // SmolLM2 360M is small enough to run efficiently on CPU. Limiting it to
-    // two cores avoids Vulkan/driver overhead and CPU oversubscription on
-    // entry-level phones, both of which can delay the first token.
-    if (modelId == 'smollm2_360m') return availableThreads.clamp(1, 2).toInt();
-    return availableThreads;
-  }
+  static int _threadCountForMemory(int freeBytes) => _threadCount(freeBytes);
 
   /// Shorter output budgets reduce long waits on low-memory Android devices.
   static int _generationLimitForMemory(int freeBytes) {
@@ -440,28 +433,11 @@ class LocalAiModelsService {
     return !RegExp(r'\b(explique|explica|detalhe|detalha|desenvolva|desenvolve|crie|criar|escreva|escrever|compare|comparar|analise|analisar|resuma|resumir|passo a passo|completo|completa)\b', caseSensitive: false).hasMatch(value);
   }
 
-  /// Use only the Vulkan layer count recommended by the plugin's hardware
-  /// probe. This avoids forcing unsupported GPUs or unstable driver paths.
-  static int _gpuLayersForMemory(
-    GpuInfo gpu, {
-    required int freeBytes,
-    required int totalBytes,
-  }) {
-    if (!gpu.vulkanSupported || gpu.recommendedGpuLayers <= 0) return 0;
-    final probedFree = gpu.freeRamBytes > 0 && gpu.freeRamBytes < freeBytes
-        ? gpu.freeRamBytes
-        : freeBytes;
-    if (totalBytes < 1024 * _mb || probedFree < 512 * _mb) return 0;
-
-    final recommended = gpu.recommendedGpuLayers.clamp(1, 99).toInt();
-    // Vulkan is used whenever the device reports support. On tighter devices,
-    // only a small number of layers are offloaded; a failed allocation still
-    // falls back to CPU instead of crashing the chat.
-    if (totalBytes < 2048 * _mb || probedFree < 1024 * _mb) return recommended.clamp(1, 8).toInt();
-    if (probedFree < 2 * 1024 * _mb) return recommended.clamp(1, 24).toInt();
-    if (probedFree < 3 * 1024 * _mb) return recommended.clamp(1, 48).toInt();
-    return recommended;
-  }
+  /// Sempre tenta offload completo em todos os modelos, sem decidir pelo
+  /// tamanho/parâmetros do modelo nem pela GPU detetada. O valor 99 pede ao
+  /// llama.cpp para descarregar todas as camadas possíveis; se o dispositivo
+  /// ou driver não suportar Vulkan, o carregamento é repetido em CPU.
+  static const int _gpuLayersForDevice = 99;
 
   static List<ChatMessage> _makeMessages({
     required String prompt,
@@ -582,7 +558,7 @@ class LocalAiModelsService {
         'freeRamMb': freeRam ~/ _mb,
         'totalRamMb': totalRam ~/ _mb,
         'contextTokens': contextSize,
-        'threads': _threadCountForModel(id, freeRam),
+        'threads': _threadCountForMemory(freeRam),
         'gpuLayers': modelAlreadyLoaded ? 'reused-loaded-model' : 'probing',
         'maxTokens': generationLimit,
         'temperature': _samplingTemperature,
@@ -596,25 +572,13 @@ class LocalAiModelsService {
         final file = await modelFile(model);
         if (!await _isValidGguf(file)) throw StateError('O ficheiro do modelo está incompleto ou inválido. Apaga-o e descarrega-o novamente.');
         var controller = LlamaController();
-        GpuInfo? gpuInfo;
-        try {
-          gpuInfo = await controller.detectGpu();
-        } catch (_) {
-          // A falha de deteção Vulkan não impede a execução por CPU.
-        }
-        final gpuLayers = id == 'smollm2_360m' || gpuInfo == null
-            ? 0
-            : _gpuLayersForMemory(
-                gpuInfo,
-                freeBytes: freeRam,
-                totalBytes: totalRam,
-              );
+        final gpuLayers = _gpuLayersForDevice;
         lastGenerationInfo = <String, Object?>{
           'modelId': id,
           'freeRamMb': freeRam ~/ _mb,
           'totalRamMb': totalRam ~/ _mb,
           'contextTokens': contextSize,
-          'threads': _threadCountForModel(id, freeRam),
+          'threads': _threadCountForMemory(freeRam),
           'gpuLayers': gpuLayers,
           'maxTokens': generationLimit,
           'temperature': _samplingTemperature,
@@ -623,20 +587,20 @@ class LocalAiModelsService {
           try {
             await controller.loadModel(
               modelPath: file.path,
-              threads: _threadCountForModel(id, freeRam),
+              threads: _threadCountForMemory(freeRam),
               contextSize: contextSize,
               gpuLayers: gpuLayers,
             );
           } catch (gpuError) {
             if (gpuLayers == 0) rethrow;
-            // Alguns drivers suportam Vulkan, mas falham ao alocar um modelo.
-            // Recria o controlador em CPU para manter a IA funcional.
+            // Se Vulkan não existir ou o driver não alocar o modelo, recria
+            // o controlador em CPU para manter a IA funcional.
             try { await controller.dispose(); } catch (_) {}
             controller = LlamaController();
             try {
               await controller.loadModel(
                 modelPath: file.path,
-                threads: _threadCountForModel(id, freeRam),
+                threads: _threadCountForMemory(freeRam),
                 contextSize: contextSize,
                 gpuLayers: 0,
               );

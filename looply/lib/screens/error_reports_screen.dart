@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/diagnostics_service.dart';
 import '../theme.dart';
+import '../widgets/looply_dialog.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../shell/slide_up_push_route.dart';
@@ -696,28 +697,14 @@ _ReportArea _areaFor(String id) {
 }
 
 Future<bool> _showConfirmSheet(BuildContext context, {required String title, required String message, required String confirmLabel}) async {
-  final result = await showModalBottomSheet<bool>(
+  final result = await showLooplyDialog<bool>(
     context: context,
-    backgroundColor: popupSurfaceColor(context),
-    barrierColor: Colors.black.withOpacity(.38),
-    useSafeArea: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
-        const SizedBox(height: 16),
-        Text(title, style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 7),
-        Text(message, textAlign: TextAlign.center, style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.4)),
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: _ReportTextButton(label: 'Cancelar', onTap: () => Navigator.pop(sheetContext, false))),
-          const SizedBox(width: 10),
-          Expanded(child: _ReportTextButton(label: confirmLabel, primary: true, onTap: () => Navigator.pop(sheetContext, true))),
-        ]),
-      ]),
-    ),
+    title: title,
+    content: Text(message, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+    actions: <LooplyDialogAction<bool>>[
+      const LooplyDialogAction<bool>(label: 'Cancelar', value: false),
+      LooplyDialogAction<bool>(label: confirmLabel, value: true, isPrimary: true),
+    ],
   );
   return result == true;
 }

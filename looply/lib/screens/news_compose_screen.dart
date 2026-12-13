@@ -163,16 +163,16 @@ class _NewsComposeScreenState extends State<NewsComposeScreen> {
               onTap: _publishing ? null : _publish,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                width: 36,
-                height: 36,
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
-                  color: publishBackground.withOpacity(_publishing ? .65 : 1),
-                  shape: BoxShape.circle,
+                  color: publishBackground.withOpacity(_publishing ? .65 : .92),
+                  borderRadius: BorderRadius.circular(9),
                 ),
                 alignment: Alignment.center,
                 child: _publishing
-                    ? SizedBox(width: 17, height: 17, child: BrowseItLoader(size: 17, strokeWidth: 2, color: publishForeground))
-                    : AppSvgIcon('check', size: 19, color: publishForeground),
+                    ? SizedBox(width: 16, height: 16, child: BrowseItLoader(size: 16, strokeWidth: 2, color: publishForeground))
+                    : AppSvgIcon('check', size: 17, color: publishForeground),
               ),
             ),
           ),

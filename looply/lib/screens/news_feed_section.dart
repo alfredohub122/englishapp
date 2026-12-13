@@ -35,11 +35,23 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   bool _loadMoreScheduled = false;
   int _visibleCount = 12;
   String _category = 'Para si';
+  List<NewsArticle>? _cachedSourceArticles;
+  String _cachedCategory = '';
+  List<NewsArticle> _cachedVisibleArticles = const <NewsArticle>[];
 
   static const List<String> _categories = <String>[
     'Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade',
   ];
   String get _activeCategory => widget.category ?? _category;
+
+  List<NewsArticle> get _visibleArticles {
+    if (!identical(_cachedSourceArticles, _articles) || _cachedCategory != _activeCategory) {
+      _cachedSourceArticles = _articles;
+      _cachedCategory = _activeCategory;
+      _cachedVisibleArticles = _articles.where(_matchesCategory).toList(growable: false);
+    }
+    return _cachedVisibleArticles;
+  }
 
   bool _matchesCategory(NewsArticle article) {
     if (_activeCategory == 'Para si') return true;
@@ -92,7 +104,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
 
   void loadMoreIfNeeded() {
     if (!mounted || _loading || _failed || _loadMoreScheduled) return;
-    final total = _articles.where(_matchesCategory).length;
+    final total = _visibleArticles.length;
     if (_visibleCount >= total) return;
     _loadMoreScheduled = true;
     setState(() => _visibleCount = (_visibleCount + 12).clamp(0, total).toInt());
@@ -132,79 +144,146 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-    // O feed é uma timeline, não um card de sites: usa o fundo da página.
     final surface = pageBg(context);
-    final visibleArticles = _articles.where(_matchesCategory).toList(growable: false);
 
     if (_loading && _articles.isEmpty) {
-      return Container(width: double.infinity, color: surface, padding: const EdgeInsets.symmetric(vertical: 35), child: const Center(child: BrowseItLoader(size: 42, strokeWidth: 3.5)));
-    }
-    if (_failed) {
-      return Container(width: double.infinity, color: surface, padding: const EdgeInsets.fromLTRB(18, 22, 18, 18), child: Column(children: [
-        AppSvgIcon('search-engine', size: 25, color: muted), const SizedBox(height: 9),
-        Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4), Text('Verifica a ligação ou tenta atualizar o feed.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
-        const SizedBox(height: 12), TextButton.icon(onPressed: () { setState(() { _loading = true; _failed = false; }); refresh(); }, icon: AppSvgIcon('refresh', size: 22, color: muted), label: Text('Tentar novamente', style: TextStyle(color: text, fontWeight: FontWeight.w500))),
-      ]));
+      return SliverToBoxAdapter(
+        child: Container(
+          width: double.infinity,
+          color: surface,
+          padding: const EdgeInsets.symmetric(vertical: 35),
+          child: const Center(child: BrowseItLoader(size: 42, strokeWidth: 3.5)),
+        ),
+      );
     }
 
-    final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
-    return Container(
-      padding: EdgeInsets.fromLTRB(widget.isScrolled ? 18 : 0, 4, widget.isScrolled ? 18 : 0, 5),
-      decoration: BoxDecoration(color: surface),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (widget.showCategoryBar) SizedBox(height: 38, child: Row(children: [
-          Expanded(child: ListView.separated(
-            scrollDirection: Axis.horizontal, itemCount: _categories.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 2),
-            itemBuilder: (context, index) {
-              final category = _categories[index];
-              return BrowseItCategoryPill(label: category, selected: _activeCategory == category, compact: true, onTap: () => setState(() { _category = category; _visibleCount = 12; }));
-            },
-          )),
-          const SizedBox(width: 7),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _publish,
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: pillColor(context),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: AppSvgIcon('edit', size: 18, color: mainText(context)),
+    if (_failed) {
+      return SliverToBoxAdapter(
+        child: Container(
+          width: double.infinity,
+          color: surface,
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+          child: Column(children: [
+            AppSvgIcon('search-engine', size: 25, color: muted),
+            const SizedBox(height: 9),
+            Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text('Verifica a ligação ou tenta atualizar o feed.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () { setState(() { _loading = true; _failed = false; }); refresh(); },
+              icon: AppSvgIcon('refresh', size: 22, color: muted),
+              label: Text('Tentar novamente', style: TextStyle(color: text, fontWeight: FontWeight.w500)),
             ),
-          ),
-        ])),
-        Divider(height: 1, color: lineColor(context)),
-        Column(children: [
-            if (count == 0) Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
-              const SizedBox(height: 8), TextButton.icon(onPressed: refresh, icon: AppSvgIcon('refresh', size: 22, color: muted), label: Text('Atualizar notícias', style: TextStyle(color: text, fontWeight: FontWeight.w500))),
-            ])) else for (var index = 0; index < count; index++) ...[
-              AnimatedBuilder(
-                animation: bookmarksController,
-                builder: (context, _) => RepaintBoundary(
-                  child: _NewsTile(
-                    key: ValueKey(visibleArticles[index].id),
-                    article: visibleArticles[index],
-                    relativeDate: _relativeDate(visibleArticles[index].publishedAt),
-                    isBookmarked: bookmarksController.contains(visibleArticles[index].url),
-                    onOpen: () => _open(visibleArticles[index]),
-                    onComments: () => _open(visibleArticles[index], comments: true),
-                    onBookmark: () => _toggleBookmark(visibleArticles[index]),
-                    onShare: () => _share(visibleArticles[index]),
-                    onRepost: () => _repost(visibleArticles[index]),
-                  ),
+          ]),
+        ),
+      );
+    }
+
+    final visibleArticles = _visibleArticles;
+    final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
+    final horizontal = widget.isScrolled ? 18.0 : 0.0;
+    final slivers = <Widget>[];
+
+    if (widget.showCategoryBar) {
+      slivers.add(SliverToBoxAdapter(
+        child: Container(
+          color: surface,
+          padding: EdgeInsets.fromLTRB(horizontal, 4, horizontal, 5),
+          child: SizedBox(height: 44, child: Row(children: [
+            Expanded(child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _categories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 2),
+              itemBuilder: (context, index) {
+                final category = _categories[index];
+                return BrowseItCategoryPill(
+                  label: category,
+                  selected: _activeCategory == category,
+                  compact: true,
+                  onTap: () => setState(() { _category = category; _visibleCount = 12; }),
+                );
+              },
+            )),
+            const SizedBox(width: 7),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _publish,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: AppSvgIcon('edit', size: 18, color: mainText(context)),
                 ),
               ),
-              if (index < count - 1) Divider(height: 1, indent: 1, endIndent: 1, color: lineColor(context)),
-            ],
+            ),
+          ])),
+        ),
+      ));
+    }
+
+    slivers.add(SliverToBoxAdapter(
+      child: Container(
+        color: surface,
+        padding: EdgeInsets.symmetric(horizontal: horizontal),
+        child: Divider(height: 1, color: lineColor(context)),
+      ),
+    ));
+
+    if (count == 0) {
+      slivers.add(SliverToBoxAdapter(
+        child: Container(
+          color: surface,
+          padding: EdgeInsets.fromLTRB(horizontal + 18, 20, horizontal + 18, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: refresh,
+              icon: AppSvgIcon('refresh', size: 22, color: muted),
+              label: Text('Atualizar notícias', style: TextStyle(color: text, fontWeight: FontWeight.w500)),
+            ),
           ]),
-      ]),
-    );
+        ),
+      ));
+    } else {
+      slivers.add(SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: horizontal),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              if (index.isOdd) {
+                return Divider(height: 1, indent: 1, endIndent: 1, color: lineColor(context));
+              }
+              final articleIndex = index ~/ 2;
+              final article = visibleArticles[articleIndex];
+              return Container(
+                color: surface,
+                child: AnimatedBuilder(
+                  animation: bookmarksController,
+                  builder: (context, _) => _NewsTile(
+                    key: ValueKey(article.id),
+                    article: article,
+                    relativeDate: _relativeDate(article.publishedAt),
+                    isBookmarked: bookmarksController.contains(article.url),
+                    onOpen: () => _open(article),
+                    onComments: () => _open(article, comments: true),
+                    onBookmark: () => _toggleBookmark(article),
+                    onShare: () => _share(article),
+                    onRepost: () => _repost(article),
+                  ),
+                ),
+              );
+            },
+            childCount: count * 2 - 1,
+            addAutomaticKeepAlives: false,
+            addRepaintBoundaries: true,
+          ),
+        ),
+      ));
+    }
+
+    return SliverMainAxisGroup(slivers: slivers);
   }
 
   Future<void> _share(NewsArticle article) async {
@@ -240,6 +319,7 @@ class _NewsTile extends StatefulWidget {
 
 class _NewsTileState extends State<_NewsTile> {
   bool _liked = false;
+  bool _bookmarked = false;
   bool _faviconFailed = false;
   int _likes = 0;
   int _views = 0;
@@ -247,12 +327,26 @@ class _NewsTileState extends State<_NewsTile> {
   String get _key => base64Url.encode(utf8.encode(widget.article.id)).replaceAll('=', '');
 
   @override
-  void initState() { super.initState(); _restore(); }
+  void initState() {
+    super.initState();
+    _bookmarked = widget.isBookmarked;
+    _restore();
+  }
 
   @override
   void didUpdateWidget(covariant _NewsTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.article.url != widget.article.url) _faviconFailed = false;
+    if (oldWidget.article.url != widget.article.url) {
+      _faviconFailed = false;
+      _bookmarked = widget.isBookmarked;
+    } else if (oldWidget.isBookmarked != widget.isBookmarked) {
+      _bookmarked = widget.isBookmarked;
+    }
+  }
+
+  void _toggleBookmark() {
+    setState(() => _bookmarked = !_bookmarked);
+    widget.onBookmark();
   }
 
   Future<void> _restore() async {
@@ -402,11 +496,11 @@ class _NewsTileState extends State<_NewsTile> {
                             menuWidth: 190,
                             svgIcon: 'more-vertical',
                             actions: <LooplyPopupAction<String>>[
-                              LooplyPopupAction(value: 'bookmark', label: widget.isBookmarked ? 'Remover favorito' : 'Guardar favorito', svgIcon: widget.isBookmarked ? 'bookmark-filled' : 'bookmark'),
+                              LooplyPopupAction(value: 'bookmark', label: _bookmarked ? 'Remover favorito' : 'Guardar favorito', svgIcon: _bookmarked ? 'bookmark-filled' : 'bookmark'),
                               const LooplyPopupAction(value: 'share', label: 'Partilhar', svgIcon: 'share'),
                             ],
                             onSelected: (value) {
-                              if (value == 'bookmark') widget.onBookmark();
+                              if (value == 'bookmark') _toggleBookmark();
                               if (value == 'share') widget.onShare();
                             },
                           ),

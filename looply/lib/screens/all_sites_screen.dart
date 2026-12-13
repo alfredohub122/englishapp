@@ -17,7 +17,6 @@ import '../widgets/looply_dialog.dart';
 import '../widgets/m3_switch.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
-import '../widgets/looply_popup.dart';
 
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
@@ -117,18 +116,16 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
       useSafeArea: true,
       showDragHandle: false,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(.18),
+      barrierColor: Colors.black.withOpacity(.40),
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 340), reverseDuration: Duration(milliseconds: 240)),
-      builder: (sheetContext) => LooplyModalSystemBar(
-        navigationBarColor: pillColor(sheetContext),
-        child: LooplyFloatingModalFrame(
-          margin: EdgeInsets.zero,
-          child: AnimatedPadding(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
-            child: const _AddCustomSiteSheet(),
-          ),
+      builder: (sheetContext) => BrowseItModalSurface(
+        backgroundColor: pillColor(sheetContext),
+        safeArea: false,
+        child: AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+          child: const _AddCustomSiteSheet(),
         ),
       ),
     );
@@ -206,13 +203,21 @@ class _CategorySection extends StatelessWidget {
     final text = mainText(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 11), child: Text(siteCategoryLabel(category), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800))),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: sites.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 9, mainAxisSpacing: 9, mainAxisExtent: 64),
-        itemBuilder: (context, index) {
-          final site = sites[index];
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth < 350 ? 1 : 2;
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: sites.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 9,
+              mainAxisExtent: 64,
+            ),
+            itemBuilder: (context, index) {
+              final site = sites[index];
           final host = Uri.tryParse(site.url)?.host ?? '';
           final asset = faviconAssetForUrl(site.url);
           return Material(
@@ -232,6 +237,8 @@ class _CategorySection extends StatelessWidget {
                 GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onPin(site), child: Padding(padding: const EdgeInsets.all(5), child: AppSvgIcon(isPinned(site) ? 'check' : 'plus', size: 22, color: isPinned(site) ? accentColor(context) : mutedText(context)))),
               ])),
             ),
+          );
+            },
           );
         },
       ),
@@ -394,11 +401,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
 
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
-      decoration: BoxDecoration(
-        color: panel,
-        border: Border.all(color: lineColor(context).withOpacity(.65), width: .8),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-      ),
+      color: panel,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: SafeArea(
         top: false,
@@ -459,13 +462,11 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: Text(appText('site_icon'), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
-                LooplyPopupMenuButton<String>(
+                PopupMenuButton<String>(
                   tooltip: 'Opções do ícone',
-                  menuWidth: 228,
-                  actions: const <LooplyPopupAction<String>>[
-                    LooplyPopupAction<String>(value: 'favicon', label: 'Carregar favicon do site', svgIcon: 'global'),
-                    LooplyPopupAction<String>(value: 'upload', label: 'Carregar ícone do telemóvel', svgIcon: 'upload'),
-                  ],
+                  color: popupSurfaceColor(context),
+                  surfaceTintColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   onSelected: (value) {
                     if (value == 'favicon') {
                       setState(() { _automaticFavicon = true; _pickedIcon = null; });
@@ -474,24 +475,11 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                       _pickIcon();
                     }
                   },
-                  buttonChild: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: settingsCardColor(context),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _automaticFavicon ? 'Favicon' : 'Personalizado',
-                          style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(width: 5),
-                        AppSvgIcon('chevron-down', size: 18, color: muted),
-                      ],
-                    ),
-                  ),
+                  itemBuilder: (menuContext) => [
+                    PopupMenuItem(value: 'favicon', child: Row(children: [AppSvgIcon('global', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar favicon do site')])),
+                    PopupMenuItem(value: 'upload', child: Row(children: [AppSvgIcon('upload', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar ícone do telemóvel')])),
+                  ],
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)), child: Row(mainAxisSize: MainAxisSize.min, children: [Text(_automaticFavicon ? 'Favicon' : 'Personalizado', style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600)), const SizedBox(width: 5), AppSvgIcon('chevron-down', size: 18, color: muted)])),
                 ),
               ]),
               if (_pickedIcon != null)

@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../auth_service.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_loader.dart';
-import '../widgets/brand_svg_icon.dart';
 
 enum _AuthBusy { none, email, google }
 
@@ -150,7 +150,7 @@ class _AuthScreenState extends State<AuthScreen> {
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(color: muted.withOpacity(.85), fontSize: 14),
-            prefixIcon: AppMaterialIcon(icon, size: 18, color: muted),
+            prefixIcon: AppMaterialIcon(icon, size: 20, color: muted),
             suffixIcon: suffixIcon,
             filled: false,
             isCollapsed: false,
@@ -299,7 +299,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           _obscurePassword
                               ? AppIcons.eye
                               : AppIcons.eyeSlash,
-                          size: 18,
+                          size: 20,
                           color: muted,
                         ),
                       ),
@@ -365,10 +365,11 @@ class _AuthScreenState extends State<AuthScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const BrandSvgIcon(
-                                    folder: 'search-engines',
-                                    name: 'google',
-                                    size: 18,
+                                  SvgPicture.asset(
+                                    'assets/icons/svg/ai-models/google.svg',
+                                    width: 18,
+                                    height: 18,
+                                    fit: BoxFit.contain,
                                   ),
                                   const SizedBox(width: 10),
                                   Text(appText('continue_google')),
