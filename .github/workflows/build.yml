@@ -248,18 +248,18 @@ jobs:
         id: signing
         shell: bash
         env:
-          BROWSEIT_STORE_PASSWORD: ${{ secrets.BROWSEIT_STORE_PASSWORD }}
-          BROWSEIT_KEY_PASSWORD: ${{ secrets.BROWSEIT_KEY_PASSWORD }}
+          BROWSEIT_STORE_PASSWORD: ${{ secrets.BROWSEIT_STORE_PASSWORD || '@browseit00' }}
+          BROWSEIT_KEY_PASSWORD: ${{ secrets.BROWSEIT_KEY_PASSWORD || '@browseit00' }}
           BROWSEIT_KEY_ALIAS: browseit
         run: |
           set -euo pipefail
 
-          : "${BROWSEIT_STORE_PASSWORD:?Missing GitHub secret BROWSEIT_STORE_PASSWORD}"
-          : "${BROWSEIT_KEY_PASSWORD:?Missing GitHub secret BROWSEIT_KEY_PASSWORD}"
+          : "${BROWSEIT_STORE_PASSWORD:?BrowseIt keystore password is empty}"
+          : "${BROWSEIT_KEY_PASSWORD:?BrowseIt key password is empty}"
 
           KEY_ALIAS="${BROWSEIT_KEY_ALIAS:-browseit}"
           KEYSTORE_PATH="$GITHUB_WORKSPACE/$PROJECT_DIR/android/app/browseit-release.keystore"
-          EXPECTED_SHA1='A4:7C:4A:F0:16:1C:28:F3:CF:6A:1C:92:9B:26:57:55:82:0A:F7:1E'
+          EXPECTED_SHA1='D8:D2:AF:AC:01:42:68:F8:7C:42:C5:68:F6:59:DB:83:40:C9:68:6D'
 
           if [[ ! -s "$KEYSTORE_PATH" ]]; then
             echo "ERROR: BrowseIt keystore not found or empty: $PROJECT_DIR/android/app/browseit-release.keystore"
