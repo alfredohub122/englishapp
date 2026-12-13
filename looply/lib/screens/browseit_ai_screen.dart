@@ -20,6 +20,7 @@ import '../services/browseit_notifications.dart';
 import '../services/diagnostics_service.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/looply_dialog.dart';
 import '../widgets/looply_loader.dart';
 import '../shell/slide_up_push_route.dart';
 import '../shell/browser_navigation.dart';
@@ -366,6 +367,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   Future<void> _searchSavedConversations() async {
     final saved = await _historyFuture;
     if (!mounted) return;
+
     final controller = TextEditingController();
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
@@ -381,94 +383,208 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           safeArea: false,
           child: StatefulBuilder(
             builder: (dialogContext, setDialogState) {
-          final query = controller.text.trim().toLowerCase();
-          final matches = saved.where((item) {
-            final title = item['title']?.toString().toLowerCase() ?? '';
-            final messages = item['messages'];
-            final content = messages is List
-                ? messages.whereType<Map>().map((m) => m['text']?.toString() ?? '').join(' ').toLowerCase()
-                : '';
-            return query.isEmpty || title.contains(query) || content.contains(query);
-          }).toList(growable: false);
-          return SafeArea(
-            child: Column(children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 4),
-                  child: Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(dialogContext).withOpacity(.42), borderRadius: BorderRadius.circular(9))),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Row(children: [
-                    _NexaPressable(
-                      onTap: () => Navigator.of(dialogContext).pop(),
-                      child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(dialogContext), shape: BoxShape.circle), child: AppSvgIcon('back', size: 20, color: mainText(dialogContext))),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
+              final query = controller.text.trim().toLowerCase();
+              final matches = saved.where((item) {
+                final title = item['title']?.toString().toLowerCase() ?? '';
+                final messages = item['messages'];
+                final content = messages is List
+                    ? messages
+                        .whereType<Map>()
+                        .map((message) => message['text']?.toString() ?? '')
+                        .join(' ')
+                        .toLowerCase()
+                    : '';
+                return query.isEmpty ||
+                    title.contains(query) ||
+                    content.contains(query);
+              }).toList(growable: false);
+
+              return SafeArea(
+                top: true,
+                bottom: true,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 4),
                       child: Container(
-                        height: 44,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(color: settingsCardColor(dialogContext), borderRadius: BorderRadius.circular(999)),
-                        child: Row(children: [
-                          AppSvgIcon('search', size: 19, color: mutedText(dialogContext)),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: TextField(
-                              controller: controller,
-                              autofocus: true,
-                              onChanged: (_) => setDialogState(() {}),
-                              style: TextStyle(color: mainText(dialogContext), fontSize: 15),
-                              decoration: InputDecoration(border: InputBorder.none, hintText: 'Pesquisar conversas', hintStyle: TextStyle(color: mutedText(dialogContext), fontSize: 15), isDense: true),
-                            ),
-                          ),
-                          if (controller.text.isNotEmpty)
-                            _NexaPressable(onTap: () { controller.clear(); setDialogState(() {}); }, child: AppSvgIcon('close', size: 18, color: mutedText(dialogContext))),
-                        ]),
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: mutedText(dialogContext).withOpacity(.42),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
                       ),
                     ),
-                  ]),
-                ),
-                Expanded(
-                  child: matches.isEmpty
-                      ? Center(child: Text(saved.isEmpty ? 'Sem conversas guardadas' : 'Nenhuma conversa encontrada', style: TextStyle(color: mutedText(dialogContext), fontSize: 14)))
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
-                          itemCount: matches.length,
-                          itemBuilder: (ctx, index) {
-                            final item = matches[index];
-                            final title = item['title']?.toString().trim();
-                            final messages = item['messages'];
-                            final preview = messages is List && messages.isNotEmpty && messages.last is Map
-                                ? ((messages.last as Map)['text']?.toString() ?? '')
-                                : '';
-                            return _NexaPressable(
-                              onTap: () => Navigator.of(dialogContext).pop(item),
-                              scale: .985,
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                                decoration: BoxDecoration(color: pillColor(dialogContext), borderRadius: BorderRadius.circular(14)),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(title == null || title.isEmpty ? 'Conversa' : title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(dialogContext), fontSize: 14.5, fontWeight: FontWeight.w600)),
-                                  if (preview.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(dialogContext), fontSize: 12, height: 1.35)),
-                                  ],
-                                ]),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: Row(
+                        children: [
+                          _NexaPressable(
+                            onTap: () => Navigator.of(dialogContext).pop(),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: settingsCardColor(dialogContext),
+                                shape: BoxShape.circle,
                               ),
-                            );
-                          },
-                        ),
+                              child: AppSvgIcon(
+                                'back',
+                                size: 20,
+                                color: mainText(dialogContext),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                color: settingsCardColor(dialogContext),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                children: [
+                                  AppSvgIcon(
+                                    'search',
+                                    size: 19,
+                                    color: mutedText(dialogContext),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: controller,
+                                      autofocus: true,
+                                      onChanged: (_) => setDialogState(() {}),
+                                      style: TextStyle(
+                                        color: mainText(dialogContext),
+                                        fontSize: 15,
+                                      ),
+                                      decoration: InputDecoration(
+                                        border: InputBorder.none,
+                                        hintText: 'Pesquisar conversas',
+                                        hintStyle: TextStyle(
+                                          color: mutedText(dialogContext),
+                                          fontSize: 15,
+                                        ),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  if (controller.text.isNotEmpty)
+                                    _NexaPressable(
+                                      onTap: () {
+                                        controller.clear();
+                                        setDialogState(() {});
+                                      },
+                                      child: AppSvgIcon(
+                                        'close',
+                                        size: 18,
+                                        color: mutedText(dialogContext),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: matches.isEmpty
+                          ? Center(
+                              child: Text(
+                                saved.isEmpty
+                                    ? 'Sem conversas guardadas'
+                                    : 'Nenhuma conversa encontrada',
+                                style: TextStyle(
+                                  color: mutedText(dialogContext),
+                                  fontSize: 14,
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(8, 4, 8, 20),
+                              itemCount: matches.length,
+                              itemBuilder: (ctx, index) {
+                                final item = matches[index];
+                                final title = item['title']?.toString().trim();
+                                final messages = item['messages'];
+                                final preview = messages is List &&
+                                        messages.isNotEmpty &&
+                                        messages.last is Map
+                                    ? ((messages.last as Map)['text']
+                                            ?.toString() ??
+                                        '')
+                                    : '';
+                                return _NexaPressable(
+                                  onTap: () =>
+                                      Navigator.of(dialogContext).pop(item),
+                                  scale: .985,
+                                  child: Container(
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: pillColor(dialogContext),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title == null || title.isEmpty
+                                              ? 'Conversa'
+                                              : title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: mainText(dialogContext),
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        if (preview.isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            preview,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: mutedText(dialogContext),
+                                              fontSize: 12,
+                                              height: 1.35,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
                 ),
-              ]),
-            ),
-          },
+              );
+            },
+          ),
         ),
       ),
-    ),
     );
+
     controller.dispose();
-    if (selected != null && mounted) await _openSavedConversation(selected);
+    if (selected != null && mounted) {
+      await _openSavedConversation(selected);
+    }
   }
 
   Future<void> _shareConversation() async {

@@ -1924,6 +1924,43 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     /**
+     * Shared native Paper-Sheet surface used by every OrbitBrowser modal.
+     * Keeping the handle, top-corner shape, clipping and elevation here avoids
+     * subtle visual differences between address, context, reader and preview sheets.
+     */
+    private fun createOrbitPaperSheet(
+        surfaceColor: Int,
+        horizontalPadding: Int,
+        topPadding: Int,
+        bottomPadding: Int,
+        handleTopMargin: Int,
+        handleBottomMargin: Int,
+    ): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(horizontalPadding, topPadding, horizontalPadding, bottomPadding)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                val radius = dp(16).toFloat()
+                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
+                setColor(surfaceColor)
+            }
+            elevation = dp(16).toFloat()
+            clipToOutline = true
+            addView(View(this@OrbitBrowserActivity).apply {
+                background = rounded(
+                    if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
+                    99,
+                )
+            }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = handleTopMargin
+                bottomMargin = handleBottomMargin
+            })
+        }
+    }
+
+    /**
      * Native dialog surface drawn with BrowseIt's own spacing, typography,
      * rounded fields and pill actions. It intentionally avoids MaterialAlertDialog.
      */
@@ -1967,28 +2004,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 pureBlack -> Color.rgb(18, 18, 18)
                 else -> Color.rgb(28, 29, 30)
             }
-            val card = LinearLayout(this@OrbitBrowserActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(22), dp(20), dp(22), dp(18))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    val radius = dp(16).toFloat()
-                    setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-                    setColor(surface)
-                }
-                elevation = dp(18).toFloat()
-                clipToOutline = true
-            }
-
-            card.addView(View(this@OrbitBrowserActivity).apply {
-                background = rounded(
-                    if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
-                    99,
-                )
-            }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(18)
-            })
+            val card = createOrbitPaperSheet(
+                surfaceColor = surface,
+                horizontalPadding = dp(22),
+                topPadding = dp(20),
+                bottomPadding = dp(18),
+                handleTopMargin = 0,
+                handleBottomMargin = dp(18),
+            )
 
             dialogTitle?.takeIf { it.isNotBlank() }?.let { heading ->
                 card.addView(TextView(this@OrbitBrowserActivity).apply {
@@ -2078,31 +2101,42 @@ class OrbitBrowserActivity : AppCompatActivity() {
             return dialog
         }
 
-        fun show(): Dialog = create().also { it.show(); applyLooplyDialogDim(it) }
+        fun show(): Dialog = create().also { dialog ->
+            dialog.show()
+            // Android may recalculate decor/window size when the dialog is attached.
+            // Re-apply the shared Paper-Sheet geometry after show() so the sheet
+            // stays bottom-anchored and full-width on every display density.
+            dialog.window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                setLayout(
+                    resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                )
+                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                attributes = attributes.apply { y = navigationBarInsetPx() }
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                navigationBarColor = if (!dark) Color.WHITE else if (pureBlack) {
+                    Color.rgb(18, 18, 18)
+                } else {
+                    Color.rgb(28, 29, 30)
+                }
+            }
+            applyLooplyDialogDim(dialog)
+        }
     }
 
     private fun orbitDialogBuilder(): OrbitDialogBuilder = OrbitDialogBuilder()
 
     private fun showOrbitBottomSheet(content: View): Dialog {
         val dialog = Dialog(this)
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                val radius = dp(16).toFloat()
-                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-                setColor(pageBg)
-            }
-            elevation = dp(16).toFloat()
-            clipToOutline = true
-        }
-        sheet.addView(View(this).apply {
-            background = rounded(if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194), 99)
-        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = dp(16)
-        })
+        val sheet = createOrbitPaperSheet(
+            surfaceColor = pageBg,
+            horizontalPadding = 0,
+            topPadding = dp(12),
+            bottomPadding = dp(12),
+            handleTopMargin = 0,
+            handleBottomMargin = dp(16),
+        )
         (content.parent as? ViewGroup)?.removeView(content)
         if (content is LinearLayout) content.background = null
         sheet.addView(content, LinearLayout.LayoutParams(-1, -2))
@@ -2128,7 +2162,12 @@ class OrbitBrowserActivity : AppCompatActivity() {
             resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
             WindowManager.LayoutParams.WRAP_CONTENT,
         )
-        dialog.window?.setNavigationBarColor(pageBg)
+        dialog.window?.apply {
+            setNavigationBarColor(pageBg)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            attributes = attributes.apply { y = navigationBarInsetPx() }
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         return dialog
     }
 
@@ -2553,23 +2592,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
         val dialog = Dialog(this)
         val surface = if (!dark) Color.WHITE else if (pureBlack) Color.rgb(18, 18, 18) else Color.rgb(28, 29, 30)
         val divider = if (!dark) Color.rgb(232, 234, 237) else Color.rgb(52, 53, 54)
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                val radius = dp(16).toFloat()
-                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-                setColor(surface)
-            }
-            clipToOutline = true
-        }
-        card.addView(View(this).apply {
-            background = rounded(if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194), 99)
-        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(12)
-            bottomMargin = dp(6)
-        })
+        val card = createOrbitPaperSheet(
+            surfaceColor = surface,
+            horizontalPadding = 0,
+            topPadding = 0,
+            bottomPadding = 0,
+            handleTopMargin = dp(12),
+            handleBottomMargin = dp(6),
+        )
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2896,23 +2926,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun showWebContentDialog(target: String, kind: String) {
         val dialog = Dialog(this)
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                val radius = dp(16).toFloat()
-                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-                setColor(pageBg)
-            }
-            clipToOutline = true
-        }
-        container.addView(View(this).apply {
-            background = rounded(if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194), 99)
-        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(12)
-            bottomMargin = dp(8)
-        })
+        val container = createOrbitPaperSheet(
+            surfaceColor = pageBg,
+            horizontalPadding = 0,
+            topPadding = 0,
+            bottomPadding = 0,
+            handleTopMargin = dp(12),
+            handleBottomMargin = dp(8),
+        )
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
