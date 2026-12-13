@@ -288,7 +288,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         controller: _nameController,
                         focusNode: _nameFocus,
                         hint: 'Nome completo',
-                        icon: AppIcons.user,
+                        icon: AppIcons.person,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.name],
                         onSubmitted: (_) => _emailFocus.requestFocus(),
