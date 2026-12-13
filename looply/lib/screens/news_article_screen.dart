@@ -17,6 +17,7 @@ import '../widgets/looply_dialog.dart';
 import '../widgets/quality_network_image.dart';
 import '../widgets/looply_popup.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 /// Leitor de notícias do BrowseIt. O desenho é intencionalmente editorial:
 /// título e origem no topo, fotografia larga, texto corrido e ações fixas em baixo.
 class NewsArticleScreen extends StatefulWidget {
@@ -200,12 +201,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       await NewsService.repostLocally(widget.article);
       if (!mounted) return;
       showBrowseItSnackbar(context, 
-        const SnackBar(content: Text('Republicação guardada no teu feed local.')),
+        const flutter_material.SnackBar(content: Text('Republicação guardada no teu feed local.')),
       );
     } catch (_) {
       if (!mounted) return;
       showBrowseItSnackbar(context, 
-        const SnackBar(content: Text('Não foi possível republicar esta publicação.')),
+        const flutter_material.SnackBar(content: Text('Não foi possível republicar esta publicação.')),
       );
     }
   }
@@ -236,7 +237,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   Future<void> _copyLink() async {
     await Clipboard.setData(ClipboardData(text: widget.article.url));
     if (!mounted) return;
-    showBrowseItSnackbar(context, const SnackBar(content: Text('Ligação copiada.')));
+    showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Ligação copiada.')));
   }
 
   Widget _moreMenu() => LooplyPopupMenuButton<String>(
@@ -260,7 +261,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
               if (!widget.article.url.startsWith('browseit://local-news/')) {
                 openOrbitTab(context, widget.article.url, title: widget.article.publisher);
               } else {
-                showBrowseItSnackbar(context, const SnackBar(content: Text('Esta publicação foi criada localmente.')));
+                showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Esta publicação foi criada localmente.')));
               }
               break;
           }

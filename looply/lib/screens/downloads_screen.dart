@@ -17,6 +17,7 @@ import '../widgets/material_symbols.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key});
   @override
@@ -166,7 +167,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
     if (Theme.of(context).platform != TargetPlatform.android) {
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text(appText('file_viewer_android_only'))),
+        flutter_material.SnackBar(content: Text(appText('file_viewer_android_only'))),
       );
       return;
     }
@@ -183,12 +184,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     } on PlatformException catch (error) {
       if (!mounted) return;
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text(error.message ?? appText('file_open_failed'))),
+        flutter_material.SnackBar(content: Text(error.message ?? appText('file_open_failed'))),
       );
     } on MissingPluginException {
       if (!mounted) return;
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text(appText('file_open_failed'))),
+        flutter_material.SnackBar(content: Text(appText('file_open_failed'))),
       );
     }
   }

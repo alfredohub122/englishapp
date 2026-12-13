@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 /// UI contract for the Android implementation added in the native phase.
 /// It reads only statuses that WhatsApp has already cached locally; saving a
 /// status copies that cached item into BrowseIt's private media directory.
@@ -92,7 +93,7 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
 
   void _message(String value) {
     if (!mounted) return;
-    showBrowseItSnackbar(context, SnackBar(content: Text(value)));
+    showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(value)));
   }
 
   Widget _sectionTitle(String title, int count) => Padding(

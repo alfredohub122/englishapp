@@ -11,6 +11,7 @@ import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/library_search_field.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class DocumentsScreen extends StatefulWidget {
   const DocumentsScreen({super.key});
   @override
@@ -218,7 +219,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   void _message(String value) {
-    if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(value)));
+    if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(value)));
   }
 
   String _sizeLabel(int bytes) {

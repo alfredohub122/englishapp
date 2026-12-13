@@ -10,6 +10,7 @@ import '../widgets/material_symbols.dart';
 import 'activity_screen.dart' show SiteFaviconAvatar;
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class BlockedSitesScreen extends StatefulWidget {
   const BlockedSitesScreen({super.key});
 
@@ -94,11 +95,11 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
       await _loadSites();
     } on FormatException {
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text(appText('invalid_domain'))),
+        flutter_material.SnackBar(content: Text(appText('invalid_domain'))),
       );
     } catch (error) {
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text('${appText('block_site_failed')} $error')),
+        flutter_material.SnackBar(content: Text('${appText('block_site_failed')} $error')),
       );
     }
   }

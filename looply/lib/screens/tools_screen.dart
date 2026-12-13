@@ -16,6 +16,7 @@ import 'documents_screen.dart';
 import 'status_saver_screen.dart';
 import 'native_utilities_screen.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class ToolsScreen extends StatefulWidget {
   const ToolsScreen({
     super.key,
@@ -92,7 +93,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       if (!mounted) return;
       await showMusicPlayerModal(context, track: item, queue: _music);
     } catch (error) {
-      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível reproduzir: $error')));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('Não foi possível reproduzir: $error')));
     }
   }
 

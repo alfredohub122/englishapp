@@ -17,6 +17,7 @@ import 'history_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 const MethodChannel _nativeBrowserChannel = MethodChannel('looply/native_ui');
 
 /// Host de navegação e ponte de ciclo de vida. Não desenha páginas web em Flutter.
@@ -396,7 +397,7 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
     if (!mounted) return;
 
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
+      flutter_material.SnackBar(content: Text(message)),
     );
   }
 

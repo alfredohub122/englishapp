@@ -10,6 +10,7 @@ import '../widgets/m3_switch.dart';
 import 'blocked_sites_screen.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 /// Browser security is protected by the Android device credential / biometrics.
 /// No app-specific PIN or password is created.
 class SecurityScreen extends StatefulWidget {
@@ -36,7 +37,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     if (!available) {
       setState(() => _checking = false);
       showBrowseItSnackbar(context, 
-        const SnackBar(content: Text('Configure primeiro um bloqueio de ecrã no Android para usar esta área.')),
+        const flutter_material.SnackBar(content: Text('Configure primeiro um bloqueio de ecrã no Android para usar esta área.')),
       );
       Navigator.of(context).maybePop();
       return;

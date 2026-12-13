@@ -18,6 +18,7 @@ import '../widgets/material_symbols.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/app_svg_icon.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
@@ -179,7 +180,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     await Clipboard.setData(ClipboardData(text: tab.url));
     if (!mounted) return;
     showBrowseItSnackbar(context, 
-      SnackBar(content: Text(appText('copied'))),
+      flutter_material.SnackBar(content: Text(appText('copied'))),
     );
   }
 
@@ -244,7 +245,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       await Clipboard.setData(ClipboardData(text: tab.url));
       if (mounted) {
         showBrowseItSnackbar(context, 
-          SnackBar(content: Text(appText('copied'))),
+          flutter_material.SnackBar(content: Text(appText('copied'))),
         );
       }
     } on MissingPluginException {

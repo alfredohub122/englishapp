@@ -14,6 +14,7 @@ import '../widgets/looply_dialog.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class AiModelsScreen extends StatefulWidget {
   const AiModelsScreen({super.key});
 
@@ -91,7 +92,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
   }
 
   void _message(String value) {
-    if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(value)));
+    if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(value)));
   }
 
   void _showDetails(LocalAiModelDefinition model) {

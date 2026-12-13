@@ -11,6 +11,7 @@ import '../widgets/material_symbols.dart';
 import '../widgets/looply_popup.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 const MethodChannel _nativeGameChannel = MethodChannel('looply/native_ui');
 
 class GameDetailScreen extends StatefulWidget {
@@ -58,7 +59,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       if (!mounted) return;
       setState(() { _installed = installed; _downloading = false; _downloadProgress = 1; });
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text('${game.name} foi guardado para jogar offline.')),
+        flutter_material.SnackBar(content: Text('${game.name} foi guardado para jogar offline.')),
       );
     } catch (error) {
       if (!mounted) return;
@@ -119,7 +120,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    showBrowseItSnackbar(context, SnackBar(content: Text(message)));
+    showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(message)));
   }
 
   @override

@@ -15,6 +15,7 @@ import '../widgets/looply_loader.dart';
 import '../widgets/m3_switch.dart';
 import '../shell/browser_navigation.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class ExtensionsScreen extends StatefulWidget {
   const ExtensionsScreen({super.key});
 
@@ -383,7 +384,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    showBrowseItSnackbar(context, SnackBar(content: Text(message)));
+    showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(message)));
   }
 
   void _showBuiltinDetails(_BuiltinExtension extension) {

@@ -21,6 +21,7 @@ import '../widgets/looply_popup.dart';
 import 'media_library_settings_screen.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class MediaLibraryScreen extends StatefulWidget {
   const MediaLibraryScreen({super.key, required this.kind, required this.title});
   final String kind;
@@ -168,7 +169,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
 
   void _message(String value) {
     if (!mounted) return;
-    showBrowseItSnackbar(context, SnackBar(content: Text(value)));
+    showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(value)));
   }
 
   Map<String, List<MediaFileEntry>> _groups(String Function(MediaFileEntry) keyFor) {
@@ -539,7 +540,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       await _loadDominantColor(entry.artwork);
       await _loadFavorite();
     } catch (error) {
-      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível reproduzir esta faixa: $error')));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('Não foi possível reproduzir esta faixa: $error')));
     }
   }
 
@@ -673,7 +674,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
     } finally {
       if (mounted) setState(() => _loadingLyrics = false);
     }

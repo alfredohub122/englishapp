@@ -29,6 +29,7 @@ import 'extensions_screen.dart';
 import 'ai_models_screen.dart';
 import '../widgets/material_symbols.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 // Cards de Settings usam o tom do inputbar no tema escuro e um
 // cinza-branco no tema claro (settingsCardColor), em vez de
 // panelColor, para se destacarem mais do fundo.
@@ -317,10 +318,10 @@ class SettingsScreen extends StatelessWidget {
       final path = await LooplyDataTransfer.exportToFile();
       if (!context.mounted) return;
       final message = path == null ? appText('export_cancelled') : appText('export_success');
-      showBrowseItSnackbar(context, SnackBar(content: Text(message)));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(message)));
     } catch (error) {
       if (!context.mounted) return;
-      showBrowseItSnackbar(context, SnackBar(content: Text(appText('export_failed').replaceAll('{error}', error.toString()))));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('export_failed').replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -340,11 +341,11 @@ class SettingsScreen extends StatelessWidget {
       final imported = await LooplyDataTransfer.importFromFile();
       if (!context.mounted) return;
       if (imported) {
-        showBrowseItSnackbar(context, SnackBar(content: Text(appText('import_success'))));
+        showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('import_success'))));
       }
     } catch (error) {
       if (!context.mounted) return;
-      showBrowseItSnackbar(context, SnackBar(content: Text(appText('import_failed').replaceAll('{error}', error.toString()))));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('import_failed').replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -662,7 +663,7 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
     try {
       final launched = await _channel.invokeMethod<bool>('requestDefaultBrowser') ?? false;
       if (!mounted) return;
-      showBrowseItSnackbar(context, SnackBar(
+      showBrowseItSnackbar(context, flutter_material.SnackBar(
         content: Text(launched
             ? 'Escolhe BrowseIt no ecrã do Android para o tornar o navegador padrão.'
             : 'Este dispositivo não disponibiliza a seleção de navegador padrão por esta API.'),
@@ -670,7 +671,7 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
       _refresh();
     } on PlatformException catch (error) {
       if (!mounted) return;
-      showBrowseItSnackbar(context, SnackBar(content: Text(error.message ?? 'Não foi possível abrir as definições do Android.')));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.message ?? 'Não foi possível abrir as definições do Android.')));
     }
   }
 

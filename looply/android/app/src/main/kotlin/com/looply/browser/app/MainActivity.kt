@@ -40,6 +40,9 @@ import android.content.ContentValues
 import android.content.ContentUris
 import android.database.Cursor
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import android.provider.Settings
+import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import android.os.Environment
 import java.io.FileInputStream
@@ -89,6 +92,8 @@ class MainActivity : FlutterFragmentActivity() {
         private const val PREF_THEME_MODE = "flutter.looply_theme_mode"
         private const val ORBIT_BROWSER_REQUEST_CODE = 7418
         private const val DOCUMENTS_TREE_REQUEST_CODE = 7622
+        private const val APK_UNKNOWN_SOURCES_REQUEST_CODE = 7411
+        const val EXTRA_CONTINUE_EXTERNAL_URL = "com.looply.browser.app.EXTRA_CONTINUE_EXTERNAL_URL"
         private const val STORAGE_ACCESS_PREFS = "browseit_storage_access_v1"
         private const val PREF_DOCUMENTS_TREE_URI = "documents_tree_uri"
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7403
@@ -145,6 +150,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingOrbitBrowserResult: MethodChannel.Result? = null
     private var pendingOrbitBrowserInstanceId: String? = null
     private var pendingDocumentsTreeResult: MethodChannel.Result? = null
+    private var pendingApkInstallUri: Uri? = null
     private var pendingDocumentsOffset: Int = 0
     private var pendingDocumentsLimit: Int = 80
     private var nativeStatsChannel: MethodChannel? = null
@@ -182,6 +188,9 @@ class MainActivity : FlutterFragmentActivity() {
         applyApplicationNightMode(savedMode)
         val initialHtmlDocument = extractHtmlDocumentUri(intent)
         extractBrowsableUrl(intent)?.let(pendingExternalUrls::addLast)
+        intent.getStringExtra(EXTRA_CONTINUE_EXTERNAL_URL)
+            ?.takeIf { isSafeExternalWebUrl(it) }
+            ?.let(pendingExternalUrls::addLast)
         super.onCreate(savedInstanceState)
         // Warm the embedded browser while Flutter builds the home screen.
         // This moves WebView cold-start work away from the first URL navigation.
@@ -201,6 +210,8 @@ class MainActivity : FlutterFragmentActivity() {
         appPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (initialHtmlDocument != null) {
             openHtmlDocumentInOrbit(initialHtmlDocument, intent)
+        } else {
+            openIncomingSupportedFile(intent)
         }
     }
 
@@ -642,11 +653,19 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         activeMainActivity = WeakReference(this)
         setIntent(intent)
+        val continuedUrl = intent.getStringExtra(EXTRA_CONTINUE_EXTERNAL_URL)
+            ?.takeIf { isSafeExternalWebUrl(it) }
+        if (continuedUrl != null) {
+            if (defaultBrowserBridgeReady) defaultBrowserIntentChannel?.invokeMethod("openUrl", continuedUrl)
+            else pendingExternalUrls.addLast(continuedUrl)
+            return
+        }
         val htmlDocument = extractHtmlDocumentUri(intent)
         if (htmlDocument != null) {
             openHtmlDocumentInOrbit(htmlDocument, intent)
             return
         }
+        if (openIncomingSupportedFile(intent)) return
         val url = extractBrowsableUrl(intent) ?: return
         if (defaultBrowserBridgeReady) {
             defaultBrowserIntentChannel?.invokeMethod("openUrl", url)
@@ -734,6 +753,104 @@ class MainActivity : FlutterFragmentActivity() {
         val uri = source.data ?: return null
         if (uri.scheme != "http" && uri.scheme != "https") return null
         return uri.toString().takeIf { it.isNotBlank() }
+    }
+
+    private fun isSafeExternalWebUrl(value: String): Boolean = runCatching {
+        val uri = Uri.parse(value.trim())
+        uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank()
+    }.getOrDefault(false)
+
+    /** Only file families actually rendered by NativeFileViewerActivity are advertised. */
+    private fun openIncomingSupportedFile(source: Intent?): Boolean {
+        if (source?.action != Intent.ACTION_VIEW) return false
+        val uri = source.data ?: return false
+        if (uri.scheme !in setOf("content", "file")) return false
+        val name = resolveIncomingDisplayName(uri)
+        val mime = source.type?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotBlank() }
+            ?: contentResolver.getType(uri)?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+            ?: android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase(Locale.ROOT))
+                .orEmpty()
+        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val isApk = extension == "apk" || mime == "application/vnd.android.package-archive"
+        if (isApk) {
+            installApkFromUri(uri, name)
+            return true
+        }
+        if (!isSupportedNativeViewerInput(extension, mime)) return false
+        return try {
+            val cached = copyIncomingUriToViewerCache(uri, name)
+            launchNativeViewer(cached, name, mime, null)
+            true
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(
+                this,
+                "Não foi possível abrir este ficheiro: ${error.message.orEmpty()}",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+            true
+        }
+    }
+
+    private fun resolveIncomingDisplayName(uri: Uri): String {
+        if (uri.scheme == "file") return File(uri.path.orEmpty()).name.ifBlank { "document" }
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (column >= 0 && cursor.moveToFirst()) cursor.getString(column).orEmpty() else ""
+            }.orEmpty()
+        }.getOrDefault("").ifBlank { uri.lastPathSegment?.substringAfterLast('/') ?: "document" }
+    }
+
+    private fun isSupportedNativeViewerInput(extension: String, mime: String): Boolean {
+        return mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") ||
+            mime == "application/pdf" || extension in setOf(
+                "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg",
+                "mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp",
+                "mp3", "m4a", "aac", "ogg", "wav", "flac", "opus", "pdf",
+                "txt", "rtf", "json", "xml", "html", "htm", "css", "js", "kt", "dart",
+                "java", "yaml", "yml", "md", "csv", "log", "docx", "odt", "pptx", "xlsx",
+            )
+    }
+
+    private fun copyIncomingUriToViewerCache(uri: Uri, name: String): File {
+        val folder = File(cacheDir, "browseit-viewer").apply { mkdirs() }
+        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(120).ifBlank { "document" }
+        val target = File(folder, "${System.currentTimeMillis()}-$safeName")
+        val input = if (uri.scheme == "file") File(uri.path.orEmpty()).inputStream()
+            else contentResolver.openInputStream(uri) ?: throw IllegalStateException("O Android não conseguiu abrir este ficheiro.")
+        input.use { stream -> target.outputStream().use { output -> stream.copyTo(output) } }
+        return target
+    }
+
+    private fun installApkFromUri(uri: Uri, name: String) {
+        try {
+            val cached = copyIncomingUriToViewerCache(uri, name.ifBlank { "application.apk" })
+            val installUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", cached)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                pendingApkInstallUri = installUri
+                val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                startActivityForResult(settings, APK_UNKNOWN_SOURCES_REQUEST_CODE)
+                return
+            }
+            launchApkPackageInstaller(installUri)
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(this, "Não foi possível iniciar a instalação: ${error.message.orEmpty()}", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchApkPackageInstaller(uri: Uri) {
+        try {
+            val installer = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            }
+            startActivity(installer)
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(this, "Não foi possível abrir o instalador do Android: ${error.message.orEmpty()}", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun readSavedThemeMode(): String {
@@ -1207,6 +1324,17 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated in Android API; retained for Flutter compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == APK_UNKNOWN_SOURCES_REQUEST_CODE) {
+            val uri = pendingApkInstallUri
+            pendingApkInstallUri = null
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
+                if (uri != null) launchApkPackageInstaller(uri)
+            } else {
+                android.widget.Toast.makeText(this, "Autoriza o BrowseIt a instalar aplicações para continuar.", android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
 
         if (requestCode == DOCUMENTS_TREE_REQUEST_CODE) {
             val callback = pendingDocumentsTreeResult
@@ -1890,7 +2018,7 @@ class MainActivity : FlutterFragmentActivity() {
         return target
     }
 
-    private fun launchNativeViewer(file: File, name: String, mime: String, result: MethodChannel.Result) {
+    private fun launchNativeViewer(file: File, name: String, mime: String, result: MethodChannel.Result?) {
         val viewer = Intent(this, NativeFileViewerActivity::class.java).apply {
             putExtra(NativeFileViewerActivity.EXTRA_PATH, file.canonicalPath)
             putExtra(NativeFileViewerActivity.EXTRA_NAME, name)
@@ -1898,7 +2026,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         startActivity(viewer)
         overridePendingTransition(R.anim.browser_slide_up, R.anim.browser_stay)
-        result.success(true)
+        result?.success(true)
     }
 
     private fun savePickedPath(call: MethodCall, result: MethodChannel.Result) {

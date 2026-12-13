@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 enum _AuthBusy { none, email, google }
 
 class AuthScreen extends StatefulWidget {
@@ -92,7 +93,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _showMessage(String message) {
     showBrowseItSnackbar(context, 
-      SnackBar(content: Text(message)),
+      flutter_material.SnackBar(content: Text(message)),
     );
   }
 

@@ -11,6 +11,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Rect
@@ -60,6 +61,7 @@ import android.webkit.JsResult
 import android.webkit.JsPromptResult
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -78,7 +80,6 @@ import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewAssetLoader
-import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.io.ByteArrayInputStream
@@ -105,7 +106,10 @@ private data class BrowserElementHit(
     val thumbnailUrl: String = "",
 )
 
-class OrbitBrowserActivity : AppCompatActivity() {
+open class OrbitBrowserActivity : AppCompatActivity() {
+
+    /** True only for Android links opened from another app/default-browser routing. */
+    protected open val isExternalEntry: Boolean get() = false
 
     companion object {
         const val EXTRA_URL = "com.looply.browser.app.orbit.URL"
@@ -603,6 +607,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         currentUrl = savedInstanceState?.getString(STATE_URL)
             ?: localHtmlDocumentUri?.toString()
             ?: intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
+            ?: intent.data?.toString()?.takeIf { isExternalEntry && isSafeWebUrl(it) }
             ?: "https://www.google.com"
 
         currentTitle = savedInstanceState?.getString(STATE_TITLE).orEmpty()
@@ -655,6 +660,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
                         closeFindBar()
                     } else if (::webView.isInitialized && webView.canGoBack()) {
                         webView.goBack()
+                    } else if (isExternalEntry) {
+                        finish()
+                        overridePendingTransition(0, android.R.anim.fade_out)
                     } else {
                         finishToFlutter(
                             if (previewOnly) "previewClosed" else "home"
@@ -821,19 +829,24 @@ class OrbitBrowserActivity : AppCompatActivity() {
 
         homeButtonIcon = MaterialSymbolsRounded.textView(
             this,
-            "home",
+            if (isExternalEntry) "close" else "home",
             toolbarText(),
             26f,
-            "Início",
+            if (isExternalEntry) "Fechar" else "Início",
         )
         homeButtonIcon.translationY = dp(2).toFloat()
         val home = android.widget.FrameLayout(this).apply {
-            contentDescription = "Início"
+            contentDescription = if (isExternalEntry) "Fechar" else "Início"
             isClickable = true
             isFocusable = true
             background = selectableBackground()
             addView(homeButtonIcon, android.widget.FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
-            setOnClickListener { finishToFlutter("home") }
+            setOnClickListener {
+                if (isExternalEntry) {
+                    finish()
+                    overridePendingTransition(0, android.R.anim.fade_out)
+                } else finishToFlutter("home")
+            }
         }
         toolbar.addView(home, LinearLayout.LayoutParams(dp(42), dp(46)))
 
@@ -842,9 +855,9 @@ class OrbitBrowserActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(toolbarPillColor(), 10)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { finishToFlutter("search") }
+            isClickable = !isExternalEntry
+            isFocusable = !isExternalEntry
+            setOnClickListener { if (!isExternalEntry) finishToFlutter("search") }
         }
 
         faviconView = ImageView(this).apply {
@@ -895,15 +908,19 @@ class OrbitBrowserActivity : AppCompatActivity() {
         }.also { button ->
             (button as? ViewGroup)?.getChildAt(0)?.translationY = dp(2).toFloat()
         }
-        toolbar.addView(newTabButton, LinearLayout.LayoutParams(dp(38), dp(46)))
+        toolbar.addView(newTabButton, LinearLayout.LayoutParams(dp(38), dp(46)).apply {
+            if (isExternalEntry) width = 0
+        })
+        if (isExternalEntry) newTabButton.visibility = View.GONE
 
         tabsButton = tabCountButton(tabCount) {
             finishToFlutter("tabs")
         }
+        if (isExternalEntry) tabsButton.visibility = View.GONE
 
         toolbar.addView(
             tabsButton,
-            LinearLayout.LayoutParams(dp(42), dp(46))
+            LinearLayout.LayoutParams(if (isExternalEntry) 0 else dp(42), dp(46))
         )
 
         // Mantém os três pontos verticais do Orbit; o menu usa PopupWindow
@@ -1737,7 +1754,16 @@ class OrbitBrowserActivity : AppCompatActivity() {
                             forwarded = true
                             popup.stopLoading()
                             runOnUiThread {
-                                if (!isFinishing && !isFinishingWithResult) finishToFlutter("newTab", target)
+                                if (!isFinishing && !isFinishingWithResult) {
+                                    if (isExternalEntry) {
+                                        // External/default-browser mode is a single-page surface:
+                                        // target=_blank navigates this WebView instead of leaving
+                                        // the caller task or opening the full Flutter shell.
+                                        webView.loadUrl(target)
+                                    } else {
+                                        finishToFlutter("newTab", target)
+                                    }
+                                }
                                 popup.post { runCatching { popup.destroy() } }
                             }
                         }
@@ -2014,22 +2040,69 @@ class OrbitBrowserActivity : AppCompatActivity() {
             setPadding(horizontalPadding, topPadding, horizontalPadding, bottomPadding)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                val radius = dp(16).toFloat()
+                val radius = dp(26).toFloat()
                 setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
                 setColor(surfaceColor)
             }
             elevation = dp(16).toFloat()
             clipToOutline = true
-            addView(View(this@OrbitBrowserActivity).apply {
-                background = rounded(
-                    if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
-                    99,
-                )
-            }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
+            val dragHandle = FrameLayout(this@OrbitBrowserActivity).apply {
+                isClickable = true
+                isFocusable = true
+                contentDescription = localizedBrowserText("Desliza para fechar", "Swipe down to dismiss")
+                addView(View(this@OrbitBrowserActivity).apply {
+                    background = rounded(
+                        if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
+                        99,
+                    )
+                }, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER))
+            }
+            addView(dragHandle, LinearLayout.LayoutParams(-1, dp(30)).apply {
                 topMargin = handleTopMargin
                 bottomMargin = handleBottomMargin
             })
+        }
+    }
+
+    private fun attachPaperSheetDragToDismiss(dialog: Dialog, sheet: View) {
+        val handle = (sheet as? ViewGroup)?.getChildAt(0) ?: return
+        var startY = 0f
+        var dragDistance = 0f
+        handle.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startY = event.rawY
+                    dragDistance = 0f
+                    sheet.animate().cancel()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    dragDistance = (event.rawY - startY).coerceAtLeast(0f)
+                    sheet.translationY = dragDistance
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    view.performClick()
+                    if (dragDistance > dp(84)) {
+                        sheet.animate()
+                            .translationY((resources.displayMetrics.heightPixels * .65f).coerceAtLeast(dp(220).toFloat()))
+                            .alpha(.96f)
+                            .setDuration(170)
+                            .withEndAction { if (dialog.isShowing) dialog.dismiss() }
+                            .start()
+                    } else {
+                        sheet.animate().translationY(0f).setDuration(190)
+                            .setInterpolator(DecelerateInterpolator()).start()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    sheet.animate().translationY(0f).setDuration(170)
+                        .setInterpolator(DecelerateInterpolator()).start()
+                    true
+                }
+                else -> true
+            }
         }
     }
 
@@ -2154,6 +2227,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
             }
 
             dialog.setContentView(card)
+            attachPaperSheetDragToDismiss(dialog, card)
             dialog.setCanceledOnTouchOutside(true)
             dialog.setOnCancelListener { cancelAction?.invoke() }
             dialog.window?.apply {
@@ -2188,11 +2262,14 @@ class OrbitBrowserActivity : AppCompatActivity() {
                 setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
                 attributes = attributes.apply { y = navigationBarInsetPx() }
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
                 navigationBarColor = if (!dark) Color.WHITE else if (pureBlack) {
                     Color.rgb(18, 18, 18)
                 } else {
                     Color.rgb(28, 29, 30)
                 }
+                if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+                if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = navigationBarColor
             }
             applyLooplyDialogDim(dialog)
         }
@@ -2214,6 +2291,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         if (content is LinearLayout) content.background = null
         sheet.addView(content, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(sheet)
+        attachPaperSheetDragToDismiss(dialog, sheet)
         dialog.setCanceledOnTouchOutside(true)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -2236,7 +2314,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
             WindowManager.LayoutParams.WRAP_CONTENT,
         )
         dialog.window?.apply {
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setNavigationBarColor(pageBg)
+            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             attributes = attributes.apply { y = navigationBarInsetPx() }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -2347,6 +2429,17 @@ class OrbitBrowserActivity : AppCompatActivity() {
         return menuLabels.optString(key).takeIf { it.isNotBlank() } ?: fallback
     }
 
+    private fun continueInFullBrowseIt() {
+        val openMain = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_CONTINUE_EXTERNAL_URL, currentUrl)
+        }
+        startActivity(openMain)
+        finish()
+        overridePendingTransition(0, android.R.anim.fade_out)
+    }
+
     private fun showBrowserPopupMenu(anchor: View) {
         if (previewOnly || isFinishing || !anchor.isAttachedToWindow) return
         popupWindowRef?.dismiss()
@@ -2447,6 +2540,19 @@ class OrbitBrowserActivity : AppCompatActivity() {
             )
         }
 
+        if (isExternalEntry) {
+            menuRow("open_in_new", localizedBrowserText("Continuar no BrowseIt", "Continue in BrowseIt")) {
+                continueInFullBrowseIt()
+            }
+            menuRow("description", localizedBrowserText("Modo de leitura", "Reader mode")) {
+                showReaderMode()
+            }
+            menuRow("share", menuText("share", "Share page")) { shareAddress() }
+            menuRow("close", localizedBrowserText("Fechar", "Close")) {
+                finish()
+                overridePendingTransition(0, android.R.anim.fade_out)
+            }
+        } else {
         menuRow("add", menuText("newTab", "New tab")) { finishToFlutter("newTab") }
         menuRow("tabs", menuText("tabs", "Manage tabs")) { finishToFlutter("tabs") }
         if (!incognito) {
@@ -2495,6 +2601,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         ) { togglePageJavaScript() }
         menuRow("code", localizedBrowserText("Ver código-fonte", "View page source")) { showPageSource() }
         menuRow("settings", menuText("settings", "Browser settings")) { finishToFlutter("settings") }
+        }
 
         val menuHeight = minOf(dp(570), maxPopupHeight).coerceAtLeast(dp(180))
         content.addView(menuScroll, LinearLayout.LayoutParams(-1, menuHeight))
@@ -2832,6 +2939,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         actionScroll.addView(actions, android.widget.FrameLayout.LayoutParams(-1, -2))
         card.addView(actionScroll, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(card, ViewGroup.LayoutParams(-1, -2))
+        attachPaperSheetDragToDismiss(dialog, card)
         val dialogWidth = minOf(dp(560), resources.displayMetrics.widthPixels)
         val maxDialogHeight = (resources.displayMetrics.heightPixels * .82f).toInt()
         card.measure(
@@ -2846,7 +2954,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(.46f)
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             navigationBarColor = surface
+            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surface
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             attributes = attributes.apply { y = navigationBarInsetPx() }
         }
@@ -3204,6 +3315,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
         )
         container.addView(preview, LinearLayout.LayoutParams(-1, previewHeight))
         dialog.setContentView(container)
+        attachPaperSheetDragToDismiss(dialog, container)
         dialog.setOnDismissListener {
             previewWebView?.let { view ->
                 runCatching {
@@ -3223,7 +3335,10 @@ class OrbitBrowserActivity : AppCompatActivity() {
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(.42f)
+            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             navigationBarColor = pageBg
+            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             attributes = attributes.apply { y = navigationBarInsetPx() }
         }
@@ -3876,40 +3991,92 @@ class OrbitBrowserActivity : AppCompatActivity() {
         heading.addView(valueLabel, LinearLayout.LayoutParams(-2, dp(34)))
         card.addView(heading)
 
-        val sliderContext = android.view.ContextThemeWrapper(
-            this,
-            R.style.ThemeOverlay_BrowseIt_ExpressiveSlider
-        )
-        val slider = Slider(
-            sliderContext,
-            null,
-            com.google.android.material.R.attr.sliderStyle
-        ).apply {
-            valueFrom = 50f
-            valueTo = 200f
-            stepSize = 5f
-            value = initialValue.coerceIn(50, 200).toFloat()
-            contentDescription = title
-            val accentColorList = android.content.res.ColorStateList.valueOf(accent)
-            setThumbTintList(accentColorList)
-            setHaloTintList(
-                android.content.res.ColorStateList.valueOf(
-                    (accent and 0x00FFFFFF) or 0x26000000
-                )
-            )
-            setTrackActiveTintList(accentColorList)
-            setTrackInactiveTintList(
-                android.content.res.ColorStateList.valueOf(
-                    if (dark) 0xFF53565B.toInt() else 0xFFDADCE0.toInt()
-                )
-            )
+        var selectedZoom = initialValue.coerceIn(50, 200)
+        val inactiveTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) Color.rgb(72, 74, 78) else Color.rgb(224, 226, 230)
+            strokeWidth = dp(4).toFloat()
+            strokeCap = Paint.Cap.ROUND
         }
-        card.addView(
-            slider,
-            LinearLayout.LayoutParams(-1, dp(58)).apply {
-                topMargin = dp(12)
+        val activeTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            strokeWidth = dp(4).toFloat()
+            strokeCap = Paint.Cap.ROUND
+        }
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (accent and 0x00FFFFFF) or 0x26000000 }
+        val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+        val slider = object : View(this) {
+            private fun xForValue(value: Int, left: Float, right: Float): Float =
+                left + (value - 50) / 150f * (right - left)
+
+            private fun updateFromX(x: Float) {
+                val left = dp(14).toFloat()
+                val right = (width - dp(14)).toFloat().coerceAtLeast(left + 1f)
+                val ratio = ((x - left) / (right - left)).coerceIn(0f, 1f)
+                val raw = 50 + ratio * 150f
+                val next = (((raw / 5f).roundToInt()) * 5).coerceIn(50, 200)
+                if (next != selectedZoom) {
+                    selectedZoom = next
+                    valueLabel.text = "$next%"
+                    invalidate()
+                    if (pageScale) {
+                        pageZoomPercent = next
+                        applyPageZoomToCurrentPage()
+                    } else {
+                        textSizePercent = next
+                        webView.settings.textZoom = next
+                    }
+                }
             }
-        )
+
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val left = dp(14).toFloat()
+                val right = (width - dp(14)).toFloat().coerceAtLeast(left + 1f)
+                val centerY = height / 2f
+                val thumbX = xForValue(selectedZoom, left, right)
+                canvas.drawLine(left, centerY, right, centerY, inactiveTrack)
+                canvas.drawLine(left, centerY, thumbX, centerY, activeTrack)
+                canvas.drawCircle(thumbX, centerY, dp(13).toFloat(), haloPaint)
+                canvas.drawCircle(thumbX, centerY, dp(7).toFloat(), thumbPaint)
+            }
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        updateFromX(event.x)
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        updateFromX(event.x)
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        updateFromX(event.x)
+                        performClick()
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        return true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        return true
+                    }
+                }
+                return true
+            }
+
+            override fun performClick(): Boolean {
+                super.performClick()
+                return true
+            }
+        }.apply {
+            contentDescription = title
+            isFocusable = true
+            isClickable = true
+        }
+        card.addView(slider, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            topMargin = dp(10)
+        })
 
         val rangeLabels = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3935,20 +4102,6 @@ class OrbitBrowserActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, dp(22), 1f)
         )
         card.addView(rangeLabels)
-        slider.addOnChangeListener { _, value, fromUser ->
-            val selected = ((value.roundToInt() / 5) * 5).coerceIn(50, 200)
-            valueLabel.text = "$selected%"
-            if (fromUser) {
-                if (pageScale) {
-                    pageZoomPercent = selected
-                    applyPageZoomToCurrentPage()
-                } else {
-                    textSizePercent = selected
-                    webView.settings.textZoom = selected
-                }
-            }
-        }
-
         showOrbitBottomSheet(card)
     }
 
@@ -4454,6 +4607,11 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun finishToFlutter(action: String, newUrl: String? = null) {
+        if (isExternalEntry) {
+            finish()
+            overridePendingTransition(0, android.R.anim.fade_out)
+            return
+        }
         if (action == "home" && canRetainLiveSession()) {
             suspendLiveBrowserToFlutter()
             return
@@ -4479,7 +4637,7 @@ class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun canRetainLiveSession(): Boolean =
-        !incognito && !previewOnly &&
+        !isExternalEntry && !incognito && !previewOnly &&
             tabId.isNotBlank() &&
             !isFinishing && !isFinishingWithResult && ::webView.isInitialized
 

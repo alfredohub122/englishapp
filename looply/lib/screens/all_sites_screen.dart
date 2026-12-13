@@ -19,6 +19,7 @@ import '../widgets/m3_switch.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
 
+import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
 
@@ -103,11 +104,11 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   Future<void> _pinSite(QuickSite site) async {
     if (_isPinned(site)) {
       await customSitesController.remove(site.url);
-      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('${site.name} removido dos sites iniciais.')));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('${site.name} removido dos sites iniciais.')));
       return;
     }
     await customSitesController.add(QuickSite(name: site.name, url: site.url, category: SiteCategory.personalizados, faviconUrl: _faviconUrl(site)));
-    if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text('${site.name} adicionado à tela inicial.')));
+    if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('${site.name} adicionado à tela inicial.')));
   }
 
   Future<void> _openAddSiteModal() async {
@@ -384,7 +385,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
       if (!mounted) return;
       Navigator.of(context).pop();
       showBrowseItSnackbar(context, 
-        SnackBar(content: Text(appText('add_site_success').replaceAll('{name}', name))),
+        flutter_material.SnackBar(content: Text(appText('add_site_success').replaceAll('{name}', name))),
       );
     } catch (_) {
       if (mounted) setState(() => _error = appText('save_site_failed'));
