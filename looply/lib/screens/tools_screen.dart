@@ -111,7 +111,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
           active: widget.isActive,
           index: 0,
           child: Padding(padding: const EdgeInsets.fromLTRB(19, 14, 15, 12), child: Row(children: [
-            Expanded(child: Text('Ferramentas', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+            Expanded(child: Text('Explorar', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
             if (!_searchOpen) GestureDetector(onTap: () { _searchController.clear(); setState(() { _searchOpen = true; _query = ''; }); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
           ])),
         ),
@@ -134,9 +134,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
           ),
         ),
         Expanded(
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: ColoredBox(
+          child: ColoredBox(
               color: softColor(context),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
@@ -152,7 +150,6 @@ class _ToolsScreenState extends State<ToolsScreen> {
               ],
                 ],
               ),
-            ),
           ),
         ),
       ])),

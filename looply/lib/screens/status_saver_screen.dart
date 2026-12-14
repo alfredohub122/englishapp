@@ -50,7 +50,7 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Permite o acesso a fotografias e vídeos para o BrowseIt encontrar automaticamente os estados já carregados pelo WhatsApp.';
+        _error = 'Permite acesso a fotografias e vídeos para procurar estados.';
       });
     } on PlatformException catch (error) {
       if (!mounted) return;
@@ -207,7 +207,7 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
                               const SizedBox(width: 11),
                               Expanded(
                                 child: Text(
-                                  'O BrowseIt procura automaticamente os estados guardados em cache pelo WhatsApp e WhatsApp Business. Não precisas de escolher pastas. Guarda os ficheiros antes de expirarem.',
+                                  'Estados encontrados no WhatsApp e WhatsApp Business.',
                                   style: TextStyle(
                                     color: mutedText(context),
                                     fontSize: 12.5,
@@ -258,7 +258,7 @@ class _StatusSaverScreenState extends State<StatusSaverScreen> {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 18),
                               child: Text(
-                                'Não foram encontrados estados em cache. Abre os estados no WhatsApp, aguarda que as imagens ou vídeos carreguem e atualiza esta tela.',
+                                'Ainda não há estados disponíveis. Atualiza depois de veres os estados no WhatsApp.',
                                 style: TextStyle(
                                   color: mutedText(context),
                                   fontSize: 12.5,

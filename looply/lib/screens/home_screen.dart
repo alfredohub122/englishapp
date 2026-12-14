@@ -203,26 +203,32 @@ class _HomeLandingState extends State<_HomeLanding> {
                 Expanded(
                   child: GestureDetector(
                     onTap: _openSearch,
-                    child: Container(
-                      height: 44,
-                      decoration: BoxDecoration(
+                    child: Hero(
+                      tag: 'browseit-home-search-field',
+                      child: Material(
                         color: settingsCardColor(context),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
-                      child: Row(
-                        children: [
-                          _searchEngineIcon(context),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              appText('search_hint'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: muted, fontSize: 14),
+                        borderRadius: BorderRadius.circular(12),
+                        clipBehavior: Clip.antiAlias,
+                        child: SizedBox(
+                          height: 44,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 11),
+                            child: Row(
+                              children: [
+                                _searchEngineIcon(context),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    appText('search_hint'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: muted, fontSize: 14),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),

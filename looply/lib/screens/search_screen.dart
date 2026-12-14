@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:http/http.dart' as http;
 
 import '../widgets/browseit_snackbar.dart';
 import '../models.dart';
+import '../services/news_service.dart';
 import '../browser_library.dart';
 import '../theme.dart';
 import '../shell/browser_navigation.dart';
@@ -17,6 +19,8 @@ import '../localization.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/app_svg_icon.dart';
+import 'news_article_screen.dart';
+import 'account_screen.dart';
 
 import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class SearchScreen extends StatefulWidget {
@@ -42,6 +46,10 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   late final FocusNode _focusNode;
   Timer? _debounce;
   List<String> _suggestions = <String>[];
+  int _searchMode = 0;
+  List<Map<String, dynamic>> _communityResults = <Map<String, dynamic>>[];
+  bool _loadingCommunityResults = false;
+  Timer? _communityDebounce;
   final Map<String, String?> _entityPhotoCache = <String, String?>{};
   final Map<String, Future<String?>> _entityPhotoRequests = <String, Future<String?>>{};
   int _requestSequence = 0;
@@ -85,6 +93,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   @override
   void dispose() {
     _debounce?.cancel();
+    _communityDebounce?.cancel();
     _controller.removeListener(_onQueryChanged);
     if (_ownsController) _controller.dispose();
     _focusNode.dispose();
@@ -96,6 +105,18 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   void _onQueryChanged() {
     if (mounted) setState(() {});
     final query = _controller.text.trim();
+    if (_searchMode == 1) {
+      _debounce?.cancel();
+      _communityDebounce?.cancel();
+      if (query.isEmpty) {
+        if (_communityResults.isNotEmpty || _loadingCommunityResults) {
+          setState(() { _communityResults = <Map<String, dynamic>>[]; _loadingCommunityResults = false; });
+        }
+        return;
+      }
+      _communityDebounce = Timer(const Duration(milliseconds: 280), () => _fetchCommunityResults(query));
+      return;
+    }
     // Invalida respostas de uma consulta anterior assim que o texto muda,
     // inclusive quando o utilizador apaga o campo antes da resposta chegar.
     _requestSequence++;
@@ -105,6 +126,79 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 220), () => _fetchSuggestions(query));
+  }
+
+  void _setSearchMode(int mode) {
+    if (_searchMode == mode) return;
+    setState(() {
+      _searchMode = mode;
+      _suggestions = <String>[];
+      _communityResults = <Map<String, dynamic>>[];
+    });
+    _requestSequence++;
+    _debounce?.cancel();
+    _communityDebounce?.cancel();
+    if (_controller.text.trim().isNotEmpty) {
+      if (mode == 1) {
+        unawaited(_fetchCommunityResults(_controller.text.trim()));
+      } else {
+        _debounce = Timer(const Duration(milliseconds: 180), () => _fetchSuggestions(_controller.text.trim()));
+      }
+    }
+  }
+
+  Future<void> _fetchCommunityResults(String query) async {
+    final sequence = ++_requestSequence;
+    if (!mounted) return;
+    setState(() => _loadingCommunityResults = true);
+    try {
+      final results = await NewsService.searchCommunity(query);
+      if (!mounted || sequence != _requestSequence || _searchMode != 1) return;
+      setState(() { _communityResults = results; _loadingCommunityResults = false; });
+    } catch (_) {
+      if (!mounted || sequence != _requestSequence) return;
+      setState(() { _communityResults = <Map<String, dynamic>>[]; _loadingCommunityResults = false; });
+    }
+  }
+
+  Widget _communityResultsView(Color text, Color muted) {
+    if (_loadingCommunityResults) return const Center(child: CircularProgressIndicator());
+    if (_controller.text.trim().isEmpty) {
+      return Center(child: Text('Pesquisa artigos, autores e hashtags no BrowseIt.', style: TextStyle(color: muted, fontSize: 13)));
+    }
+    if (_communityResults.isEmpty) {
+      return Center(child: Text('Não foram encontrados resultados.', style: TextStyle(color: muted, fontSize: 13)));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
+      itemCount: _communityResults.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = _communityResults[index];
+        final kind = item['result_type']?.toString() ?? item['type']?.toString() ?? 'post';
+        final title = item['title']?.toString() ?? item['display_name']?.toString() ?? item['author_name']?.toString() ?? 'BrowseIt';
+        final subtitle = item['summary']?.toString() ?? item['category']?.toString() ?? (kind == 'user' ? (item['role']?.toString() ?? 'Utilizador BrowseIt') : 'Publicação');
+        return Material(
+          color: pillColor(context),
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: CircleAvatar(backgroundColor: settingsCardColor(context), child: AppMaterialIcon(kind == 'user' ? AppIcons.person : AppIcons.info, color: muted, size: 21)),
+            title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 14)),
+            subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
+            onTap: () {
+              if (kind == 'user') {
+                final userId = item['id']?.toString() ?? '';
+                if (userId.isEmpty) return;
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AuthorProfileScreen(userId: userId, displayName: title)));
+                return;
+              }
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewsArticleScreen(article: NewsService.communityArticleFromRaw(item))));
+            },
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _fetchSuggestions(String query) async {
@@ -160,6 +254,10 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     final value = query.trim();
     if (value.isEmpty) return;
     FocusScope.of(context).unfocus();
+    if (_searchMode == 1) {
+      unawaited(_fetchCommunityResults(value));
+      return;
+    }
     final isUrl = _looksLikeUrl(value);
     if (!widget.isIncognito && !isUrl) searchHistoryController.add(value);
 
@@ -741,8 +839,26 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                     ),
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: CupertinoSlidingSegmentedControl<int>(
+                      groupValue: _searchMode,
+                      backgroundColor: pillColor(context),
+                      thumbColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF414244) : Colors.white,
+                      children: {
+                        0: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Text('Pesquisar na web', style: TextStyle(color: text, fontSize: 12.5, fontWeight: _searchMode == 0 ? FontWeight.w700 : FontWeight.w500))),
+                        1: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Text('Pesquisar no BrowseIt', style: TextStyle(color: text, fontSize: 12.5, fontWeight: _searchMode == 1 ? FontWeight.w700 : FontWeight.w500))),
+                      },
+                      onValueChanged: (value) { if (value != null) _setSearchMode(value); },
+                    ),
+                  ),
+                ),
                 Expanded(
-                  child: AnimatedBuilder(
+                  child: _searchMode == 1
+                      ? _communityResultsView(text, muted)
+                      : AnimatedBuilder(
                     animation: Listenable.merge([
                       tabsController,
                       searchHistoryController,

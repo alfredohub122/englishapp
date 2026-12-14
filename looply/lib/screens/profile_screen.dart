@@ -14,6 +14,8 @@ import 'extensions_screen.dart';
 import 'history_screen.dart';
 import 'games_screen.dart';
 import 'settings_screen.dart';
+import 'news_compose_screen.dart';
+import 'account_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, this.isActive = true});
@@ -33,7 +35,14 @@ class ProfileScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(19, 18, 19, 30),
           children: [
-            StaggeredTabItem(active: isActive, index: 0, child: Text('Perfil', style: TextStyle(color: text, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.6))),
+            StaggeredTabItem(active: isActive, index: 0, child: Row(children: [
+              Expanded(child: Text('Perfil', style: TextStyle(color: text, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.6))),
+              ValueListenableBuilder<LooplyUser?>(valueListenable: authController, builder: (context, user, _) => user == null ? const SizedBox.shrink() : IconButton(
+                tooltip: 'Criar publicação',
+                onPressed: () => _open(context, const NewsComposeScreen()),
+                icon: AppSvgIcon('add', color: text, size: 25),
+              )),
+            ])),
             const SizedBox(height: 17),
             StaggeredTabItem(
               active: isActive,
@@ -42,20 +51,25 @@ class ProfileScreen extends StatelessWidget {
                 valueListenable: authController,
                 builder: (context, user, _) => _AccountCard(
                   user: user,
-                  onTap: () => _open(context, user == null ? const AuthScreen() : const SettingsScreen()),
+                  onTap: () => _open(context, user == null ? const AuthScreen() : const AccountScreen()),
                 ),
               ),
             ),
             const SizedBox(height: 18),
-            StaggeredTabItem(active: isActive, index: 2, child: _ProfileGroup(children: [
-              _ProfileOption(icon: 'bookmarks', title: 'Favoritos', onTap: () => _open(context, const BookmarksScreen())),
-              _ProfileOption(icon: 'history', title: 'Histórico', onTap: () => _open(context, const HistoryScreen())),
-              _ProfileOption(icon: 'activity', title: 'Atividade do navegador', onTap: () => _open(context, const ActivityScreen())),
-              _ProfileOption(icon: 'downloads', title: 'Transferências', onTap: () => _open(context, const DownloadsScreen())),
-              _ProfileOption(icon: 'extensions', title: 'Extensões', onTap: () => _open(context, const ExtensionsScreen())),
-              _ProfileOption(icon: 'games', title: 'Jogos', onTap: () => _open(context, const GamesScreen())),
-              _ProfileOption(icon: 'settings', title: 'Definições', onTap: () => _open(context, const SettingsScreen())),
-            ])),
+            StaggeredTabItem(active: isActive, index: 2, child: ValueListenableBuilder<LooplyUser?>(
+              valueListenable: authController,
+              builder: (context, user, _) => _ProfileGroup(children: [
+                if (user != null) _ProfileOption(icon: 'document-text', title: 'Minhas publicações', onTap: () => _open(context, const MyPostsScreen())),
+                if (user != null) _ProfileOption(icon: 'chart-2', title: 'Analytics', onTap: () => _open(context, const AnalyticsScreen())),
+                _ProfileOption(icon: 'bookmarks', title: 'Favoritos', onTap: () => _open(context, const BookmarksScreen())),
+                _ProfileOption(icon: 'history', title: 'Histórico', onTap: () => _open(context, const HistoryScreen())),
+                _ProfileOption(icon: 'activity', title: 'Atividade do navegador', onTap: () => _open(context, const ActivityScreen())),
+                _ProfileOption(icon: 'downloads', title: 'Transferências', onTap: () => _open(context, const DownloadsScreen())),
+                _ProfileOption(icon: 'extensions', title: 'Extensões', onTap: () => _open(context, const ExtensionsScreen())),
+                _ProfileOption(icon: 'games', title: 'Jogos', onTap: () => _open(context, const GamesScreen())),
+                _ProfileOption(icon: 'settings', title: 'Definições', onTap: () => _open(context, const SettingsScreen())),
+              ]),
+            )),
             const SizedBox(height: 12),
             StaggeredTabItem(active: isActive, index: 3, child: _ProfileGroup(children: [
               _ProfileOption(icon: 'warning', title: 'Relatórios de erros', onTap: () => _open(context, const ErrorReportsScreen())),

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/browseit_snackbar.dart';
 import '../shell/slide_up_push_route.dart';
 import '../services/news_service.dart';
+import '../auth_service.dart';
 import '../browser_library.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -41,7 +42,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   List<NewsArticle> _cachedVisibleArticles = const <NewsArticle>[];
 
   static const List<String> _categories = <String>[
-    'Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade',
+    'Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade', 'Negócios', 'Ciência', 'Educação', 'Entretenimento', 'Saúde', 'Opinião', 'Perguntas', 'Fotografia', 'Desporto',
   ];
   String get _activeCategory => widget.category ?? _category;
 
@@ -64,6 +65,15 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       case 'Tecnologia': return RegExp(r'\b(technology|tech|artificial intelligence|\bai\b|software|hardware|smartphone|cybersecurity|startup|the verge|theverge|ars technica|arstechnica|technologyreview|wired)\b').hasMatch(text);
       case 'Futebol': return RegExp(r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf|cafonline|espn|premier league|la liga|bundesliga|serie a|uefa)\b').hasMatch(text);
       case 'Política': return RegExp(r'\b(política|politica|eleição|eleicoes|presidente|governo|parlamento|partido|election|minister)\b').hasMatch(text);
+      case 'Negócios': return RegExp(r'\b(economia|negócios|business|markets|market|empresa|empresas|startup|finanças|finance)\b').hasMatch(text);
+      case 'Ciência': return RegExp(r'\b(science|ciência|research|investigação|space|espaço|física|biology|biologia)\b').hasMatch(text);
+      case 'Educação': return RegExp(r'\b(education|educação|school|escola|university|universidade|ensino|learning)\b').hasMatch(text);
+      case 'Entretenimento': return RegExp(r'\b(entertainment|entretenimento|music|música|cinema|film|movie|celebrity|celebridade)\b').hasMatch(text);
+      case 'Saúde': return RegExp(r'\b(health|saúde|medical|medicina|hospital|wellness)\b').hasMatch(text);
+      case 'Opinião': return article.isCommunityPost && article.postType == 'opinion';
+      case 'Perguntas': return article.isCommunityPost && article.postType == 'question';
+      case 'Fotografia': return article.isCommunityPost && article.contentFormat == 'photo';
+      case 'Desporto': return RegExp(r'\b(sport|desporto|athletics|basketball|tennis|futebol|football)\b').hasMatch(text);
       case 'Sociedade': return RegExp(r'\b(sociedade|community|educação|saúde|hospital|crime|justiça|society|school|people)\b').hasMatch(text);
       default: return true;
     }
@@ -326,6 +336,9 @@ class _NewsTileState extends State<_NewsTile> {
   int _likes = 0;
   int _views = 0;
   int _comments = 0;
+  Map<String, dynamic>? _pollData;
+  int? _pollVote;
+  bool _pollVoting = false;
 
   String get _key => base64Url.encode(utf8.encode(widget.article.id)).replaceAll('=', '');
   String get _publisherKey => base64Url
@@ -336,6 +349,7 @@ class _NewsTileState extends State<_NewsTile> {
   void initState() {
     super.initState();
     _bookmarked = widget.isBookmarked;
+    _pollData = widget.article.poll == null ? null : Map<String, dynamic>.from(widget.article.poll!);
     _restore();
   }
 
@@ -424,16 +438,12 @@ class _NewsTileState extends State<_NewsTile> {
 
   Future<void> _toggleSubscription() async {
     if (widget.article.isCommunityPost) {
-      if (_subscribed) {
-        showBrowseItSnackbar(context, const SnackBar(content: Text('Já estás a seguir este autor.')));
-        return;
-      }
       try {
-        await NewsService.subscribeToCommunityAuthor(widget.article);
+        final following = await NewsService.subscribeToCommunityAuthor(widget.article);
         if (!mounted) return;
-        setState(() => _subscribed = true);
+        setState(() => _subscribed = following);
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('browseit_news_subscribed_$_publisherKey', true);
+        await prefs.setBool('browseit_news_subscribed_$_publisherKey', following);
       } catch (error) {
         if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
       }
@@ -443,6 +453,68 @@ class _NewsTileState extends State<_NewsTile> {
     setState(() => _subscribed = next);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('browseit_news_subscribed_$_publisherKey', next);
+  }
+
+  Future<void> _votePoll(int option) async {
+    if (_pollVoting || _pollVote != null || !widget.article.isCommunityPost) return;
+    setState(() => _pollVoting = true);
+    try {
+      final result = await NewsService.voteCommunityPoll(widget.article, option);
+      if (!mounted) return;
+      setState(() {
+        _pollData = result;
+        _pollVote = (result['viewerVote'] as num?)?.toInt() ?? option;
+      });
+    } catch (error) {
+      if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+    } finally {
+      if (mounted) setState(() => _pollVoting = false);
+    }
+  }
+
+  Widget _pollCard() {
+    final poll = _pollData;
+    if (poll == null || poll['options'] is! List) return const SizedBox.shrink();
+    final options = (poll['options'] as List).map((e) => e.toString()).toList(growable: false);
+    final votes = poll['votes'] is List ? (poll['votes'] as List).map((e) => (e as num?)?.toInt() ?? 0).toList() : List<int>.filled(options.length, 0);
+    final total = votes.fold<int>(0, (sum, value) => sum + value);
+    final maxVotes = votes.isEmpty ? 0 : votes.reduce((a, b) => a > b ? a : b);
+    final mode = poll['mode']?.toString() ?? 'vote';
+    final correct = (poll['correctIndex'] as num?)?.toInt();
+    final hasVoted = _pollVote != null || poll['viewerVote'] != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(poll['question']?.toString().trim().isNotEmpty == true ? poll['question'].toString() : 'Enquete', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14)),
+          const SizedBox(height: 9),
+          for (var i = 0; i < options.length; i++) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(13),
+                onTap: hasVoted || _pollVoting ? null : () => _votePoll(i),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Stack(children: [
+                    Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13)), child: Row(children: [Expanded(child: Text(options[i], style: TextStyle(color: mainText(context), fontSize: 13, fontWeight: FontWeight.w600))), if (hasVoted) Text('${total == 0 ? 0 : (votes[i] * 100 / total).round()}%', style: TextStyle(color: mainText(context), fontSize: 12, fontWeight: FontWeight.w700))])),
+                    if (hasVoted && i < votes.length)
+                      Positioned.fill(child: Align(alignment: Alignment.centerLeft, child: FractionallySizedBox(widthFactor: total == 0 ? 0 : votes[i] / total, child: Container(color: votes[i] == maxVotes && maxVotes > 0 ? const Color(0x3334B46A) : accentColor(context).withOpacity(.12))))),
+                    if (hasVoted && mode == 'quiz' && correct == i)
+                      const Positioned(right: 9, top: 8, child: Icon(Icons.check_circle, color: Color(0xFF28A765), size: 16)),
+                    if (_pollVote == i)
+                      Positioned(left: 5, top: 0, bottom: 0, child: Center(child: Container(width: 4, height: 18, decoration: BoxDecoration(color: accentColor(context), borderRadius: BorderRadius.circular(9))))),
+                  ]),
+                ),
+              ),
+            ),
+          ],
+          Row(children: [Text('$total votos', style: TextStyle(color: mutedText(context), fontSize: 11.5)), const Spacer(), if (mode == 'quiz' && hasVoted) Text(_pollVote == correct ? 'Resposta correta' : 'Resposta correta revelada', style: const TextStyle(color: Color(0xFF28A765), fontSize: 11, fontWeight: FontWeight.w600))]),
+        ]),
+      ),
+    );
   }
 
   Future<void> _open() async {
@@ -554,7 +626,7 @@ class _NewsTileState extends State<_NewsTile> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  GestureDetector(
+                  if (!widget.article.isMine) GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _toggleSubscription,
                     child: AnimatedContainer(
@@ -570,7 +642,7 @@ class _NewsTileState extends State<_NewsTile> {
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: Text(
-                        _subscribed ? 'Inscrito' : 'Inscrever-se',
+                        _subscribed ? 'A seguir' : 'Seguir',
                         style: TextStyle(color: text, fontSize: 12.8, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -627,6 +699,7 @@ class _NewsTileState extends State<_NewsTile> {
                   ),
                 ),
               ),
+            if (_pollData != null) _pollCard(),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: Row(

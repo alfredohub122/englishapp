@@ -23,6 +23,12 @@ class NewsArticle {
     this.communityVisibility = 'public',
     this.communityPostId,
     this.authorId,
+    this.authorEmail,
+    this.isMine = false,
+    this.postType = 'article',
+    this.contentFormat = 'plain',
+    this.tags = const <String>[],
+    this.poll,
     this.likeCount = 0,
     this.commentCount = 0,
     this.repostCount = 0,
@@ -45,6 +51,12 @@ class NewsArticle {
   final String communityVisibility;
   final String? communityPostId;
   final String? authorId;
+  final String? authorEmail;
+  final bool isMine;
+  final String postType;
+  final String contentFormat;
+  final List<String> tags;
+  final Map<String, dynamic>? poll;
   final int likeCount;
   final int commentCount;
   final int repostCount;
@@ -66,6 +78,12 @@ class NewsArticle {
         'communityVisibility': communityVisibility,
         'communityPostId': communityPostId,
         'authorId': authorId,
+        'authorEmail': authorEmail,
+        'isMine': isMine,
+        'postType': postType,
+        'contentFormat': contentFormat,
+        'tags': tags,
+        'poll': poll,
         'likeCount': likeCount,
         'commentCount': commentCount,
         'repostCount': repostCount,
@@ -90,6 +108,12 @@ class NewsArticle {
         communityVisibility: map['communityVisibility']?.toString() ?? 'public',
         communityPostId: map['communityPostId']?.toString(),
         authorId: map['authorId']?.toString(),
+        authorEmail: map['authorEmail']?.toString(),
+        isMine: map['isMine'] == true,
+        postType: map['postType']?.toString() ?? 'article',
+        contentFormat: map['contentFormat']?.toString() ?? 'plain',
+        tags: map['tags'] is List ? (map['tags'] as List).map((e) => e.toString()).toList(growable: false) : const <String>[],
+        poll: map['poll'] is Map ? Map<String, dynamic>.from(map['poll'] as Map) : null,
         likeCount: (map['likeCount'] as num?)?.toInt() ?? 0,
         commentCount: (map['commentCount'] as num?)?.toInt() ?? 0,
         repostCount: (map['repostCount'] as num?)?.toInt() ?? 0,
@@ -137,6 +161,12 @@ class NewsService {
     required String summary,
     required String content,
     required String visibility,
+    String postType = 'post',
+    String contentFormat = 'plain',
+    String category = 'Geral',
+    List<String> tags = const <String>[],
+    Map<String, dynamic>? poll,
+    List<String> audience = const <String>[],
     String? imagePath,
   }) async {
     String? imageData;
@@ -164,9 +194,12 @@ class NewsService {
       summary: summary.trim(),
       content: content.trim(),
       visibility: visibility,
-      postType: 'article',
-      contentFormat: 'plain',
-      category: 'Geral',
+      postType: postType,
+      contentFormat: contentFormat,
+      category: category,
+      tags: tags,
+      poll: poll,
+      audience: audience,
       imageData: imageData,
       imageContentType: imageContentType,
     );
@@ -178,6 +211,47 @@ class NewsService {
     await _persistFeedCache();
     return article;
   }
+
+  static Future<NewsArticle> updateCommunityPost({
+    required NewsArticle article,
+    required String title,
+    required String summary,
+    required String content,
+    required String visibility,
+    required String postType,
+    required String contentFormat,
+    required String category,
+    required List<String> tags,
+    Map<String, dynamic>? poll,
+    List<String>? audience,
+    String? imagePath,
+  }) async {
+    String? imageData;
+    String? imageContentType;
+    if (imagePath != null && imagePath.trim().isNotEmpty) {
+      final file = File(imagePath);
+      if (!await file.exists()) throw StateError('A imagem selecionada já não está disponível.');
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 1300000) throw StateError('A imagem tem de ficar abaixo de 1,3 MB.');
+      imageData = base64Encode(bytes);
+      final ext = imagePath.split('.').last.toLowerCase();
+      imageContentType = switch (ext) {'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif', _ => 'image/jpeg'};
+    }
+    final raw = await BrowseItCloudSync.updateCommunityPost(
+      postId: article.communityPostId ?? article.id,
+      payload: <String, dynamic>{
+        'title': title.trim(), 'summary': summary.trim(), 'content': content.trim(),
+        'visibility': visibility, 'postType': postType, 'contentFormat': contentFormat,
+        'category': category, 'tags': tags, if (audience != null) 'audience': audience,
+        'poll': poll, if (imageData != null) 'imageData': imageData,
+        if (imageContentType != null) 'imageContentType': imageContentType,
+      },
+    );
+    return _parseCommunityPost(raw);
+  }
+
+  static Future<Map<String, dynamic>> publicAuthorProfile(String userId) => BrowseItCloudSync.fetchPublicAuthorProfile(userId);
+  static Future<bool> followAuthor(String userId) => BrowseItCloudSync.subscribeToAuthor(userId);
 
   static Future<bool> toggleCommunityLike(NewsArticle article) async {
     final postId = article.communityPostId ?? article.id;
@@ -200,11 +274,24 @@ class NewsService {
     await BrowseItCloudSync.repostCommunityPost(article.communityPostId ?? article.id);
   }
 
-  static Future<void> subscribeToCommunityAuthor(NewsArticle article) async {
+  static Future<bool> subscribeToCommunityAuthor(NewsArticle article) async {
     final authorId = article.authorId;
     if (authorId == null || authorId.isEmpty) throw StateError('O autor desta publicação não está disponível.');
-    await BrowseItCloudSync.subscribeToAuthor(authorId);
+    return BrowseItCloudSync.subscribeToAuthor(authorId);
   }
+
+  static Future<List<NewsArticle>> fetchMyCommunityPosts() async {
+    final posts = await BrowseItCloudSync.fetchMyCommunityPosts();
+    return posts.map(_parseCommunityPost).where((post) => post.id.isNotEmpty).toList(growable: false);
+  }
+
+  static Future<Map<String, dynamic>> myAnalytics() => BrowseItCloudSync.fetchMyAnalytics();
+  static Future<Map<String, dynamic>> myAccountProfile() => BrowseItCloudSync.fetchMyAccountProfile();
+  static Future<void> deleteCommunityPost(NewsArticle article) async => BrowseItCloudSync.deleteCommunityPost(article.communityPostId ?? article.id);
+  static Future<List<Map<String, dynamic>>> searchCommunity(String query, {String type = 'all'}) => BrowseItCloudSync.searchCommunity(query, type: type);
+  static Future<Map<String, dynamic>> voteCommunityPoll(NewsArticle article, int optionIndex) => BrowseItCloudSync.voteOnPoll(article.communityPostId ?? article.id, optionIndex);
+
+  static NewsArticle communityArticleFromRaw(Map<String, dynamic> raw) => _parseCommunityPost(raw);
 
   static NewsArticle _parseCommunityPost(Map<String, dynamic> raw) {
     final id = raw['id']?.toString() ?? '';
@@ -234,6 +321,12 @@ class NewsService {
       communityVisibility: raw['visibility']?.toString() ?? 'public',
       communityPostId: id,
       authorId: raw['author_id']?.toString(),
+      authorEmail: null,
+      isMine: raw['is_mine'] == true,
+      postType: raw['post_type']?.toString() ?? 'article',
+      contentFormat: raw['content_format']?.toString() ?? 'plain',
+      tags: raw['tags'] is List ? (raw['tags'] as List).map((e) => e.toString()).toList(growable: false) : const <String>[],
+      poll: raw['poll'] is Map ? Map<String, dynamic>.from(raw['poll'] as Map) : null,
       likeCount: (raw['like_count'] as num?)?.toInt() ?? 0,
       commentCount: (raw['comment_count'] as num?)?.toInt() ?? 0,
       repostCount: (raw['repost_count'] as num?)?.toInt() ?? 0,

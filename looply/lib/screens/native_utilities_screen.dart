@@ -5,6 +5,7 @@ import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_dialog.dart';
+import 'currency_exchange_screen.dart';
 
 class CalculatorScreen extends StatefulWidget {
   const CalculatorScreen({super.key});
@@ -191,6 +192,7 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
     'Frequência',
     'Ângulo',
     'Temperatura',
+    'Câmbio',
   ];
 
   @override
@@ -202,6 +204,10 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
   List<String> get _units => _kind == 'Temperatura' ? _temperatureUnits : _factors[_kind]!.keys.toList(growable: false);
 
   void _changeKind(String value) {
+    if (value == 'Câmbio') {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CurrencyExchangeScreen()));
+      return;
+    }
     setState(() {
       _kind = value;
       final units = _units;
@@ -285,6 +291,7 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
     return _UtilityPage(
       title: 'Conversor',
       icon: 'convert',
+      showTrailingIcon: false,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Categoria', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
         const SizedBox(height: 9),
@@ -302,7 +309,7 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
         const SizedBox(height: 22),
         Text('Valor', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13)), child: TextField(controller: _input, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), onChanged: (_) => setState(() {}), style: TextStyle(color: text, fontSize: 28, fontWeight: FontWeight.w700), decoration: InputDecoration(border: InputBorder.none, hintText: 'Introduz um valor', hintStyle: TextStyle(color: muted), isDense: true, contentPadding: EdgeInsets.zero))),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999)), child: TextField(controller: _input, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), onChanged: (_) => setState(() {}), style: TextStyle(color: text, fontSize: 28, fontWeight: FontWeight.w700), decoration: InputDecoration(border: InputBorder.none, hintText: 'Introduz um valor', hintStyle: TextStyle(color: muted), isDense: true, contentPadding: EdgeInsets.zero))),
         const SizedBox(height: 15),
         Row(children: [
           Expanded(child: _UnitCard(label: 'De', value: _from, onTap: () => _chooseUnit('Converter de', _from, (unit) => setState(() => _from = unit)))),
@@ -312,7 +319,7 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
           Expanded(child: _UnitCard(label: 'Para', value: _to, onTap: () => _chooseUnit('Converter para', _to, (unit) => setState(() => _to = unit)))),
         ]),
         const SizedBox(height: 20),
-        Container(padding: const EdgeInsets.fromLTRB(17, 16, 17, 16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: lineColor(context).withOpacity(.35))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(padding: const EdgeInsets.fromLTRB(17, 16, 17, 16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(24), border: Border.all(color: lineColor(context).withOpacity(.35))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Resultado', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: Text(_result, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -.5))), Text(_to, style: TextStyle(color: accent, fontSize: 16, fontWeight: FontWeight.w700))]),
@@ -335,7 +342,7 @@ class _UnitCard extends StatelessWidget {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Text(label, style: TextStyle(color: mutedText(context), fontSize: 12, fontWeight: FontWeight.w700)),
     const SizedBox(height: 6),
-    Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(12), child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 14), child: Row(children: [Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700))), AppSvgIcon('chevron-down', color: mutedText(context), size: 17)])))),
+    Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999), child: InkWell(borderRadius: BorderRadius.circular(999), onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 14), child: Row(children: [Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700))), AppSvgIcon('chevron-down', color: mutedText(context), size: 17)])))),
   ]);
 }
 
@@ -361,12 +368,13 @@ class _StopwatchScreenState extends State<StopwatchScreen> {
 }
 
 class _UtilityPage extends StatelessWidget {
-  const _UtilityPage({required this.title, required this.icon, required this.child});
+  const _UtilityPage({required this.title, required this.icon, required this.child, this.showTrailingIcon = true});
   final String title, icon;
   final Widget child;
+  final bool showTrailingIcon;
   @override
   Widget build(BuildContext context) => Scaffold(backgroundColor: pageBg(context), body: SafeArea(child: Column(children: [
-    Padding(padding: const EdgeInsets.fromLTRB(18, 15, 18, 18), child: Row(children: [GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: mainText(context), size: 24)), const SizedBox(width: 14), Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 25, fontWeight: FontWeight.w700))), AppSvgIcon(icon, color: mainText(context), size: 23)])),
+    Padding(padding: const EdgeInsets.fromLTRB(18, 15, 18, 18), child: Row(children: [GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: AppSvgIcon('back', color: mainText(context), size: 24)), const SizedBox(width: 14), Expanded(child: Text(title, style: TextStyle(color: mainText(context), fontSize: 25, fontWeight: FontWeight.w700))), if (showTrailingIcon) AppSvgIcon(icon, color: mainText(context), size: 23)])),
     Expanded(
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),

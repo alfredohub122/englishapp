@@ -1714,31 +1714,92 @@ class MainActivity : FlutterFragmentActivity() {
         return rows
     }
 
+    /**
+     * Queries the system-wide MediaStore file index instead of forcing a user
+     * to select a tree. Android may still hide app-private/document-provider
+     * storage under scoped-storage rules; those locations are not exposed by
+     * MediaStore and must be opened through the platform document picker.
+     */
     private fun queryDocumentLibrary(offset: Int, limit: Int, result: MethodChannel.Result) {
-        val rawTree = storageAccessPreferences().getString(PREF_DOCUMENTS_TREE_URI, null)
-        if (rawTree.isNullOrBlank()) {
-            if (pendingDocumentsTreeResult != null) {
-                result.error("documents_picker_busy", "O seletor de pastas já está aberto.", null)
-                return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            requestRuntimePermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)) { granted ->
+                if (!granted) {
+                    result.error(
+                        "documents_permission_denied",
+                        "Permite o acesso ao armazenamento para listar documentos disponíveis.",
+                        null,
+                    )
+                    return@requestRuntimePermissions
+                }
+                queryMediaStoreDocuments(offset, limit, result)
             }
-            pendingDocumentsOffset = offset.coerceAtLeast(0)
-            pendingDocumentsLimit = limit.coerceIn(1, 100)
-            pendingDocumentsTreeResult = result
-            if (!launchTreePicker(DOCUMENTS_TREE_REQUEST_CODE, result)) pendingDocumentsTreeResult = null
             return
         }
-        val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull()
-        if (treeUri == null) {
-            storageAccessPreferences().edit().remove(PREF_DOCUMENTS_TREE_URI).apply()
-            queryDocumentLibrary(offset, limit, result)
-            return
-        }
+        queryMediaStoreDocuments(offset, limit, result)
+    }
+
+    private fun queryMediaStoreDocuments(offset: Int, limit: Int, result: MethodChannel.Result) {
         nativeMediaScope.launch {
             try {
-                val page = readDocumentLibrary(treeUri, offset, limit)
-                runOnUiThread { result.success(page) }
+                val collection = MediaStore.Files.getContentUri("external")
+                val idColumn = MediaStore.Files.FileColumns._ID
+                val nameColumn = MediaStore.Files.FileColumns.DISPLAY_NAME
+                val mimeColumn = MediaStore.Files.FileColumns.MIME_TYPE
+                val sizeColumn = MediaStore.Files.FileColumns.SIZE
+                val modifiedColumn = MediaStore.Files.FileColumns.DATE_MODIFIED
+                val extensions = listOf(
+                    "pdf", "txt", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+                    "csv", "md", "odt", "ods", "odp", "epub", "zip", "json", "xml",
+                )
+                val selection = extensions.joinToString(" OR ") { "LOWER($nameColumn) LIKE ?" }
+                val selectionArgs = extensions.map { "%.$it" }.toTypedArray()
+                val projection = arrayOf(idColumn, nameColumn, mimeColumn, sizeColumn, modifiedColumn)
+                val rows = ArrayList<Map<String, Any?>>()
+                contentResolver.query(
+                    collection,
+                    projection,
+                    "($selection)",
+                    selectionArgs,
+                    "$modifiedColumn DESC, $idColumn DESC",
+                )?.use { cursor ->
+                    val idIndex = cursor.getColumnIndex(idColumn)
+                    val nameIndex = cursor.getColumnIndex(nameColumn)
+                    val mimeIndex = cursor.getColumnIndex(mimeColumn)
+                    val sizeIndex = cursor.getColumnIndex(sizeColumn)
+                    val modifiedIndex = cursor.getColumnIndex(modifiedColumn)
+                    var skipped = 0
+                    var added = 0
+                    val start = offset.coerceAtLeast(0)
+                    val pageSize = limit.coerceIn(1, 100)
+                    while (cursor.moveToNext() && added < pageSize) {
+                        if (skipped < start) {
+                            skipped++
+                            continue
+                        }
+                        val id = if (idIndex >= 0) cursor.getLong(idIndex) else continue
+                        val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+                        val mime = if (mimeIndex >= 0) cursor.getString(mimeIndex).orEmpty() else "application/octet-stream"
+                        val uri = ContentUris.withAppendedId(collection, id)
+                        rows.add(hashMapOf(
+                            "id" to id.toString(),
+                            "uri" to uri.toString(),
+                            "name" to name,
+                            "mimeType" to mime,
+                            "size" to if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else 0L,
+                            "modifiedAt" to if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) * 1000L else 0L,
+                        ))
+                        added++
+                    }
+                }
+                runOnUiThread { result.success(rows) }
+            } catch (error: SecurityException) {
+                runOnUiThread {
+                    result.error("documents_permission_denied", "O Android não disponibilizou acesso aos documentos partilhados.", null)
+                }
             } catch (error: Exception) {
-                runOnUiThread { result.error("document_query_failed", error.message ?: "Não foi possível consultar os documentos.", null) }
+                runOnUiThread {
+                    result.error("document_query_failed", error.message ?: "Não foi possível consultar documentos.", null)
+                }
             }
         }
     }

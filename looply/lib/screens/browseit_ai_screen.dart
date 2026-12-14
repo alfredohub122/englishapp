@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../auth_service.dart';
+import '../cloud_sync.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../services/local_ai_models_service.dart';
@@ -191,6 +192,28 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         final decoded = jsonDecode(value);
         if (decoded is Map) items.add(Map<String, dynamic>.from(decoded));
       } catch (_) {}
+    }
+    if (authController.value != null && await BrowseItCloudSync.hasEditorialSession) {
+      try {
+        final remote = await BrowseItCloudSync.fetchRemoteAiConversations();
+        for (final conversation in remote) {
+          final id = conversation['id']?.toString() ?? '';
+          if (id.isEmpty || items.any((item) => item['id']?.toString() == id)) continue;
+          final messages = await BrowseItCloudSync.fetchRemoteAiMessages(id);
+          items.add(<String, dynamic>{
+            'id': id,
+            'title': conversation['title']?.toString() ?? 'Conversa BrowseIt AI',
+            'updatedAt': DateTime.fromMillisecondsSinceEpoch(((conversation['updated_at'] as num?)?.toInt() ?? 0) * 1000).toIso8601String(),
+            'pinned': false,
+            'messages': messages.map((message) => <String, String>{
+              'role': message['role']?.toString() ?? 'assistant',
+              'text': message['content']?.toString() ?? '',
+            }).toList(growable: false),
+          });
+        }
+      } catch (_) {
+        // Keep the local conversation history usable when the account is offline.
+      }
     }
     items.sort((a, b) {
       final pinOrder = (b['pinned'] == true ? 1 : 0).compareTo(a['pinned'] == true ? 1 : 0);
@@ -1257,6 +1280,23 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     try {
       await DiagnosticsService.setActiveArea('ai');
       diagnosticAreaActivated = true;
+      if (authController.value != null && await BrowseItCloudSync.isRemoteAiAvailable()) {
+        final result = await BrowseItCloudSync.sendRemoteAiMessage(clean, conversationId: _currentConversationId);
+        if (!mounted || request != _requestId) return;
+        _currentConversationId = result['conversationId']?.toString() ?? _currentConversationId;
+        final remoteMessage = result['message'];
+        final answer = remoteMessage is Map ? remoteMessage['content']?.toString() ?? '' : '';
+        if (answer.trim().isEmpty) throw StateError('A IA devolveu uma resposta vazia.');
+        setState(() {
+          _messages.last.text = answer;
+          _messages.last.isStreaming = false;
+          _isLoading = false;
+        });
+        unawaited(_saveConversation());
+        unawaited(BrowseItNotifications.aiResponse(clean, answer));
+        _scrollToBottom();
+        return;
+      }
       await LocalAiModelsService.restoreSelected();
       final localModelId = LocalAiModelsService.activeModelId.value;
       if (localModelId == null) {
