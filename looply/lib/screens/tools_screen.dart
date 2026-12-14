@@ -15,6 +15,7 @@ import 'media_library_screen.dart';
 import 'documents_screen.dart';
 import 'status_saver_screen.dart';
 import 'native_utilities_screen.dart';
+import 'browseit_ai_screen.dart';
 
 import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class ToolsScreen extends StatefulWidget {
@@ -40,7 +41,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   bool _filesExpanded = false;
 
   // Mostra uma linha de quatro atalhos antes de expandir a grelha.
-  static const int _filesCollapsedRowSize = 4;
+  static const int _filesCollapsedRowSize = 5;
 
   @override
   void dispose() {
@@ -122,7 +123,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
             child: LibrarySearchField(
               controller: _searchController,
-              hintText: 'Pesquisar ferramentas',
+              hintText: 'Pesquisar em explorar',
               height: 40,
               onChanged: (value) => setState(() => _query = value),
               onBack: () {
@@ -144,7 +145,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 const SizedBox(height: 16),
               ],
               if (show('Música')) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
-              if (show('Ficheiros Downloads Música Vídeos Documentos Galeria Status Saver Calculadora Conversor Cronómetro')) ...[
+              if (show('Ficheiros Downloads Música Vídeos Documentos Galeria IA Inteligência artificial Status Saver Calculadora Conversor Cronómetro')) ...[
                 const SizedBox(height: 16),
                 StaggeredTabItem(active: widget.isActive, index: 4, child: _filesCard(context)),
               ],
@@ -163,6 +164,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       _ToolShortcutData(title: 'Música', icon: 'music', color: const Color(0xFFB2586F), onTap: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
       _ToolShortcutData(title: 'Vídeos', icon: 'video', color: const Color(0xFF7C6392), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
       _ToolShortcutData(title: 'Documentos', icon: 'document-text', color: const Color(0xFFA68A3B), onTap: () => _open(const DocumentsScreen())),
+      _ToolShortcutData(title: 'IA', icon: 'ai-models', color: const Color(0xFF397D99), onTap: () => _open(const BrowseItAiScreen())),
       _ToolShortcutData(title: 'Galeria', icon: 'photo', color: const Color(0xFF3F8572), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
       _ToolShortcutData(title: 'Status Saver', icon: 'status-saver', color: const Color(0xFF358069), onTap: () => _open(const StatusSaverScreen())),
       _ToolShortcutData(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4F6598), onTap: () => _open(const CalculatorScreen())),

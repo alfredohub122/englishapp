@@ -43,7 +43,7 @@ class BrowseItCloudSync {
     if (!isConfigured) throw StateError('O serviço BrowseIt Community não está configurado.');
     final token = await _secureStorage.read(key: _editorialSessionKey);
     if (token == null || token.isEmpty) {
-      throw StateError('Inicia sessão no BrowseIt para publicar e interagir com artigos.');
+      throw StateError('Inicia sessão no BrowseIt para utilizar a IA e interagir com a comunidade.');
     }
     return <String, String>{'Authorization': 'Bearer $token'};
   }
@@ -128,16 +128,15 @@ class BrowseItCloudSync {
     await _secureStorage.delete(key: _editorialSessionKey);
   }
 
-  static Future<Map<String, String>> _optionalEditorialHeaders() async {
-    final token = await _secureStorage.read(key: _editorialSessionKey);
-    return <String, String>{'Accept': 'application/json', if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token'};
-  }
-
   static Future<List<Map<String, dynamic>>> fetchCommunityFeed({int limit = 40}) async {
     if (!isConfigured) return const <Map<String, dynamic>>[];
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (await hasEditorialSession) {
+      headers.addAll(await editorialAuthorizationHeaders());
+    }
     final response = await http.get(
       _uri('/api/v1/feed').replace(queryParameters: {'limit': '$limit'}),
-      headers: await _optionalEditorialHeaders(),
+      headers: headers,
     ).timeout(const Duration(seconds: 15));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -146,156 +145,6 @@ class BrowseItCloudSync {
     final posts = body['posts'];
     if (posts is! List) return const <Map<String, dynamic>>[];
     return posts.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
-  }
-
-  /// Loads the authenticated author's own posts from D1.
-  static Future<List<Map<String, dynamic>>> fetchMyCommunityPosts() async {
-    if (!isConfigured || !await hasEditorialSession) {
-      return const <Map<String, dynamic>>[];
-    }
-    try {
-      final headers = await editorialAuthorizationHeaders();
-      final response = await http.get(
-        _uri('/api/v1/posts'),
-        headers: {...headers, 'Accept': 'application/json'},
-      ).timeout(const Duration(seconds: 15));
-      final body = _decode(response);
-      if (response.statusCode == 401) {
-        await _clearExpiredSessions();
-        return const <Map<String, dynamic>>[];
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return const <Map<String, dynamic>>[];
-      }
-      final posts = body['posts'];
-      if (posts is! List) return const <Map<String, dynamic>>[];
-      return posts
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList(growable: false);
-    } catch (_) {
-      // The public feed remains usable when this private endpoint is offline.
-      return const <Map<String, dynamic>>[];
-    }
-  }
-
-  static Future<Map<String, dynamic>> createCommunityPost({
-    required String title,
-    required String summary,
-    required String content,
-    required String visibility,
-    String postType = 'article',
-    String contentFormat = 'plain',
-    String category = 'Geral',
-    List<String> tags = const <String>[],
-    Map<String, dynamic>? poll,
-    List<String> audience = const <String>[],
-    String? imageData,
-    String? imageContentType,
-  }) async {
-    final headers = await editorialAuthorizationHeaders();
-    final payload = <String, dynamic>{
-      'title': title, 'summary': summary, 'content': content,
-      'visibility': visibility, 'postType': postType,
-      'contentFormat': contentFormat, 'category': category, 'status': 'published',
-      'tags': tags, 'audience': audience, if (poll != null) 'poll': poll,
-      if (imageData != null) 'imageData': imageData,
-      if (imageContentType != null) 'imageContentType': imageContentType,
-    };
-    final response = await http.post(
-      _uri('/api/v1/posts'),
-      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode(payload),
-    ).timeout(const Duration(seconds: 35));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'O servidor não conseguiu publicar o artigo.');
-    }
-    final post = body['post'];
-    if (post is! Map) throw StateError('O servidor não devolveu o artigo publicado.');
-    return Map<String, dynamic>.from(post);
-  }
-
-
-  static Future<Map<String, dynamic>> updateCommunityPost({
-    required String postId,
-    required Map<String, dynamic> payload,
-  }) async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.put(
-      _uri('/api/v1/posts/$postId'),
-      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode(payload),
-    ).timeout(const Duration(seconds: 30));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'Não foi possível atualizar a publicação.');
-    }
-    final post = body['post'];
-    if (post is! Map) throw StateError('O servidor não devolveu a publicação atualizada.');
-    return Map<String, dynamic>.from(post);
-  }
-
-  static Future<Map<String, dynamic>> fetchPublicAuthorProfile(String userId) async {
-    final headers = await _optionalEditorialHeaders();
-    final response = await http.get(_uri('/api/v1/users/$userId/profile'), headers: headers)
-        .timeout(const Duration(seconds: 15));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar este perfil.');
-    }
-    return <String, dynamic>{
-      'profile': body['profile'] is Map ? Map<String, dynamic>.from(body['profile'] as Map) : <String, dynamic>{},
-      'posts': body['posts'] is List ? (body['posts'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(growable: false) : <Map<String, dynamic>>[],
-    };
-  }
-
-  static Future<bool> isRemoteAiAvailable() async {
-    if (!isConfigured || !await hasEditorialSession) return false;
-    try {
-      final response = await http.get(_uri('/api/v1/ai/status'), headers: await editorialAuthorizationHeaders())
-          .timeout(const Duration(seconds: 6));
-      if (response.statusCode != 200) return false;
-      return _decode(response)['enabled'] == true;
-    } catch (_) { return false; }
-  }
-
-  static Future<List<Map<String, dynamic>>> fetchRemoteAiConversations() async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.get(_uri('/api/v1/ai/conversations'), headers: headers)
-        .timeout(const Duration(seconds: 12));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar as conversas da conta.');
-    }
-    final rows = body['conversations'];
-    return rows is List ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList(growable: false) : const <Map<String, dynamic>>[];
-  }
-
-  static Future<List<Map<String, dynamic>>> fetchRemoteAiMessages(String conversationId) async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.get(_uri('/api/v1/ai/conversations/$conversationId/messages'), headers: headers)
-        .timeout(const Duration(seconds: 12));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar as mensagens.');
-    }
-    final rows = body['messages'];
-    return rows is List ? rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList(growable: false) : const <Map<String, dynamic>>[];
-  }
-
-  static Future<Map<String, dynamic>> sendRemoteAiMessage(String message, {String? conversationId}) async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.post(
-      _uri('/api/v1/ai/chat'),
-      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode({'message': message, if (conversationId != null) 'conversationId': conversationId}),
-    ).timeout(const Duration(seconds: 90));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'A IA não conseguiu responder.');
-    }
-    return Map<String, dynamic>.from(body);
   }
 
   static Future<List<Map<String, dynamic>>> fetchPostComments(String postId) async {
@@ -344,16 +193,6 @@ class BrowseItCloudSync {
     return body['liked'] == true;
   }
 
-  static Future<void> repostCommunityPost(String postId) async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.post(_uri('/api/v1/posts/$postId/repost'), headers: headers)
-        .timeout(const Duration(seconds: 15));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'Não foi possível republicar o artigo.');
-    }
-  }
-
   static Future<void> recordCommunityPostView(String postId) async {
     final headers = await editorialAuthorizationHeaders();
     final response = await http.post(_uri('/api/v1/posts/$postId/view'), headers: headers)
@@ -361,60 +200,136 @@ class BrowseItCloudSync {
     if (response.statusCode < 200 || response.statusCode >= 300) return;
   }
 
-  static Future<bool> subscribeToAuthor(String authorId) async {
+  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId}) async {
+    final value = query.trim();
+    if (value.isEmpty) throw StateError('Escreve uma pergunta para pesquisar.');
     final headers = await editorialAuthorizationHeaders();
-    final response = await http.post(_uri('/api/v1/authors/$authorId/subscribe'), headers: headers)
+    final response = await http.post(
+      _uri('/api/v1/ai/search'),
+      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'query': value, if (conversationId != null) 'conversationId': conversationId}),
+    ).timeout(const Duration(seconds: 55));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível pesquisar na internet.');
+    }
+    return body;
+  }
+
+  static Future<Map<String, dynamic>> myAccountProfile() async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.get(_uri('/api/v1/me/profile'), headers: headers)
+        .timeout(const Duration(seconds: 15));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar a conta.');
+    }
+    final profile = body['profile'] is Map ? Map<String, dynamic>.from(body['profile'] as Map) : <String, dynamic>{};
+    final saved = await readUserData('account-profile');
+    if (saved == null) return profile;
+    return <String, dynamic>{...saved, ...profile};
+  }
+
+  static Future<Map<String, dynamic>> updateAccountProfile({
+    required String legalName,
+    required String dateOfBirth,
+    String bio = '',
+  }) async {
+    final complete = legalName.trim().length >= 4 && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dateOfBirth.trim());
+    final values = <String, dynamic>{
+      'legalName': legalName.trim(),
+      'dateOfBirth': dateOfBirth.trim(),
+      'bio': bio.trim(),
+      'verificationStatus': complete ? 'submitted' : 'incomplete',
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    try {
+      final headers = await editorialAuthorizationHeaders();
+      final response = await http.put(
+        _uri('/api/v1/me/profile'),
+        headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: jsonEncode(values),
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final body = _decode(response);
+        final profile = body['profile'];
+        if (profile is Map) return Map<String, dynamic>.from(profile);
+        return values;
+      }
+      if (response.statusCode != 404 && response.statusCode != 405) {
+        throw StateError(_decode(response)['error']?.toString() ?? 'Não foi possível guardar os dados da conta.');
+      }
+    } catch (error) {
+      if (error is StateError) rethrow;
+      // Older production Workers do not yet expose PUT /me/profile.
+    }
+    final saved = await writeUserData('account-profile', values);
+    if (!saved) throw StateError('Não foi possível sincronizar os dados da conta.');
+    return values;
+  }
+
+  static Future<Map<String, dynamic>> myMonetization() async {
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.get(_uri('/api/v1/me/monetization'), headers: headers)
         .timeout(const Duration(seconds: 12));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(body['error']?.toString() ?? 'Não foi possível seguir o autor.');
+      if (response.statusCode == 404) return <String, dynamic>{'enabled': false, 'ledger': <dynamic>[]};
+      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar a monetização.');
     }
-    return body['following'] == true;
+    return body;
   }
 
-  static Future<Map<String, dynamic>> fetchMyAnalytics() async {
+
+  static Future<List<Map<String, dynamic>>> fetchNotifications() async {
     final headers = await editorialAuthorizationHeaders();
-    final response = await http.get(_uri('/api/v1/me/analytics'), headers: headers).timeout(const Duration(seconds: 15));
+    final response = await http.get(_uri('/api/v1/notifications'), headers: headers)
+        .timeout(const Duration(seconds: 15));
     final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) throw StateError(body['error']?.toString() ?? 'Não foi possível carregar as estatísticas.');
-    final data = body['analytics'];
-    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível abrir as notificações.');
+    }
+    final rows = body['notifications'];
+    final list = rows is List ? rows.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+    final local = await readUserData('notifications-read-state') ?? <String, dynamic>{};
+    final readIds = (local['ids'] as List? ?? const []).map((e) => e.toString()).toSet();
+    for (final item in list) {
+      final id = item['id']?.toString() ?? '';
+      if (readIds.contains(id) && item['read_at'] == null) item['read_at'] = -1;
+    }
+    return list;
   }
 
-  static Future<Map<String, dynamic>> fetchMyAccountProfile() async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.get(_uri('/api/v1/me/profile'), headers: headers).timeout(const Duration(seconds: 15));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) throw StateError(body['error']?.toString() ?? 'Não foi possível carregar a conta.');
-    final data = body['profile'];
-    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  static Future<void> markNotificationRead(String notificationId) async {
+    try {
+      final headers = await editorialAuthorizationHeaders();
+      final response = await http.patch(
+        _uri('/api/v1/notifications/$notificationId/read'),
+        headers: headers,
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) return;
+    } catch (_) {
+      // Fall back to per-account synced read state on older Workers.
+    }
+    final local = await readUserData('notifications-read-state') ?? <String, dynamic>{};
+    final ids = (local['ids'] as List? ?? const []).map((e) => e.toString()).toSet()..add(notificationId);
+    final saved = await writeUserData('notifications-read-state', {'ids': ids.toList(growable: false)});
+    if (!saved) throw StateError('Não foi possível guardar o estado de leitura.');
   }
 
-  static Future<void> deleteCommunityPost(String postId) async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.delete(_uri('/api/v1/posts/$postId'), headers: headers).timeout(const Duration(seconds: 15));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) throw StateError(body['error']?.toString() ?? 'Não foi possível eliminar a publicação.');
-  }
-
-  static Future<List<Map<String, dynamic>>> searchCommunity(String query, {String type = 'all'}) async {
-    if (query.trim().isEmpty) return const <Map<String, dynamic>>[];
-    final headers = await _optionalEditorialHeaders();
-    final uri = _uri('/api/v1/search').replace(queryParameters: {'q': query.trim(), 'type': type, 'limit': '30'});
-    final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) throw StateError(body['error']?.toString() ?? 'A pesquisa BrowseIt falhou.');
-    final results = body['results'];
-    return results is List ? results.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(growable: false) : const <Map<String, dynamic>>[];
-  }
-
-  static Future<Map<String, dynamic>> voteOnPoll(String postId, int optionIndex) async {
-    final headers = await editorialAuthorizationHeaders();
-    final response = await http.post(_uri('/api/v1/posts/$postId/vote'), headers: {...headers, 'Content-Type':'application/json'}, body: jsonEncode({'optionIndex': optionIndex})).timeout(const Duration(seconds: 15));
-    final body = _decode(response);
-    if (response.statusCode < 200 || response.statusCode >= 300) throw StateError(body['error']?.toString() ?? 'Não foi possível registar o voto.');
-    final poll = body['poll'];
-    return poll is Map ? Map<String, dynamic>.from(poll) : <String, dynamic>{};
+  static Future<void> markAllNotificationsRead() async {
+    try {
+      final headers = await editorialAuthorizationHeaders();
+      final response = await http.post(_uri('/api/v1/notifications/read-all'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) return;
+    } catch (_) {
+      // Fall back to per-account synced read state on older Workers.
+    }
+    final rows = await fetchNotifications();
+    final ids = rows.map((e) => e['id']?.toString() ?? '').where((e) => e.isNotEmpty).toSet();
+    final saved = await writeUserData('notifications-read-state', {'ids': ids.toList(growable: false)});
+    if (!saved) throw StateError('Não foi possível guardar o estado de leitura.');
   }
 
   /// Dados por utilizador para sincronizar comentários/reação entre os
@@ -527,7 +442,7 @@ class BrowseItCloudSync {
     final token = await _secureStorage.read(key: _sessionKey);
     if (token == null || token.isEmpty) return;
 
-    final exportBytes = await LooplyDataTransfer.buildExportBytes();
+    final exportBytes = await LooplyDataTransfer.buildExportBytes(includeDownloadContents: false);
     final decoded = jsonDecode(utf8.decode(exportBytes));
     final response = await http
         .put(

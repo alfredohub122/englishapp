@@ -1,312 +1,345 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+
 import '../auth_service.dart';
-import '../services/news_service.dart';
+import '../cloud_sync.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
-import 'news_article_screen.dart';
-import 'news_compose_screen.dart';
+import '../shell/slide_up_push_route.dart';
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
+
   @override
   State<AccountScreen> createState() => _AccountScreenState();
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  late Future<List<Object>> _load = _loadData();
-  Future<List<Object>> _loadData() async => Future.wait<Object>([
-    NewsService.myAccountProfile(),
-    NewsService.myAnalytics(),
-    NewsService.fetchMyCommunityPosts(),
-  ]);
-  void _refresh() => setState(() => _load = _loadData());
+  late Future<Map<String, dynamic>> _future = BrowseItCloudSync.myAccountProfile();
+  final TextEditingController _legalName = TextEditingController();
+  final TextEditingController _birthDate = TextEditingController();
+  final TextEditingController _bio = TextEditingController();
+  bool _loadedFields = false;
+  bool _saving = false;
+  bool _syncing = false;
+  bool _signingOut = false;
+  bool _syncDone = false;
+
+  void _reload() {
+    setState(() {
+      _loadedFields = false;
+      _future = BrowseItCloudSync.myAccountProfile();
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await BrowseItCloudSync.updateAccountProfile(
+        legalName: _legalName.text.trim(),
+        dateOfBirth: _birthDate.text.trim(),
+        bio: _bio.text.trim(),
+      );
+      BrowseItCloudSync.scheduleAppBackup();
+      await BrowseItCloudSync.syncAppBackup();
+      if (!mounted) return;
+      _reload();
+      _notice('Dados da conta atualizados.');
+    } catch (error) {
+      if (mounted) _notice(error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _sync() async {
+    if (_syncing) return;
+    setState(() { _syncing = true; _syncDone = false; });
+    try {
+      await BrowseItCloudSync.syncAppBackup();
+      if (!mounted) return;
+      setState(() => _syncDone = true);
+      _notice('Os dados desta conta foram sincronizados.');
+    } catch (error) {
+      if (mounted) _notice('Falha na sincronização: ${error.toString().replaceFirst('Bad state: ', '')}');
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await authController.signOut();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (error) {
+      if (mounted) _notice('Não foi possível terminar sessão: $error');
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  void _notice(String message) {
+    if (!mounted) return;
+    // Mensagem simples, sem modal ou AlertDialog.
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    late OverlayEntry entry;
+    entry = OverlayEntry(builder: (_) => Positioned(
+      left: 20, right: 20, bottom: 34,
+      child: IgnorePointer(child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: lineColor(context).withOpacity(.55))),
+          child: Text(message, textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ),
+      ),
+    ));
+    overlay.insert(entry);
+    Future<void>.delayed(const Duration(seconds: 2), () { if (entry.mounted) entry.remove(); });
+  }
+
+  @override
+  void dispose() {
+    _legalName.dispose();
+    _birthDate.dispose();
+    _bio.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = authController.value;
-    final text = mainText(context);
-    final muted = mutedText(context);
+    final bg = pageBg(context);
     return Scaffold(
-      backgroundColor: pageBg(context),
-      appBar: AppBar(
-        backgroundColor: pageBg(context),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text('Conta', style: TextStyle(color: text, fontWeight: FontWeight.w700)),
-      ),
-      body: FutureBuilder<List<Object>>(
-        future: _load,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 28));
-          if (snapshot.hasError) return _ErrorState(message: snapshot.error.toString(), onRetry: _refresh);
-          final profile = snapshot.data![0] as Map<String, dynamic>;
-          final analytics = snapshot.data![1] as Map<String, dynamic>;
-          final posts = (snapshot.data![2] as List<NewsArticle>).where((item) => item.isCommunityPost).toList(growable: false);
-          final followers = _number(profile['followers'] ?? profile['follower_count']);
-          final following = _number(profile['following'] ?? profile['following_count']);
-          final postCount = _number(analytics['posts'] ?? posts.length);
-          final views = _number(analytics['views']);
-          final likes = _number(analytics['likes']);
-          return RefreshIndicator(
-            onRefresh: () async => _refresh(),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      backgroundColor: bg,
+      body: SafeArea(child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 18, 12),
+          child: Row(children: [
+            GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon('back', color: mainText(context), size: 24)))),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Conta', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.3))),
+            GestureDetector(onTap: _reload, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('refresh', size: 22, color: mutedText(context)))),
+          ]),
+        ),
+        Expanded(child: FutureBuilder<Map<String, dynamic>>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: BrowseItLoader(size: 28));
+            if (snapshot.hasError) return _AccountError(message: snapshot.error.toString(), onRetry: _reload);
+            final profile = snapshot.data ?? <String, dynamic>{};
+            if (!_loadedFields) {
+              _legalName.text = profile['legalName']?.toString() ?? '';
+              _birthDate.text = profile['dateOfBirth']?.toString() ?? '';
+              _bio.text = profile['bio']?.toString() ?? '';
+              _loadedFields = true;
+            }
+            final photo = profile['photoUrl']?.toString() ?? user?.photoUrl;
+            final name = (profile['displayName']?.toString().trim().isNotEmpty ?? false)
+                ? profile['displayName'].toString() : (user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'Conta BrowseIt');
+            final verification = profile['verificationStatus']?.toString() ?? 'incomplete';
+            final monetizationFuture = BrowseItCloudSync.myMonetization();
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 34),
               children: [
-                Row(children: [
-                  CircleAvatar(radius: 36, backgroundColor: pillColor(context), foregroundImage: user?.photoUrl != null ? NetworkImage(user!.photoUrl!) : null, child: user?.photoUrl == null ? AppSvgIcon('profile-bold', size: 42, preserveDuotone: true) : null),
-                  const SizedBox(width: 14),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'Minha conta', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text(user?.email ?? '', style: TextStyle(color: muted, fontSize: 12.5)),
-                  ])),
-                ]),
-                const SizedBox(height: 20),
-                Row(children: [
-                  Expanded(child: _Metric(value: _compact(followers), label: 'Seguidores')),
-                  const SizedBox(width: 9),
-                  Expanded(child: _Metric(value: _compact(following), label: 'A seguir')),
-                  const SizedBox(width: 9),
-                  Expanded(child: _Metric(value: _compact(postCount), label: 'Publicações')),
-                ]),
-                const SizedBox(height: 18),
-                Row(children: [
-                  Expanded(child: _Metric(value: _compact(views), label: 'Visualizações')),
-                  const SizedBox(width: 9),
-                  Expanded(child: _Metric(value: _compact(likes), label: 'Gostos')),
-                ]),
-                const SizedBox(height: 24),
-                Row(children: [
-                  Expanded(child: Text('Publicações recentes', style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w800))),
-                  TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyPostsScreen())), child: const Text('Ver todas')),
-                ]),
-                if (posts.isEmpty)
-                  Padding(padding: const EdgeInsets.symmetric(vertical: 25), child: Text('Ainda não publicaste nada.', textAlign: TextAlign.center, style: TextStyle(color: muted)))
-                else
-                  for (final item in posts.take(5))
-                    _PostRow(article: item, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewsArticleScreen(article: item)))),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AnalyticsScreen())), icon: const Icon(Icons.analytics_outlined), label: const Text('Abrir analytics')),
-                const SizedBox(height: 8),
-                Text('As métricas representam atividade registada no BrowseIt. Ganhos e pagamentos só serão exibidos quando o programa de recompensas e o método de pagamento estiverem configurados.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
+                Container(
+                  padding: const EdgeInsets.all(17),
+                  decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
+                  child: Row(children: [
+                    ClipOval(child: SizedBox(width: 76, height: 76, child: photo != null && photo.isNotEmpty
+                        ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _avatarFallback())
+                        : _avatarFallback())),
+                    const SizedBox(width: 15),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4)),
+                      const SizedBox(height: 4),
+                      Text(user?.email ?? profile['email']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 12)),
+                      const SizedBox(height: 8),
+                      _VerificationStatus(status: verification),
+                    ])),
+                  ]),
+                ),
+                const SizedBox(height: 22),
+                Text('Dados da conta', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                _AccountInput(label: 'Nome completo', hint: 'Nome legal completo', controller: _legalName),
+                const SizedBox(height: 10),
+                _AccountInput(label: 'Data de nascimento', hint: 'AAAA-MM-DD', controller: _birthDate, keyboardType: TextInputType.datetime),
+                const SizedBox(height: 10),
+                _AccountInput(label: 'Biografia', hint: 'Escreve uma breve apresentação', controller: _bio, maxLines: 3),
+                const SizedBox(height: 9),
+                Text('Os dados pessoais ficam privados. O envio dos dados permite solicitar verificação, mas não significa que a identidade já esteja verificada.', style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.45)),
+                const SizedBox(height: 13),
+                _AccountAction(label: _saving ? 'A guardar…' : 'Guardar dados', icon: 'check-circle', onTap: _saving ? null : _save, primary: true),
+                const SizedBox(height: 22),
+                Text('Conta e privacidade', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 9),
+                _AccountAction(label: 'Notificações', icon: 'mail', onTap: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const NotificationsScreen()))),
+                const SizedBox(height: 9),
+                _AccountAction(label: _syncing ? 'A sincronizar…' : (_syncDone ? 'Sincronizado' : 'Sincronizar dados da conta'), icon: 'refresh', onTap: _syncing ? null : _sync),
+                FutureBuilder<Map<String, dynamic>>(
+                  future: monetizationFuture,
+                  builder: (context, monetizationSnapshot) {
+                    final enabled = monetizationSnapshot.data?['enabled'] == true;
+                    if (!enabled) return const SizedBox.shrink();
+                    return Padding(padding: const EdgeInsets.only(top: 16), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16)), child: Row(children: [AppSvgIcon('wallet', color: const Color(0xFF61BD7A), size: 22), const SizedBox(width: 10), Expanded(child: Text('A tua conta está habilitada para monetização.', style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600)))])));
+                  },
+                ),
+                const SizedBox(height: 22),
+                GestureDetector(onTap: _signingOut ? null : _signOut, child: Container(height: 52, alignment: Alignment.center, decoration: BoxDecoration(border: Border.all(color: const Color(0x66D75A5A)), borderRadius: BorderRadius.circular(16)), child: Text(_signingOut ? 'A terminar sessão…' : 'Terminar sessão', style: const TextStyle(color: Color(0xFFE67878), fontSize: 13.5, fontWeight: FontWeight.w800)))),
               ],
-            ),
-          );
-        },
-      ),
+            );
+          },
+        )),
+      ])),
     );
   }
+
+  Widget _avatarFallback() => Container(color: pillColor(context), alignment: Alignment.center, child: AppSvgIcon('profile-bold', color: mutedText(context), size: 43));
 }
 
-class MyPostsScreen extends StatefulWidget {
-  const MyPostsScreen({super.key});
+class NotificationsScreen extends StatefulWidget {
+  const NotificationsScreen({super.key});
   @override
-  State<MyPostsScreen> createState() => _MyPostsScreenState();
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _MyPostsScreenState extends State<MyPostsScreen> {
-  late Future<List<NewsArticle>> _future = NewsService.fetchMyCommunityPosts();
-  bool _deleting = false;
-  Future<void> _delete(NewsArticle article) async {
-    if (_deleting) return;
-    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Eliminar publicação?'),
-      content: const Text('Esta ação remove a publicação da comunidade.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar'))],
-    ));
-    if (confirmed != true) return;
-    setState(() => _deleting = true);
-    try {
-      await NewsService.deleteCommunityPost(article);
-      if (!mounted) return;
-      setState(() => _future = NewsService.fetchMyCommunityPosts());
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
-    } finally { if (mounted) setState(() => _deleting = false); }
-  }
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: pageBg(context),
-    appBar: AppBar(title: const Text('Minhas publicações')),
-    body: FutureBuilder<List<NewsArticle>>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 28));
-        final posts = snapshot.data!;
-        if (posts.isEmpty) return Center(child: Text('Ainda não tens publicações.', style: TextStyle(color: mutedText(context))));
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: posts.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 9),
-          itemBuilder: (context, i) => Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
-            child: Row(children: [
-              Expanded(child: InkWell(onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewsArticleScreen(article: posts[i]))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(posts[i].title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700)),
-                const SizedBox(height: 5), Text('${posts[i].category ?? 'Geral'} · ${posts[i].likeCount} gostos · ${posts[i].viewCount} visualizações', style: TextStyle(color: mutedText(context), fontSize: 11.5)),
-              ]))),
-              IconButton(onPressed: _deleting ? null : () async { final changed = await Navigator.of(context).push<NewsArticle>(MaterialPageRoute(builder: (_) => NewsComposeScreen(initialArticle: posts[i]))); if (changed != null && mounted) setState(() => _future = NewsService.fetchMyCommunityPosts()); }, icon: const Icon(Icons.edit_outlined)),
-              IconButton(onPressed: _deleting ? null : () => _delete(posts[i]), icon: const Icon(Icons.delete_outline, color: Color(0xFFE25D5D))),
-            ]),
-          ),
-        );
-      },
-    ),
-  );
-}
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  late Future<List<Map<String, dynamic>>> _future = BrowseItCloudSync.fetchNotifications();
+  bool _unreadOnly = false;
+  final Set<String> _expanded = <String>{};
+  bool _markingAll = false;
+  void _reload() => setState(() => _future = BrowseItCloudSync.fetchNotifications());
 
-class AnalyticsScreen extends StatefulWidget {
-  const AnalyticsScreen({super.key});
-  @override
-  State<AnalyticsScreen> createState() => _AnalyticsScreenState();
-}
-
-class _AnalyticsScreenState extends State<AnalyticsScreen> {
-  late Future<Map<String, dynamic>> _future = NewsService.myAnalytics();
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: pageBg(context),
-    appBar: AppBar(title: const Text('Analytics')),
-    body: FutureBuilder<Map<String, dynamic>>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 28));
-        if (snapshot.hasError) return Center(child: Text('Não foi possível carregar as métricas.', style: TextStyle(color: mutedText(context))));
-        final d = snapshot.data!;
-        final daily = d['dailyViews'] is List ? (d['dailyViews'] as List).whereType<num>().map((e)=>e.toDouble()).toList() : <double>[];
-        return ListView(padding: const EdgeInsets.all(18), children: [
-          Text('Últimos 28 dias', style: TextStyle(color: mutedText(context), fontSize: 13)),
-          const SizedBox(height: 12),
-          GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, mainAxisSpacing: 9, crossAxisSpacing: 9, childAspectRatio: 1.8, children: [
-            _Metric(value: _compact(_number(d['views'])), label: 'Visualizações'),
-            _Metric(value: _compact(_number(d['comments'])), label: 'Comentários'),
-            _Metric(value: _compact(_number(d['followersGained'])), label: 'Novos seguidores'),
-            _Metric(value: _compact(_number(d['likes'])), label: 'Gostos'),
-          ]),
-          const SizedBox(height: 24),
-          Text('Desempenho diário', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          Container(height: 170, padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)), child: CustomPaint(painter: _AnalyticsChart(daily, accentColor(context)), child: const SizedBox.expand())),
-          const SizedBox(height: 20),
-          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(18)), child: Text('Receitas: ainda não disponíveis. O BrowseIt só deve apresentar valores e pagamentos quando o programa de recompensas, as regras de elegibilidade e um fornecedor de pagamentos estiverem ativos.', style: TextStyle(color: mutedText(context), fontSize: 12, height: 1.45))),
-        ]);
-      },
-    ),
-  );
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.value, required this.label});
-  final String value, label;
-  @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(label, style: TextStyle(color: mutedText(context), fontSize: 11.5))]));
-}
-
-class _PostRow extends StatelessWidget {
-  const _PostRow({required this.article, required this.onTap});
-  final NewsArticle article; final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => ListTile(contentPadding: EdgeInsets.zero, title: Text(article.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600)), subtitle: Text('${article.likeCount} gostos · ${article.commentCount} comentários', style: TextStyle(color: mutedText(context), fontSize: 11)), trailing: Icon(Icons.chevron_right, color: mutedText(context)), onTap: onTap);
-}
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message, required this.onRetry});
-  final String message; final VoidCallback onRetry;
-  @override
-  Widget build(BuildContext context) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text('Não foi possível carregar a conta.', style: TextStyle(color: mainText(context))), TextButton(onPressed: onRetry, child: const Text('Tentar novamente'))]));
-}
-
-class _AnalyticsChart extends CustomPainter {
-  _AnalyticsChart(this.values, this.color);
-  final List<double> values; final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final grid = Paint()..color=Colors.grey.withOpacity(.22)..strokeWidth=1;
-    for(var i=0;i<4;i++){final y=size.height*i/3;canvas.drawLine(Offset(0,y),Offset(size.width,y),grid);}
-    if(values.length<2)return;
-    final maxValue=values.reduce((a,b)=>a>b?a:b).clamp(1,double.infinity);
-    final path=Path();
-    for(var i=0;i<values.length;i++){final p=Offset(size.width*i/(values.length-1),size.height-(values[i]/maxValue)*(size.height-8)-4);if(i==0)path.moveTo(p.dx,p.dy);else path.lineTo(p.dx,p.dy);}
-    canvas.drawPath(path,Paint()..color=color..strokeWidth=3..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
-  }
-  @override bool shouldRepaint(covariant _AnalyticsChart old)=>old.values!=values||old.color!=color;
-}
-
-int _number(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
-String _compact(int value) { if(value>=1000000)return '${(value/1000000).toStringAsFixed(1)}M'; if(value>=1000)return '${(value/1000).toStringAsFixed(1)}K'; return '$value'; }
-
-
-class AuthorProfileScreen extends StatefulWidget {
-  const AuthorProfileScreen({super.key, required this.userId, required this.displayName, this.email});
-  final String userId;
-  final String displayName;
-  final String? email;
-  @override
-  State<AuthorProfileScreen> createState() => _AuthorProfileScreenState();
-}
-
-class _AuthorProfileScreenState extends State<AuthorProfileScreen> {
-  late Future<Map<String, dynamic>> _future = NewsService.publicAuthorProfile(widget.userId);
-  bool? _following;
-  bool _busy = false;
-
-  Future<void> _toggleFollow() async {
-    if (_busy) return;
-    if (authController.value == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Inicia sessão para seguir este autor.')));
-      return;
+  Future<void> _openMessage(Map<String, dynamic> item) async {
+    final id = item['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    if (item['read_at'] == null) {
+      try { await BrowseItCloudSync.markNotificationRead(id); } catch (_) {}
     }
-    setState(() => _busy = true);
-    try {
-      final following = await NewsService.followAuthor(widget.userId);
-      if (mounted) setState(() => _following = following);
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
-    } finally { if (mounted) setState(() => _busy = false); }
+    if (!mounted) return;
+    setState(() {
+      if (_expanded.contains(id)) { _expanded.remove(id); } else { _expanded.add(id); }
+      _future = BrowseItCloudSync.fetchNotifications();
+    });
+  }
+
+  Future<void> _markAll() async {
+    if (_markingAll) return;
+    setState(() => _markingAll = true);
+    try { await BrowseItCloudSync.markAllNotificationsRead(); _reload(); }
+    catch (error) { if (mounted) _notice(error.toString()); }
+    finally { if (mounted) setState(() => _markingAll = false); }
+  }
+
+  void _notice(String message) {
+    if (!mounted) return;
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    late OverlayEntry entry;
+    entry = OverlayEntry(builder: (_) => Positioned(left: 20, right: 20, bottom: 28, child: IgnorePointer(child: Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)), child: Text(message, textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 12))))));
+    overlay.insert(entry);
+    Future<void>.delayed(const Duration(seconds: 2), () { if (entry.mounted) entry.remove(); });
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: pageBg(context),
-    appBar: AppBar(title: Text(widget.displayName, maxLines: 1, overflow: TextOverflow.ellipsis)),
-    body: FutureBuilder<Map<String, dynamic>>(
-      future: _future,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 28));
-        if (snapshot.hasError) return Center(child: Text('Não foi possível carregar este perfil.', style: TextStyle(color: mutedText(context))));
-        final profile = snapshot.data!['profile'] is Map ? Map<String, dynamic>.from(snapshot.data!['profile'] as Map) : <String, dynamic>{};
-        final rawPosts = snapshot.data!['posts'] is List ? snapshot.data!['posts'] as List : const <dynamic>[];
-        final posts = rawPosts.whereType<Map>().map((raw) => NewsService.communityArticleFromRaw(Map<String, dynamic>.from(raw))).toList(growable: false);
-        final following = _following ?? (profile['isFollowing'] == true);
-        return ListView(padding: const EdgeInsets.fromLTRB(18, 12, 18, 26), children: [
-          Row(children: [
-            CircleAvatar(radius: 36, backgroundColor: pillColor(context), child: AppSvgIcon('profile-bold', size: 42, preserveDuotone: true)),
-            const SizedBox(width: 14),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(profile['displayName']?.toString() ?? widget.displayName, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800)),
-              if (widget.email != null) Text(widget.email!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 12)),
-            ])),
-          ]),
-          const SizedBox(height: 15),
-          Row(children: [
-            Expanded(child: _Metric(value: _compact(_number(profile['followers'])), label: 'Seguidores')),
-            const SizedBox(width: 9),
-            Expanded(child: _Metric(value: _compact(_number(profile['posts'] ?? posts.length)), label: 'Publicações')),
-          ]),
-          if (profile['isMine'] != true) ...[
-            const SizedBox(height: 12),
-            FilledButton(onPressed: _busy ? null : _toggleFollow, child: Text(following ? 'A seguir' : 'Seguir')),
-          ],
-          const SizedBox(height: 22),
-          Text('Publicações', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          if (posts.isEmpty) Text('Este autor ainda não publicou.', style: TextStyle(color: mutedText(context)))
-          else for (final article in posts) _PostRow(article: article, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewsArticleScreen(article: article)))),
-        ]);
-      },
-    ),
+    body: SafeArea(child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(12, 8, 16, 12), child: Row(children: [
+        GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon('back', color: mainText(context), size: 24)))),
+        const SizedBox(width: 8),
+        Expanded(child: Text('Notificações', style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800))),
+        GestureDetector(onTap: _markingAll ? null : _markAll, child: Padding(padding: const EdgeInsets.all(8), child: Text('Ler tudo', style: TextStyle(color: accentColor(context), fontSize: 12, fontWeight: FontWeight.w800)))),
+      ])),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: _NotificationPills(selected: _unreadOnly, onChanged: (value) => setState(() => _unreadOnly = value))),
+      Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: BrowseItLoader(size: 27));
+          if (snapshot.hasError) return Center(child: Text('Não foi possível carregar as notificações.', style: TextStyle(color: mutedText(context))));
+          final all = snapshot.data ?? const <Map<String, dynamic>>[];
+          final rows = _unreadOnly ? all.where((item) => item['read_at'] == null).toList() : all;
+          if (rows.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [AppSvgIcon('mail', color: mutedText(context), size: 34), const SizedBox(height: 12), Text('A caixa está vazia', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text('As mensagens enviadas pela administração aparecem aqui.', textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12))])));
+          return ListView.separated(padding: const EdgeInsets.fromLTRB(14, 0, 14, 25), itemCount: rows.length, separatorBuilder: (_, __) => const SizedBox(height: 8), itemBuilder: (context, index) {
+            final item = rows[index];
+            final id = item['id']?.toString() ?? '';
+            final unread = item['read_at'] == null;
+            final expanded = _expanded.contains(id);
+            final created = item['created_at'] is num ? DateTime.fromMillisecondsSinceEpoch((item['created_at'] as num).toInt() * 1000) : null;
+            return GestureDetector(onTap: () => _openMessage(item), child: AnimatedContainer(duration: const Duration(milliseconds: 160), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(17), border: Border.all(color: unread ? accentColor(context).withOpacity(.4) : lineColor(context).withOpacity(.5))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [Container(width: 40, height: 40, decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle), child: Center(child: AppSvgIcon('mail', color: unread ? accentColor(context) : mutedText(context), size: 20))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item['title']?.toString() ?? 'Mensagem BrowseIt', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: unread ? FontWeight.w800 : FontWeight.w600)), const SizedBox(height: 4), Text('${item['sender'] ?? 'BrowseIt'} · ${item['category'] ?? 'Geral'} · ${created == null ? 'Recentemente' : _relative(created)}', style: TextStyle(color: mutedText(context), fontSize: 10.5))])), if (unread) Container(width: 8, height: 8, decoration: BoxDecoration(color: accentColor(context), shape: BoxShape.circle))]),
+              if (expanded) ...[const SizedBox(height: 12), Container(height: 1, color: lineColor(context).withOpacity(.5)), const SizedBox(height: 11), Text(item['body']?.toString() ?? '', style: TextStyle(color: mainText(context), fontSize: 13, height: 1.5))],
+            ])));
+          });
+        },
+      )),
+    ])),
   );
+
+  String _relative(DateTime date) {
+    final d = DateTime.now().difference(date.toLocal());
+    if (d.inMinutes < 1) return 'Agora';
+    if (d.inHours < 1) return 'há ${d.inMinutes} min';
+    if (d.inDays < 1) return 'há ${d.inHours} h';
+    if (d.inDays < 7) return 'há ${d.inDays} d';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
+  }
+}
+
+class _NotificationPills extends StatelessWidget {
+  const _NotificationPills({required this.selected, required this.onChanged});
+  final bool selected;
+  final ValueChanged<bool> onChanged;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(99)), child: Row(children: [
+    Expanded(child: _pill(context, 'Todas', false)),
+    Expanded(child: _pill(context, 'Não lidas', true)),
+  ]));
+  Widget _pill(BuildContext context, String label, bool value) => GestureDetector(onTap: () => onChanged(value), child: AnimatedContainer(duration: const Duration(milliseconds: 180), height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: selected == value ? settingsCardColor(context) : Colors.transparent, borderRadius: BorderRadius.circular(99)), child: Text(label, style: TextStyle(color: selected == value ? mainText(context) : mutedText(context), fontSize: 12, fontWeight: FontWeight.w700))));
+}
+
+class _AccountInput extends StatelessWidget {
+  const _AccountInput({required this.label, required this.hint, required this.controller, this.maxLines = 1, this.keyboardType});
+  final String label, hint;
+  final TextEditingController controller;
+  final int maxLines;
+  final TextInputType? keyboardType;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Padding(padding: const EdgeInsets.only(left: 3, bottom: 6), child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 11.5, fontWeight: FontWeight.w700))),
+    Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15), border: Border.all(color: lineColor(context).withOpacity(.55))), child: TextField(controller: controller, maxLines: maxLines, keyboardType: keyboardType, style: TextStyle(color: mainText(context), fontSize: 13), decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: mutedText(context), fontSize: 12), border: InputBorder.none, isDense: true))),
+  ]);
+}
+
+class _AccountAction extends StatelessWidget {
+  const _AccountAction({required this.label, required this.icon, required this.onTap, this.primary = false});
+  final String label, icon;
+  final VoidCallback? onTap;
+  final bool primary;
+  @override
+  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(height: 51, padding: const EdgeInsets.symmetric(horizontal: 16), decoration: BoxDecoration(color: primary ? mainText(context) : settingsCardColor(context), borderRadius: BorderRadius.circular(99), border: primary ? null : Border.all(color: lineColor(context).withOpacity(.45))), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, size: 20, color: primary ? pageBg(context) : mainText(context)), const SizedBox(width: 9), Text(label, style: TextStyle(color: primary ? pageBg(context) : mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800))])));
+}
+
+class _VerificationStatus extends StatelessWidget {
+  const _VerificationStatus({required this.status});
+  final String status;
+  @override
+  Widget build(BuildContext context) {
+    final verified = status == 'verified';
+    final submitted = status == 'submitted';
+    final label = verified ? 'Conta verificada' : submitted ? 'Verificação em análise' : status == 'rejected' ? 'Verificação recusada' : 'Verificação incompleta';
+    final color = verified ? const Color(0xFF55B978) : submitted ? const Color(0xFFE2A94B) : mutedText(context);
+    return Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: color.withOpacity(.12), borderRadius: BorderRadius.circular(99)), child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w800)));
+  }
+}
+
+class _AccountError extends StatelessWidget {
+  const _AccountError({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Text('Não foi possível carregar a conta.', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w800)), const SizedBox(height: 6), Text(message, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 11)), const SizedBox(height: 14), GestureDetector(onTap: onRetry, child: Text('Tentar novamente', style: TextStyle(color: accentColor(context), fontWeight: FontWeight.w800)))])));
 }

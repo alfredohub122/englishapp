@@ -1,268 +1,125 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
-  <title>FREELABEL — Promoted post</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Blue Orbit — App Icon 512×512</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --text: #e7e9ea;
-      --muted: #71767b;
-      --divider: #2f3336;
-      --twitter-blue: #1d9bf0;
-    }
-
     * { box-sizing: border-box; }
-
     html, body {
       width: 100%;
-      min-height: 100%;
+      height: 100%;
       margin: 0;
-      background: #000;
     }
-
     body {
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-        Helvetica, Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-    }
-
-    .post {
-      display: flex;
-      width: 100%;
-      max-width: 720px;
-      margin: 0 auto;
-      padding: clamp(13px, 3.5vw, 23px)
-               clamp(17px, 4.37vw, 30px)
-               clamp(14px, 3vw, 20px);
-      gap: clamp(9px, 2.2vw, 15px);
-      border-bottom: 1px solid var(--divider);
-    }
-
-    .avatar {
       display: grid;
-      flex: 0 0 clamp(42px, 10.64vw, 73px);
-      width: clamp(42px, 10.64vw, 73px);
-      height: clamp(42px, 10.64vw, 73px);
       place-items: center;
-      border-radius: 50%;
-      background: #ed1c2e;
-      color: #fff;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: clamp(25px, 5.4vw, 37px);
-      font-weight: 500;
-      letter-spacing: -2px;
-      line-height: 1;
+      background: #969696;
+    }
+    .icon {
+      display: block;
+      width: 512px;
+      height: 512px;
+      max-width: 100vw;
+      max-height: 100vw;
+      aspect-ratio: 1;
+      overflow: visible;
+      -webkit-user-select: none;
       user-select: none;
-    }
-
-    .content {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
-
-    .topline {
-      display: flex;
-      min-height: clamp(27px, 4.5vw, 32px);
-      align-items: center;
-      justify-content: space-between;
-      gap: 7px;
-    }
-
-    .identity {
-      display: flex;
-      min-width: 0;
-      align-items: center;
-      flex-wrap: wrap;
-      column-gap: 8px;
-      line-height: 1.15;
-    }
-
-    .name {
-      color: var(--text);
-      font-size: clamp(15px, 3.78vw, 26px);
-      font-weight: 750;
-      letter-spacing: -.45px;
-      white-space: nowrap;
-    }
-
-    .verified {
-      display: block;
-      flex: 0 0 clamp(16px, 2.85vw, 20px);
-      width: clamp(16px, 2.85vw, 20px);
-      height: clamp(16px, 2.85vw, 20px);
-      margin-left: -3px;
-    }
-
-    .handle {
-      color: var(--muted);
-      font-size: clamp(14px, 3.55vw, 24px);
-      font-weight: 400;
-      white-space: nowrap;
-    }
-
-    .post-actions {
-      display: flex;
-      flex: 0 0 auto;
-      align-items: center;
-      gap: clamp(9px, 2.1vw, 15px);
-      color: var(--muted);
-    }
-
-    .ad-label {
-      color: var(--muted);
-      font-size: clamp(14px, 3.55vw, 24px);
-      white-space: nowrap;
-    }
-
-    .more {
-      display: block;
-      width: clamp(19px, 3.5vw, 24px);
-      height: clamp(19px, 3.5vw, 24px);
-    }
-
-    .copy {
-      margin-top: clamp(5px, 1.15vw, 8px);
-      font-size: clamp(16px, 3.95vw, 27px);
-      font-weight: 400;
-      line-height: 1.32;
-      letter-spacing: -.2px;
-    }
-
-    .copy p { margin: 0; }
-    .copy .second { margin-top: clamp(25px, 5.5vw, 38px); }
-
-    .url {
-      display: block;
-      width: fit-content;
-      max-width: 100%;
-      margin-top: clamp(25px, 5.5vw, 38px);
-      overflow: hidden;
-      color: var(--twitter-blue);
-      font-size: clamp(16px, 3.95vw, 27px);
-      line-height: 1.25;
-      letter-spacing: -.25px;
-      text-decoration: none;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .creative {
-      display: block;
-      width: 100%;
-      height: auto;
-      margin-top: clamp(18px, 4.1vw, 28px);
-      border-radius: clamp(17px, 3.9vw, 27px);
-      background: #eeece8;
-      object-fit: cover;
-    }
-
-    .engagement {
-      display: flex;
-      width: 100%;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: clamp(16px, 3.5vw, 24px);
-      color: var(--muted);
-    }
-
-    .metric {
-      display: inline-flex;
-      min-width: 0;
-      align-items: center;
-      gap: clamp(5px, 1vw, 7px);
-      color: inherit;
-      font-size: clamp(13px, 3.1vw, 21px);
-      line-height: 1;
-      white-space: nowrap;
-    }
-
-    .metric svg {
-      display: block;
-      width: clamp(22px, 4.2vw, 29px);
-      height: clamp(22px, 4.2vw, 29px);
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2.1;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .metric.views svg { stroke-width: 2.6; }
-
-    @media (max-width: 380px) {
-      .identity { column-gap: 5px; }
-      .post-actions { gap: 7px; }
-      .handle { font-size: 13px; }
-      .name { font-size: 14px; }
     }
   </style>
 </head>
 <body>
-  <article class="post" aria-label="Promoted post by FREELABEL">
-    <div class="avatar" role="img" aria-label="FREELABEL logo">FL</div>
+  <!-- Desenho vetorial original: 512 × 512, sem imagens externas ou Base64. -->
+  <svg class="icon" xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Ícone branco com uma esfera azul atravessada por um anel azul-claro">
+    <defs>
+      <linearGradient id="tile" x1="0" y1="0" x2="0.88" y2="1">
+        <stop offset="0" stop-color="#fff"/>
+        <stop offset="1" stop-color="#fdfdfd"/>
+      </linearGradient>
 
-    <div class="content">
-      <header class="topline">
-        <div class="identity">
-          <span class="name">FREELABEL</span>
-          <svg class="verified" viewBox="0 0 24 24" role="img" aria-label="Verified account">
-            <path fill="#1d9bf0" d="M12 1.2 14.7 2l2.8-.1 1.4 2.4 2.4 1.4-.1 2.8.8 2.7-.8 2.7.1 2.8-2.4 1.4-1.4 2.4-2.8-.1-2.7.8-2.7-.8-2.8.1-1.4-2.4-2.4-1.4.1-2.8L1.8 11.2l.8-2.7-.1-2.8 2.4-1.4 1.4-2.4 2.8.1z"/>
-            <path d="m7.3 11.9 3.1 3.1 6.4-6.4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span class="handle">@freelabelnet</span>
-        </div>
+      <radialGradient id="planet" cx="34%" cy="20%" r="83%">
+        <stop offset="0" stop-color="#75c9ff"/>
+        <stop offset=".30" stop-color="#4c9df8"/>
+        <stop offset=".62" stop-color="#2878ed"/>
+        <stop offset=".86" stop-color="#145ce0"/>
+        <stop offset="1" stop-color="#0d4fd4"/>
+      </radialGradient>
 
-        <div class="post-actions">
-          <span class="ad-label">Ad</span>
-          <svg class="more" viewBox="0 0 24 24" role="img" aria-label="More options">
-            <circle cx="5" cy="12" r="1.8" fill="currentColor"/>
-            <circle cx="12" cy="12" r="1.8" fill="currentColor"/>
-            <circle cx="19" cy="12" r="1.8" fill="currentColor"/>
-          </svg>
-        </div>
-      </header>
+      <radialGradient id="planetGlow" cx="32%" cy="12%" r="70%">
+        <stop offset="0" stop-color="#a2e5ff" stop-opacity=".36"/>
+        <stop offset=".46" stop-color="#7dcaff" stop-opacity=".12"/>
+        <stop offset="1" stop-color="#7dcaff" stop-opacity="0"/>
+      </radialGradient>
 
-      <div class="copy">
-        <p>New model every month. Same starting-over every time.</p>
-        <p class="second">IRIS keeps your data, tools and process in one place, so Claude, ChatGPT, Gemini or an open model on your own machine picks up exactly where the last one left off.</p>
-      </div>
+      <linearGradient id="ring" x1=".12" y1=".84" x2=".88" y2=".14">
+        <stop offset="0" stop-color="#8cddff" stop-opacity=".78"/>
+        <stop offset=".28" stop-color="#72d4ff" stop-opacity=".73"/>
+        <stop offset=".66" stop-color="#8be0ff" stop-opacity=".79"/>
+        <stop offset="1" stop-color="#a4e9ff" stop-opacity=".74"/>
+      </linearGradient>
 
-      <a class="url" href="https://heyiris.io/downloads" target="_blank" rel="noopener noreferrer">heyiris.io/downloads?utm_...</a>
+      <linearGradient id="ringEdge" x1="0" y1="1" x2="1" y2="0">
+        <stop offset="0" stop-color="#b2f0ff" stop-opacity=".10"/>
+        <stop offset=".48" stop-color="#d4f8ff" stop-opacity=".64"/>
+        <stop offset="1" stop-color="#d8f8ff" stop-opacity=".14"/>
+      </linearGradient>
 
-      <img
-        class="creative"
-        src="./ad_creative.png"
-        width="538"
-        height="538"
-        alt="IRIS advertisement: Any model. Your machinery. Connect Claude, ChatGPT, Gemini, Grok, Llama, Qwen and DeepSeek. Download IRIS."
-      >
+      <filter id="soft" x="-25%" y="-25%" width="150%" height="150%">
+        <feGaussianBlur stdDeviation="2.4"/>
+      </filter>
 
-      <footer class="engagement" aria-label="Post engagement">
-        <span class="metric" aria-label="Reply">
-          <svg viewBox="0 0 24 24"><path d="M20.2 11.6a8.1 8.1 0 0 1-8.4 7.7 9.7 9.7 0 0 1-3.7-.7L3 20l1.4-4.2a7.1 7.1 0 0 1-1.1-4.2A8.1 8.1 0 0 1 11.7 4a8.1 8.1 0 0 1 8.5 7.6Z"/></svg>
-        </span>
-        <span class="metric" aria-label="3 reposts">
-          <svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
-          <span>3</span>
-        </span>
-        <span class="metric" aria-label="8 likes">
-          <svg viewBox="0 0 24 24"><path d="M20.8 8.8c0 4.2-8.8 11.2-8.8 11.2S3.2 13 3.2 8.8A4.7 4.7 0 0 1 12 6.5a4.7 4.7 0 0 1 8.8 2.3Z"/></svg>
-          <span>8</span>
-        </span>
-        <span class="metric views" aria-label="25 thousand views">
-          <svg viewBox="0 0 24 24"><path d="M4 20V12M10 20V7M16 20V3M22 20V10"/></svg>
-          <span>25K</span>
-        </span>
-        <span class="metric" aria-label="Share">
-          <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.6 6.6-4.2M8.7 13.4l6.6 4.2"/></svg>
-        </span>
-      </footer>
-    </div>
-  </article>
+      <filter id="ringGlow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="5"/>
+      </filter>
+
+      <clipPath id="tileClip">
+        <rect x="0" y="0" width="512" height="512" rx="99"/>
+      </clipPath>
+    </defs>
+
+    <!-- Base branca arredondada -->
+    <rect x="0" y="0" width="512" height="512" rx="99" fill="url(#tile)"/>
+
+    <g clip-path="url(#tileClip)">
+      <!-- Parte posterior suave da órbita -->
+      <path d="M 91 355 C 139 306 205 249 273 190 C 326 144 370 105 399 78
+               C 413 65 435 71 443 87 C 451 104 438 127 421 148
+               C 382 195 329 246 272 294 C 206 351 146 390 111 405"
+            fill="none" stroke="#8bdcff" stroke-width="61" stroke-linecap="round"
+            opacity=".22" filter="url(#ringGlow)"/>
+
+      <!-- Esfera -->
+      <circle cx="258" cy="235" r="169" fill="url(#planet)"/>
+      <circle cx="258" cy="235" r="169" fill="url(#planetGlow)"/>
+
+      <!-- Brilho difuso superior da esfera -->
+      <ellipse cx="222" cy="112" rx="113" ry="48" fill="#b2eaff" opacity=".11" filter="url(#soft)"/>
+
+      <!-- Anel translúcido à frente da esfera -->
+      <path d="M 87 354
+               C 136 308 205 249 273 190
+               C 334 137 382 96 407 77
+               C 423 65 441 74 444 91
+               C 447 109 432 130 416 149
+               C 375 198 324 247 266 296
+               C 202 350 145 390 111 404
+               C 91 412 75 389 87 354 Z"
+            fill="url(#ring)" opacity=".94"/>
+
+      <!-- Reflexo fino no bordo superior do anel -->
+      <path d="M 89 355
+               C 145 303 208 247 277 188
+               C 336 138 382 98 408 79"
+            fill="none" stroke="url(#ringEdge)" stroke-width="4.5"
+            stroke-linecap="round" opacity=".72"/>
+
+      <!-- Luz suave interna, mantendo o material translúcido -->
+      <path d="M 103 367 C 187 294 284 220 383 126"
+            fill="none" stroke="#d9f8ff" stroke-width="15"
+            stroke-linecap="round" opacity=".10" filter="url(#soft)"/>
+    </g>
+  </svg>
 </body>
 </html>

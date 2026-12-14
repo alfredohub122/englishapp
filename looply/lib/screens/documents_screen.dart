@@ -308,7 +308,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   AppSvgIcon('info', color: muted, size: 19),
                   const SizedBox(width: 9),
-                  Expanded(child: Text('A lista mostra os documentos que o Android disponibiliza através do índice de ficheiros partilhados. Pastas privadas de outras aplicações continuam protegidas pelo Android.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4))),
+                  Expanded(child: Text('Na primeira utilização, escolhe a pasta do armazenamento interno. O BrowseIt lista os documentos dessa pasta e das subpastas autorizadas.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4))),
                 ]),
               ),
             ),

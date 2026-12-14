@@ -9,14 +9,13 @@ import '../auth_service.dart';
 import '../localization.dart';
 import '../models.dart';
 import '../shell/browser_navigation.dart';
+import '../home_appearance_preferences.dart';
 import '../shell/shell_tab_request.dart';
 import '../theme.dart';
-import '../services/news_service.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 import 'browseit_ai_screen.dart';
 import 'news_feed_section.dart';
-import 'news_compose_screen.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
 import 'tools_screen.dart';
@@ -116,16 +115,9 @@ class _HomeLandingState extends State<_HomeLanding> {
   void initState() {
     super.initState();
     _homeScroll.addListener(_onHomeScroll);
+    loadHomeAppearancePreferences();
   }
 
-  Future<void> _publishNewsArticle() async {
-    final article = await Navigator.of(context).push<NewsArticle>(
-      BrowseItSlideUpRoute<NewsArticle>(builder: (_) => const NewsComposeScreen()),
-    );
-    if (article == null || !mounted) return;
-    setState(() => _newsCategory = 'Para si');
-    _newsFeedKey.currentState?.addLocalArticle(article);
-  }
 
   void _onHomeScroll() {
     if (!_homeScroll.hasClients) return;
@@ -203,32 +195,26 @@ class _HomeLandingState extends State<_HomeLanding> {
                 Expanded(
                   child: GestureDetector(
                     onTap: _openSearch,
-                    child: Hero(
-                      tag: 'browseit-home-search-field',
-                      child: Material(
+                    child: Container(
+                      height: 44,
+                      decoration: BoxDecoration(
                         color: settingsCardColor(context),
-                        borderRadius: BorderRadius.circular(12),
-                        clipBehavior: Clip.antiAlias,
-                        child: SizedBox(
-                          height: 44,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 11),
-                            child: Row(
-                              children: [
-                                _searchEngineIcon(context),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    appText('search_hint'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: muted, fontSize: 14),
-                                  ),
-                                ),
-                              ],
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      child: Row(
+                        children: [
+                          _searchEngineIcon(context),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              appText('search_hint'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: muted, fontSize: 14),
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -282,31 +268,32 @@ class _HomeLandingState extends State<_HomeLanding> {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
                     sliver: SliverToBoxAdapter(
-                      child: StaggeredTabItem(
-                        active: widget.isActive,
-                        index: 1,
-                        child: _HomeSitesSection(
-                        onOpenSite: (site) {
-                          if (site.url == 'browseit://ai') {
-                            Navigator.of(context).push<void>(
-                              BrowseItSlideUpRoute<void>(
-                                builder: (_) => const BrowseItAiScreen(),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: homeSitesVisible,
+                        builder: (context, visible, _) {
+                          if (!visible) return const SizedBox.shrink();
+                          return StaggeredTabItem(
+                            active: widget.isActive,
+                            index: 1,
+                            child: _HomeSitesSection(
+                              onOpenSite: (site) {
+                                if (site.url == 'browseit://ai') {
+                                  Navigator.of(context).push<void>(
+                                    BrowseItSlideUpRoute<void>(builder: (_) => const BrowseItAiScreen()),
+                                  );
+                                } else {
+                                  openOrbitTab(context, site.url, title: site.name);
+                                }
+                              },
+                              onOpenAll: () => _showAllSitesSheet(context),
+                              onOpenMusic: () => Navigator.of(context).push<void>(
+                                BrowseItSlideUpRoute<void>(
+                                  builder: (_) => const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'),
+                                ),
                               ),
-                            );
-                          } else {
-                            openOrbitTab(context, site.url, title: site.name);
-                          }
-                        },
-                        onOpenAll: () => _showAllSitesSheet(context),
-                        onOpenMusic: () => Navigator.of(context).push<void>(
-                          BrowseItSlideUpRoute<void>(
-                            builder: (_) => const MediaLibraryScreen(
-                              kind: 'audio',
-                              title: 'Biblioteca',
                             ),
-                          ),
-                        ),
-                      ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -329,18 +316,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                               labelPadding: const EdgeInsets.symmetric(horizontal: 11),
                             ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _publishNewsArticle,
-                              child: SizedBox(
-                                width: 44,
-                                height: 48,
-                                child: Center(
-                                  child: AppSvgIcon('plus', size: 24, color: mainText(context)),
-                                ),
-                              ),
                             ),
                           ),
                         ]),

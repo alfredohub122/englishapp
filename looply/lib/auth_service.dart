@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_sync.dart';
-import 'services/news_service.dart';
 
 class LooplyUser {
   const LooplyUser({
@@ -36,28 +35,9 @@ class AuthController extends ValueNotifier<LooplyUser?> {
       final prefs = await SharedPreferences.getInstance();
       final email = prefs.getString(_emailKey);
       if (email == null || email.trim().isEmpty) return;
-
-      var displayName = prefs.getString(_nameKey);
-      if (BrowseItCloudSync.isConfigured) {
-        try {
-          final remote = await BrowseItCloudSync.validateEditorialSession();
-          if (remote == null) {
-            await prefs.remove(_emailKey);
-            await prefs.remove(_nameKey);
-            await prefs.remove(_photoKey);
-            await prefs.remove(_providerKey);
-            await NewsService.clearPrivateCommunityCache();
-            return;
-          }
-          displayName = remote['displayName']?.toString() ?? displayName;
-        } catch (_) {
-          // Keep the cached profile available during a temporary offline period.
-        }
-      }
-
       value = LooplyUser(
         email: email,
-        displayName: displayName,
+        displayName: prefs.getString(_nameKey),
         photoUrl: prefs.getString(_photoKey),
         provider: prefs.getString(_providerKey) ?? 'google',
       );
@@ -109,55 +89,7 @@ class AuthController extends ValueNotifier<LooplyUser?> {
     if (email.trim().isEmpty || password.isEmpty) {
       throw ArgumentError('Preenche o email e a palavra-passe.');
     }
-    final response = await BrowseItCloudSync.signInWithEmail(
-      email: email,
-      password: password,
-    );
-    final user = _userFromResponse(response, fallbackEmail: email, provider: 'email');
-    await _save(user);
-    try {
-      await BrowseItCloudSync.syncAppBackup();
-    } catch (_) {}
-  }
-
-  Future<void> registerWithEmail({
-    required String displayName,
-    required String email,
-    required String password,
-    String? ownerSetupCode,
-  }) async {
-    if (displayName.trim().length < 2 || displayName.trim().length > 60) {
-      throw ArgumentError('O nome deve ter entre 2 e 60 caracteres.');
-    }
-    if (email.trim().isEmpty || password.length < 10) {
-      throw ArgumentError('Preenche um email válido e uma palavra-passe com pelo menos 10 caracteres.');
-    }
-    final response = await BrowseItCloudSync.registerWithEmail(
-      displayName: displayName,
-      email: email,
-      password: password,
-      ownerSetupCode: ownerSetupCode,
-    );
-    final user = _userFromResponse(response, fallbackEmail: email, provider: 'email');
-    await _save(user);
-    try {
-      await BrowseItCloudSync.syncAppBackup();
-    } catch (_) {}
-  }
-
-  LooplyUser _userFromResponse(
-    Map<String, dynamic> response, {
-    required String fallbackEmail,
-    required String provider,
-  }) {
-    final rawUser = response['user'];
-    final user = rawUser is Map ? Map<String, dynamic>.from(rawUser) : <String, dynamic>{};
-    return LooplyUser(
-      email: user['email']?.toString() ?? fallbackEmail.trim().toLowerCase(),
-      displayName: user['displayName']?.toString() ?? user['display_name']?.toString(),
-      photoUrl: user['photoUrl']?.toString() ?? user['picture_url']?.toString(),
-      provider: provider,
-    );
+    throw StateError('O login por email ainda precisa de um endpoint de autenticação próprio.');
   }
 
   Future<void> _save(LooplyUser user) async {
@@ -179,7 +111,6 @@ class AuthController extends ValueNotifier<LooplyUser?> {
 
   Future<void> signOut() async {
     await BrowseItCloudSync.signOut();
-    await NewsService.clearPrivateCommunityCache();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_emailKey);
     await prefs.remove(_nameKey);

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0f0f">
+  <title>YouTube Studio — Conta</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    html, body { margin: 0; width: 100%; min-height: 100%; background: #0f0f0f; }
+    body { color: #f1f1f1; font-family: Roboto, "Arial", sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+    button, input, a { font: inherit; }
+
+    .app-shell {
+      position: relative; width: min(100vw, 711px); height: 100svh; min-height: 600px;
+      margin: 0 auto; overflow: hidden; background: #0f0f0f; container-type: inline-size;
+      --muted: #aaa; --panel: #222; --panel2: #292929; --line: #383838; --blue: #3ea6ff;
+    }
+    .app-header {
+      height: clamp(58px, 12.2cqw, 86px); display: flex; align-items: center;
+      justify-content: space-between; padding: 0 3.8cqw; background: #0f0f0f;
+    }
+    .header-left, .header-actions { display: flex; align-items: center; }
+    .header-actions { gap: 2.2cqw; }
+    .icon-button {
+      width: clamp(40px, 8.2cqw, 52px); height: clamp(40px, 8.2cqw, 52px);
+      display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+      background: transparent; color: #f1f1f1; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    .icon-button:active { background: #292929; }
+    .icon-button svg { width: 5.3cqw; height: 5.3cqw; max-width: 28px; max-height: 28px; }
+    .menu-wrap { position: relative; }
+    .overflow-menu {
+      position: absolute; z-index: 20; top: calc(100% + 2px); right: 0; width: 54cqw; max-width: 240px;
+      padding: 1.3cqw; border: 1px solid #383838; border-radius: 14px; background: #282828;
+      box-shadow: 0 8px 28px rgba(0,0,0,.45); opacity: 0; visibility: hidden; transform: translateY(-5px) scale(.98);
+      transform-origin: top right; transition: opacity .16s ease, transform .16s ease, visibility .16s;
+    }
+    .overflow-menu.show { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+    .menu-item { display: flex; width: 100%; align-items: center; gap: 3cqw; padding: 3cqw; border: 0; border-radius: 8px; color: #eee; background: transparent; text-align: left; font-size: 3.2cqw; }
+    .menu-item:active { background: #3a3a3a; }
+    .menu-item svg { width: 4.5cqw; height: 4.5cqw; flex: 0 0 auto; }
+
+    .main-scroll {
+      height: calc(100% - clamp(58px, 12.2cqw, 86px)); overflow-y: auto; overflow-x: hidden;
+      padding: 4.4cqw 0 18cqw; background: #141414; border-radius: 24px 24px 0 0;
+      scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; overscroll-behavior: contain;
+    }
+    .main-scroll::-webkit-scrollbar { width: .7cqw; }
+    .main-scroll::-webkit-scrollbar-thumb { background: #363636; border-radius: 8px; }
+
+    .profile-hero { padding: 0 4.3cqw; }
+    .identity { display: flex; align-items: center; gap: 4.2cqw; min-width: 0; }
+    .avatar {
+      width: clamp(82px, 20cqw, 136px); height: clamp(82px, 20cqw, 136px); flex: 0 0 auto;
+      display: grid; place-items: center; border-radius: 50%; background: #079ba8; color: #fff;
+      font-size: clamp(42px, 10.3cqw, 68px); font-weight: 400; letter-spacing: -.06em;
+    }
+    .identity-copy { min-width: 0; flex: 1; }
+    .profile-name { margin: 0; color: #f1f1f1; font-size: clamp(24px, 6.1cqw, 38px); line-height: 1.12; font-weight: 750; letter-spacing: -.045em; }
+    .profile-handle { margin-top: 1.2cqw; color: #d0d0d0; font-size: clamp(13px, 3.35cqw, 19px); line-height: 1.3; overflow-wrap: anywhere; }
+    .profile-description { display: block; margin: 3.4cqw 0 0; color: #aaa; font-size: clamp(13px, 3.25cqw, 18px); line-height: 1.5; }
+    .description-more { color: #f1f1f1; font-weight: 600; white-space: nowrap; }
+
+    .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.1cqw; margin-top: 3.2cqw; }
+    .action-button {
+      min-width: 0; min-height: clamp(54px, 11.4cqw, 76px); display: flex; align-items: center; justify-content: center;
+      gap: 2.4cqw; padding: 2cqw 3cqw; border: 0; border-radius: 999px; background: #292929;
+      color: #f1f1f1; font-size: clamp(13px, 3.55cqw, 19px); font-weight: 600; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; transition: background .15s ease, transform .15s ease;
+    }
+    .action-button:active { background: #3a3a3a; transform: scale(.985); }
+    .action-button svg { width: clamp(23px, 6cqw, 34px); height: clamp(23px, 6cqw, 34px); flex: 0 0 auto; }
+    .action-button.community { grid-column: 1 / -1; }
+
+    .tabs {
+      display: flex; align-items: stretch; gap: 6.6cqw; min-height: clamp(56px, 12.8cqw, 78px);
+      margin-top: 4.1cqw; padding: 0 4.3cqw; overflow-x: auto; overflow-y: hidden;
+      border-bottom: 1px solid #383838; white-space: nowrap; scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+      padding: 0 .3cqw; border: 0; background: transparent; color: #aaa; font-size: clamp(14px, 3.7cqw, 21px);
+      font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    .tab.active { color: #f1f1f1; }
+    .tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: #f1f1f1; }
+
+    .tab-panel { display: none; padding-top: 2.8cqw; }
+    .tab-panel.active { display: block; }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; margin: 1.2cqw 4.3cqw 2.4cqw; }
+    .panel-heading h2 { margin: 0; font-size: clamp(15px, 3.8cqw, 21px); line-height: 1.3; font-weight: 700; letter-spacing: -.02em; }
+    .panel-link { border: 0; background: transparent; color: var(--blue); font-size: clamp(12px, 3.1cqw, 16px); font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+    .recent-list { margin: 0 3.8cqw; overflow: hidden; border-radius: 14px; background: #202020; border: 1px solid #2c2c2c; }
+    .recent-item { display: flex; align-items: center; gap: 3cqw; min-width: 0; padding: 3.4cqw; color: inherit; text-decoration: none; }
+    .recent-item + .recent-item { border-top: 1px solid #3a3a3a; }
+    .recent-item:active { background: #2b2b2b; }
+    .post-symbol { width: clamp(42px, 10.5cqw, 58px); height: clamp(42px, 10.5cqw, 58px); flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: #303030; color: #ddd; }
+    .post-symbol svg { width: 55%; height: 55%; }
+    .post-copy { flex: 1; min-width: 0; }
+    .post-title { display: block; color: #f1f1f1; font-size: clamp(13px, 3.4cqw, 18px); line-height: 1.35; font-weight: 600; }
+    .post-meta { display: block; margin-top: .9cqw; color: #aaa; font-size: clamp(11px, 2.8cqw, 14px); line-height: 1.3; }
+    .chevron { width: clamp(18px, 4.2cqw, 24px); height: clamp(18px, 4.2cqw, 24px); flex: 0 0 auto; color: #aaa; }
+
+    .stats-wrap { padding: 1.2cqw 4.3cqw 0; }
+    .stats-label { margin: 0 0 2.1cqw; color: #aaa; font-size: clamp(12px, 3cqw, 16px); }
+    .stats-primary { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2cqw; }
+    .stats-secondary { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2cqw; margin-top: 2cqw; }
+    .stat-card { min-width: 0; min-height: clamp(78px, 18cqw, 116px); padding: 3cqw; display: flex; flex-direction: column; justify-content: space-between; gap: 1.8cqw; background: #222; border: 1px solid #303030; border-radius: 15px; }
+    .stat-value { color: #f1f1f1; font-size: clamp(20px, 5cqw, 30px); line-height: 1; font-weight: 700; letter-spacing: -.04em; }
+    .stat-label { color: #aaa; font-size: clamp(10px, 2.7cqw, 14px); line-height: 1.25; white-space: nowrap; }
+    .disclaimer { display: flex; align-items: flex-start; gap: 2cqw; margin: 3.3cqw 4.3cqw 0; color: #929292; font-size: clamp(10px, 2.65cqw, 13px); line-height: 1.5; }
+    .disclaimer svg { width: 4cqw; height: 4cqw; max-width: 19px; max-height: 19px; flex: 0 0 auto; margin-top: .2em; }
+
+    .draft-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2.4cqw; padding: 0 3.8cqw; }
+    .draft-card { min-height: 54cqw; display: flex; flex-direction: column; justify-content: space-between; padding: 3.5cqw; background: #252525; color: #f1f1f1; text-decoration: none; border-radius: 0; border: 1px solid #303030; }
+    .draft-icon { align-self: center; width: 11cqw; height: 11cqw; margin-top: 7cqw; color: #eee; }
+    .draft-title { font-size: clamp(13px, 3.1cqw, 17px); line-height: 1.3; font-weight: 600; }
+    .draft-meta { margin-top: .9cqw; color: #aaa; font-size: clamp(10px, 2.6cqw, 13px); }
+
+    .search-panel { display: none; padding: 0 4.3cqw 3cqw; }
+    .search-panel.show { display: block; }
+    .search-input { width: 100%; padding: 3.1cqw 4cqw; border: 1px solid #444; border-radius: 999px; outline: none; background: #242424; color: #f1f1f1; font-size: 3.3cqw; }
+    .search-input:focus { border-color: #777; }
+    .toast { position: absolute; z-index: 30; left: 50%; bottom: 6.5cqw; transform: translate(-50%, 12px); max-width: 88%; padding: 2.8cqw 4.2cqw; border-radius: 999px; background: #303030; color: #fff; font-size: 3cqw; opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; white-space: nowrap; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .home-indicator { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: max(1.8cqw, env(safe-area-inset-bottom)); width: 35.7cqw; height: 1.05cqw; border-radius: 99px; background: #f5f5f5; pointer-events: none; }
+
+    @media (min-width: 712px) { .app-shell { border-left: 1px solid #181818; border-right: 1px solid #181818; } }
+    @media (max-width: 360px) { .profile-description { font-size: 12px; } .tabs { gap: 5.2cqw; } .stat-label { font-size: 9.5px; } }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header" aria-label="Navegação do perfil">
+      <div class="header-left">
+        <button class="icon-button" type="button" aria-label="Voltar" onclick="if (history.length > 1) history.back(); else window.location.href='index.html'">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="header-actions">
+        <button class="icon-button" id="search-toggle" type="button" aria-label="Pesquisar publicações" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.4 4.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <div class="menu-wrap">
+          <button class="icon-button" id="menu-toggle" type="button" aria-label="Mais opções" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+          </button>
+          <div class="overflow-menu" id="overflow-menu">
+            <button class="menu-item" id="copy-profile" type="button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 8V5.8A1.8 1.8 0 0 1 9.8 4h8.4A1.8 1.8 0 0 1 20 5.8v8.4a1.8 1.8 0 0 1-1.8 1.8H16M5.8 8h8.4A1.8 1.8 0 0 1 16 9.8v8.4a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 18.2V9.8A1.8 1.8 0 0 1 5.8 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              Copiar link do perfil
+            </button>
+            <a class="menu-item" href="meus-posts.html" style="text-decoration:none">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4.8A1.8 1.8 0 0 1 6.8 3h10.4A1.8 1.8 0 0 1 19 4.8v14.4a1.8 1.8 0 0 1-1.8 1.8H6.8A1.8 1.8 0 0 1 5 19.2V4.8Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              Ver meus posts
+            </a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-scroll">
+      <section class="profile-hero" aria-label="Perfil do canal">
+        <div class="identity">
+          <div class="avatar" aria-hidden="true">J</div>
+          <div class="identity-copy">
+            <h1 class="profile-name" id="profile-name">Jonah M</h1>
+            <div class="profile-handle">alfredopjonas@gmail.com</div>
+          </div>
+        </div>
+        <p class="profile-description">Perfil de criador no BrowseIt. Acompanha as tuas publicações e a atividade da tua comunidade. <span class="description-more">...mais</span></p>
+
+        <div class="action-grid">
+          <a class="action-button" href="index.html" style="text-decoration:none">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1.8" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 16v-3.5m4 3.5V8m4 8v-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Analytics
+          </a>
+          <button class="action-button" id="edit-profile" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 16.8-.9 4.1 4.1-.9L19 8.2 15.8 5 4 16.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m13.9 6.9 3.2 3.2M4 16.8l3.2 3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m15.8 5 1.3-1.3a1.8 1.8 0 0 1 2.5 0l.7.7a1.8 1.8 0 0 1 0 2.5L19 8.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+            Editar canal
+          </button>
+          <a class="action-button community" href="meus-posts.html" style="text-decoration:none">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="9" cy="8" r="3" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 19v-1.4A4.6 4.6 0 0 1 8.1 13h1.8a4.6 4.6 0 0 1 4.6 4.6V19M16 5.2a3 3 0 0 1 0 5.6m1 2.4a4.2 4.2 0 0 1 3.5 4.1V19" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            Comunidade
+          </a>
+        </div>
+      </section>
+
+      <div class="search-panel" id="search-panel">
+        <input class="search-input" id="post-search" type="search" placeholder="Pesquisar publicações" aria-label="Pesquisar publicações">
+      </div>
+
+      <nav class="tabs" aria-label="Conteúdo do perfil">
+        <button class="tab active" type="button" data-tab="posts">Publicações</button>
+        <button class="tab" type="button" data-tab="stats">Estatísticas</button>
+        <button class="tab" type="button" data-tab="drafts">Rascunhos</button>
+      </nav>
+
+      <section class="tab-panel active" id="panel-posts" aria-label="Publicações recentes">
+        <div class="panel-heading">
+          <h2>Publicações recentes</h2>
+          <a class="panel-link" href="meus-posts.html">Ver todas</a>
+        </div>
+        <div class="recent-list" id="recent-list">
+          <a class="recent-item" href="meus-posts.html" data-search="five star performance at the bernabéu">
+            <span class="post-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 3.5h7l4 4V20a.8.8 0 0 1-.8.8H7.3a.8.8 0 0 1-.8-.8V4.3a.8.8 0 0 1 .8-.8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 3.8v4h4M8.5 13h7m-7 3.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+            <span class="post-copy"><span class="post-title">Five star performance at The Bernabéu</span><span class="post-meta">0 gostos · 0 comentários</span></span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="recent-item" href="meus-posts.html" data-search="five star performance at the bernabéu">
+            <span class="post-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 3.5h7l4 4V20a.8.8 0 0 1-.8.8H7.3a.8.8 0 0 1-.8-.8V4.3a.8.8 0 0 1 .8-.8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.5 3.8v4h4M8.5 13h7m-7 3.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+            <span class="post-copy"><span class="post-title">Five star performance at The Bernabéu</span><span class="post-meta">0 gostos · 1 comentário</span></span>
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </div>
+        <p class="empty-note" id="no-search-results" hidden>Não foram encontradas publicações.</p>
+      </section>
+
+      <section class="tab-panel" id="panel-stats" aria-label="Estatísticas da conta">
+        <div class="stats-wrap">
+          <p class="stats-label">Resumo da atividade da conta</p>
+          <div class="stats-primary">
+            <article class="stat-card"><strong class="stat-value">0</strong><span class="stat-label">Seguidores</span></article>
+            <article class="stat-card"><strong class="stat-value">0</strong><span class="stat-label">A seguir</span></article>
+            <article class="stat-card"><strong class="stat-value">1</strong><span class="stat-label">Publicações</span></article>
+          </div>
+          <div class="stats-secondary">
+            <article class="stat-card"><strong class="stat-value">14</strong><span class="stat-label">Visualizações</span></article>
+            <article class="stat-card"><strong class="stat-value">0</strong><span class="stat-label">Gostos</span></article>
+          </div>
+        </div>
+        <p class="disclaimer"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 10.5v5m0-8h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>As métricas representam atividade registada no BrowseIt. Ganhos e pagamentos só serão exibidos quando o programa de recompensas e o método de pagamento estiverem configurados.</span></p>
+      </section>
+
+      <section class="tab-panel" id="panel-drafts" aria-label="Rascunhos">
+        <div class="draft-grid">
+          <a class="draft-card" href="meus-posts.html">
+            <svg class="draft-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 2.8h7.2l4.8 4.8v13.1c0 .8-.6 1.4-1.4 1.4H6.5c-.8 0-1.4-.6-1.4-1.4V4.2c0-.8.6-1.4 1.4-1.4Zm6.4 1.8v4h4"/><path d="M8 13h8v1.5H8zm0 3.4h8v1.5H8z" opacity=".8"/></svg>
+            <span><span class="draft-title">Rascunhos</span><span class="draft-meta">Ver publicações guardadas</span></span>
+          </a>
+        </div>
+      </section>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="home-indicator" aria-hidden="true"></div>
+  </div>
+
+  <script>
+    const tabs = [...document.querySelectorAll('.tab[data-tab]')];
+    const panels = {
+      posts: document.getElementById('panel-posts'),
+      stats: document.getElementById('panel-stats'),
+      drafts: document.getElementById('panel-drafts')
+    };
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+      const selected = tab.dataset.tab;
+      tabs.forEach(item => item.classList.toggle('active', item === tab));
+      Object.entries(panels).forEach(([key, panel]) => panel.classList.toggle('active', key === selected));
+    }));
+
+    const searchToggle = document.getElementById('search-toggle');
+    const searchPanel = document.getElementById('search-panel');
+    const searchInput = document.getElementById('post-search');
+    searchToggle.addEventListener('click', () => {
+      const opened = searchPanel.classList.toggle('show');
+      searchToggle.setAttribute('aria-expanded', String(opened));
+      if (opened) searchInput.focus(); else { searchInput.value = ''; filterPosts(''); }
+    });
+    function filterPosts(value) {
+      const query = value.trim().toLocaleLowerCase('pt');
+      const items = [...document.querySelectorAll('.recent-item')];
+      let visible = 0;
+      items.forEach(item => {
+        const match = item.dataset.search.toLocaleLowerCase('pt').includes(query);
+        item.hidden = !match;
+        if (match) visible++;
+      });
+      document.getElementById('no-search-results').hidden = visible !== 0;
+    }
+    searchInput.addEventListener('input', event => filterPosts(event.target.value));
+
+    const menuToggle = document.getElementById('menu-toggle');
+    const overflowMenu = document.getElementById('overflow-menu');
+    menuToggle.addEventListener('click', event => {
+      event.stopPropagation();
+      const opened = overflowMenu.classList.toggle('show');
+      menuToggle.setAttribute('aria-expanded', String(opened));
+    });
+    document.addEventListener('click', () => {
+      overflowMenu.classList.remove('show');
+      menuToggle.setAttribute('aria-expanded', 'false');
+    });
+
+    const toast = document.getElementById('toast');
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      window.clearTimeout(showToast.timer);
+      showToast.timer = window.setTimeout(() => toast.classList.remove('show'), 2100);
+    }
+    document.getElementById('copy-profile').addEventListener('click', async () => {
+      overflowMenu.classList.remove('show');
+      menuToggle.setAttribute('aria-expanded', 'false');
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast('Link do perfil copiado');
+      } catch {
+        showToast('Não foi possível copiar o link neste navegador');
+      }
+    });
+    document.getElementById('edit-profile').addEventListener('click', () => showToast('A edição do canal será disponibilizada nas definições da conta'));
+  </script>
+</body>
+</html>

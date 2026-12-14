@@ -45,7 +45,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   int _views = 0;
   String? _fetchedBody;
   bool _loadingBody = false;
-  static const MethodChannel _nativeShare = MethodChannel('looply/native_ui');
 
   String get _encodedId => base64Url.encode(utf8.encode(widget.article.id));
   String get _safeId => _encodedId.replaceAll('=', '');
@@ -229,22 +228,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     } catch (_) {}
   }
 
-  Future<void> _repostArticle() async {
-    try {
-      if (widget.article.isCommunityPost) {
-        await NewsService.repostCommunityArticle(widget.article);
-        if (!mounted) return;
-        showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Republicação publicada no feed da comunidade.')));
-      } else {
-        await NewsService.repostLocally(widget.article);
-        if (!mounted) return;
-        showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Republicação guardada no teu feed local.')));
-      }
-    } catch (error) {
-      if (!mounted) return;
-      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
-    }
-  }
 
   void _toggleBookmark() {
     final saved = bookmarksController.entries.where((entry) => entry.url == widget.article.url).toList(growable: false);
@@ -254,19 +237,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       bookmarksController.add(widget.article.title, widget.article.url);
     }
     if (mounted) setState(() {});
-  }
-
-  Future<void> _shareLink() async {
-    try {
-      await _nativeShare.invokeMethod<void>('shareText', <String, String>{
-        'text': '${widget.article.title}\n${widget.article.url}',
-        'subject': widget.article.title,
-      });
-    } on PlatformException {
-      await _copyLink();
-    } on MissingPluginException {
-      await _copyLink();
-    }
   }
 
   Future<void> _copyLink() async {
@@ -279,16 +249,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
         tooltip: 'Mais opções',
         svgIcon: 'more-vertical',
         menuWidth: 218,
-        actions: const <LooplyPopupAction<String>>[
-          LooplyPopupAction(value: 'share', label: 'Partilhar', svgIcon: 'share'),
-          LooplyPopupAction(value: 'copy', label: 'Copiar ligação', svgIcon: 'copy'),
-          LooplyPopupAction(value: 'original', label: 'Abrir publicação original', svgIcon: 'open-in-new'),
+        actions: <LooplyPopupAction<String>>[
+          const LooplyPopupAction(value: 'copy', label: 'Copiar ligação', svgIcon: 'copy'),
+          const LooplyPopupAction(value: 'original', label: 'Abrir publicação original', svgIcon: 'open-in-new'),
         ],
         onSelected: (value) {
           switch (value) {
-            case 'share':
-              unawaited(_shareLink());
-              break;
             case 'copy':
               unawaited(_copyLink());
               break;
@@ -581,10 +547,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _detailAction(icon: 'comment', label: '${_comments.length}', onTap: _scrollToComments),
-                _detailAction(icon: 'repost', label: '', onTap: _repostArticle),
                 _detailAction(icon: _liked ? 'heart-filled' : 'heart', label: '$_likes', onTap: _toggleLike, active: _liked),
                 _detailAction(icon: isBookmarked ? 'bookmark-filled' : 'bookmark', label: '', onTap: _toggleBookmark, active: isBookmarked, color: isBookmarked ? accentColor(context) : muted),
-                _detailAction(icon: 'share', label: '', onTap: _shareLink),
               ],
             ),
             Divider(height: 20, color: lineColor(context).withOpacity(.55)),

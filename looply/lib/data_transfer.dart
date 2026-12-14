@@ -19,7 +19,7 @@ class LooplyDataTransfer {
   static const int _maxEmbeddedDownloadBytes = 128 * 1024 * 1024;
   static const MethodChannel _nativeUiChannel = MethodChannel('looply/native_ui');
 
-  static Future<Uint8List> buildExportBytes() async {
+  static Future<Uint8List> buildExportBytes({bool includeDownloadContents = true}) async {
     await Future.wait<void>([
       tabsController.flushPersistence(),
       activityController.flushPersistence(),
@@ -32,10 +32,14 @@ class LooplyDataTransfer {
 
     final prefs = await SharedPreferences.getInstance();
     final appPreferences = <String, Object?>{};
-    final saveHistory = prefs.getBool('looply_profile_save_history') ?? false;
-    final syncBookmarks = prefs.getBool('looply_profile_sync_bookmarks') ?? true;
-    final saveAddresses = prefs.getBool('looply_profile_save_addresses') ?? false;
-    final syncAppSettings = prefs.getBool('looply_profile_sync_settings') ?? false;
+    // Cloud account backup is intentionally complete: browsing history,
+    // bookmarks, saved addresses, custom sites and non-secret app preferences
+    // are included regardless of older opt-in defaults. Incognito sessions,
+    // saved passwords and authentication secrets remain excluded.
+    const saveHistory = true;
+    const syncBookmarks = true;
+    const saveAddresses = true;
+    const syncAppSettings = true;
 
     const accountDataKeys = <String>{
       'looply_browsing_history_v1',
@@ -107,31 +111,34 @@ class LooplyDataTransfer {
       snapshots[tab.id] = base64Encode(tab.thumbnail!);
     }
 
-    // Um backup completo inclui também os ficheiros transferidos, não apenas
-    // a lista de nomes. O limite evita esgotar a memória ao criar um JSON
-    // gigante em telemóveis com armazenamento limitado.
+    // A cópia para D1 guarda o catálogo/metadados dos downloads através das
+    // preferências, mas não incorpora os binários. O limite JSON da API é
+    // pequeno; ficheiros grandes devem ser sincronizados por R2 numa fase
+    // própria. A exportação manual continua a poder incluir os binários.
     final downloadFiles = <String, Object?>{};
-    var embeddedBytes = 0;
-    for (final entry in downloadsController.entries) {
-      final path = entry.localPath;
-      if (entry.status != DownloadStatus.completed || path == null || path.isEmpty) continue;
-      final file = File(path);
-      if (!await file.exists()) continue;
-      final size = await file.length();
-      if (size <= 0) continue;
-      if (embeddedBytes + size > _maxEmbeddedDownloadBytes) {
-        throw StateError(
-          'Os ficheiros transferidos excedem 128 MB. Remova temporariamente alguns downloads grandes e volte a exportar.',
-        );
+    if (includeDownloadContents) {
+      var embeddedBytes = 0;
+      for (final entry in downloadsController.entries) {
+        final path = entry.localPath;
+        if (entry.status != DownloadStatus.completed || path == null || path.isEmpty) continue;
+        final file = File(path);
+        if (!await file.exists()) continue;
+        final size = await file.length();
+        if (size <= 0) continue;
+        if (embeddedBytes + size > _maxEmbeddedDownloadBytes) {
+          throw StateError(
+            'Os ficheiros transferidos excedem 128 MB. Remova temporariamente alguns downloads grandes e volte a exportar.',
+          );
+        }
+        final bytes = await file.readAsBytes();
+        embeddedBytes += bytes.length;
+        downloadFiles[entry.id] = <String, Object?>{
+          'filename': entry.filename,
+          'mimeType': entry.mimeType,
+          'bytes': base64Encode(bytes),
+          'size': bytes.length,
+        };
       }
-      final bytes = await file.readAsBytes();
-      embeddedBytes += bytes.length;
-      downloadFiles[entry.id] = <String, Object?>{
-        'filename': entry.filename,
-        'mimeType': entry.mimeType,
-        'bytes': base64Encode(bytes),
-        'size': bytes.length,
-      };
     }
 
     Map<String, String> nativeSessions = <String, String>{};

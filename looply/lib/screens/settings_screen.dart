@@ -21,6 +21,7 @@ import '../auth_service.dart';
 import '../services/browseit_notifications.dart';
 import 'app_info_screen.dart';
 import 'theme_screen.dart';
+import 'appearance_settings_screen.dart';
 import 'notification_settings_screen.dart';
 import 'auth_screen.dart';
 import 'profile_screen.dart';
@@ -100,6 +101,12 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   onTap: () => Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => const ThemeScreen())),
+                ),
+                _SettingsTile(
+                  icon: 'settings-theme',
+                  label: 'Aparência',
+                  subtitle: 'Personalizar elementos da página principal',
+                  onTap: () => Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => const AppearanceSettingsScreen())),
                 ),
                 ValueListenableBuilder<SearchEngine>(
                   valueListenable: activeSearchEngine,
