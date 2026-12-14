@@ -19,14 +19,12 @@ O ficheiro `0004_social_management.sql` documenta o esquema D1 adicional. A migr
 - `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read` e `POST /api/v1/notifications/read-all`: caixa de entrada do utilizador.
 - `GET /api/v1/feed` e `GET /api/v1/posts`: inclui avatar Google do autor e indicação `is_mine`.
 - `GET /api/v1/users/:id/profile`: perfil público do autor.
-- `POST /api/v1/ai/search`: pesquisa web com Serper, consulta imagens, gera resposta com `openrouter/free` e guarda a conversa e as mensagens em D1.
+- `POST /api/v1/ai/search`: gera a resposta no chat com `openrouter/free`, guarda a conversa e as mensagens em D1 e inclui fontes/imagens quando Serper está configurado. O chat continua a responder sem Serper.
 
 ## Secrets do Worker
 
 - `OPENROUTER_API_KEY`: já está configurada como secret no Worker. O endpoint seleciona `openrouter/free`, não um modelo pago.
-- `SERPER_API_KEY`: ainda precisa de ser configurada como secret no Worker para a pesquisa web funcionar. Não coloques o token no código, no APK ou neste repositório.
-
-O endpoint IA devolve HTTP 503 até `SERPER_API_KEY` estar definida. O código e o ecrã do app já estão preparados para esse secret.
+- `SERPER_API_KEY`: opcional. Sem esse secret, o OpenRouter continua a responder no chat, mas as tabs Fontes e Imagens ficam sem resultados web. Não coloques o token no código, no APK ou neste repositório.
 
 ## Regras de publicação e interação
 

@@ -14,9 +14,9 @@ import 'package:flutter/material.dart';
 import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../auth_service.dart';
+import '../cloud_sync.dart';
 import '../models.dart';
 import '../theme.dart';
-import '../services/local_ai_models_service.dart';
 import '../services/browseit_notifications.dart';
 import '../services/diagnostics_service.dart';
 import '../widgets/rich_ai_text.dart';
@@ -77,8 +77,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   final ScrollController _scrollController = ScrollController();
   bool _isLoading = false;
   int _requestId = 0;
-  final StringBuffer _streamBuffer = StringBuffer();
-  Timer? _streamUpdateTimer;
+  int _activeAiTab = 0;
+  String? _remoteConversationId;
+  List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
   static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
@@ -118,10 +120,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   @override
   void dispose() {
     unawaited(_speech.stop());
-    unawaited(LocalAiModelsService.stopGeneration(unload: true));
     _requestId++;
-    _streamUpdateTimer?.cancel();
-    _streamBuffer.clear();
     _controller.dispose();
     _inputFocus.removeListener(_onComposerFocusChanged);
     _inputFocus.dispose();
@@ -158,17 +157,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   Future<void> _startNewConversation() async {
     if (_messages.isNotEmpty) await _saveConversation();
-    if (_isLoading) {
-      await LocalAiModelsService.stopGeneration();
-      if (LocalAiModelsService.isGenerating) {
-        if (mounted) showBrowseItSnackbar(context, const SnackBar(content: Text('A IA ainda está a parar a resposta anterior. Tenta novamente dentro de alguns segundos.')));
-        return;
-      }
-    }
+    if (_isLoading) _cancelCurrentGeneration();
     _requestId++;
-    _streamUpdateTimer?.cancel();
-    _streamUpdateTimer = null;
-    _streamBuffer.clear();
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     _controller.clear();
@@ -176,9 +166,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _messages.clear();
       _messageLiked.clear();
       _messageDisliked.clear();
+      _aiImages = <Map<String, dynamic>>[];
+      _aiSources = <Map<String, dynamic>>[];
+      _activeAiTab = 0;
       _isLoading = false;
     });
     _currentConversationId = null;
+    _remoteConversationId = null;
     _isCurrentConversationPinned = false;
   }
 
@@ -209,11 +203,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final prefs = await SharedPreferences.getInstance();
       final list = prefs.getStringList(_historyKey) ?? <String>[];
       _currentConversationId ??= DateTime.now().microsecondsSinceEpoch.toString();
-      final snapshot = <String, Object>{
+      final snapshot = <String, Object?>{
         'id': _currentConversationId!,
         'title': (entries.firstWhere((m) => m.role == _AiChatRole.user, orElse: () => entries.first).text).trim(),
         'updatedAt': DateTime.now().toIso8601String(),
         'pinned': _isCurrentConversationPinned,
+        'remoteConversationId': _remoteConversationId,
+        'images': _aiImages,
+        'sources': _aiSources,
         'messages': entries.map((m) => <String, String>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList(growable: false),
       };
       list.removeWhere((value) {
@@ -232,16 +229,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   Future<void> _openSavedConversation(Map<String, dynamic> item) async {
     await _saveConversation();
-    if (_isLoading) {
-      await LocalAiModelsService.stopGeneration();
-      if (LocalAiModelsService.isGenerating || !mounted) return;
-    }
+    if (_isLoading) _cancelCurrentGeneration();
+    if (!mounted) return;
     final rawMessages = item['messages'];
     if (rawMessages is! List) return;
-    _requestId++;
-    _streamUpdateTimer?.cancel();
-    _streamUpdateTimer = null;
-    _streamBuffer.clear();
     setState(() {
       _messageLiked.clear();
       _messageDisliked.clear();
@@ -251,12 +242,40 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           role: message['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user,
           text: message['text']?.toString() ?? '',
         )));
+      _aiImages = (item['images'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList(growable: false);
+      _aiSources = (item['sources'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList(growable: false);
+      _activeAiTab = 0;
       _isLoading = false;
     });
     _currentConversationId = item['id']?.toString();
+    _remoteConversationId = item['remoteConversationId']?.toString();
     _isCurrentConversationPinned = item['pinned'] == true;
     await _closeDrawer();
     _scrollToBottom();
+  }
+
+  void _cancelCurrentGeneration() {
+    if (!_isLoading) return;
+    _requestId++;
+    if (!mounted) return;
+    setState(() {
+      if (_messages.isNotEmpty &&
+          _messages.last.role == _AiChatRole.assistant &&
+          _messages.last.isStreaming) {
+        if (_messages.last.text.trim().isEmpty) {
+          _messages.last.text = 'Resposta interrompida.';
+        }
+        _messages.last.isStreaming = false;
+      }
+      _isLoading = false;
+    });
+    unawaited(_saveConversation());
   }
 
   Future<void> _togglePinnedConversation() async {
@@ -1203,50 +1222,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
   }
 
-  void _queueStreamToken(String token, int request) {
-    if (!mounted || request != _requestId || token.isEmpty) return;
-    _streamBuffer.write(token);
-    _streamUpdateTimer ??= Timer(const Duration(milliseconds: 40), () {
-      _streamUpdateTimer = null;
-      if (!mounted || request != _requestId) {
-        _streamBuffer.clear();
-        return;
-      }
-      final chunk = _streamBuffer.toString();
-      _streamBuffer.clear();
-      if (chunk.isNotEmpty && _messages.isNotEmpty) {
-        setState(() => _messages.last.text += chunk);
-        // Keep the list anchored without launching a new animation for every
-        // stream batch; this reduces layout work on low-memory Android phones.
-        _scrollToBottom(animate: false);
-      }
-    });
-  }
-
-  void _flushStreamTokens(int request) {
-    _streamUpdateTimer?.cancel();
-    _streamUpdateTimer = null;
-    if (!mounted || request != _requestId) {
-      _streamBuffer.clear();
-      return;
-    }
-    final chunk = _streamBuffer.toString();
-    _streamBuffer.clear();
-    if (chunk.isNotEmpty && _messages.isNotEmpty) {
-      setState(() => _messages.last.text += chunk);
-    }
-  }
-
   Future<void> _runSearch(String query) async {
     if (_isLoading || !mounted) return;
     final clean = query.trim();
-    if (clean.isEmpty || !mounted) return;
-    final request = ++_requestId;
-    _streamUpdateTimer?.cancel();
-    _streamUpdateTimer = null;
-    _streamBuffer.clear();
+    if (clean.isEmpty) return;
 
+    final request = ++_requestId;
     setState(() {
+      _activeAiTab = 0;
       _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
@@ -1257,29 +1240,27 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     try {
       await DiagnosticsService.setActiveArea('ai');
       diagnosticAreaActivated = true;
-      await LocalAiModelsService.restoreSelected();
-      final localModelId = LocalAiModelsService.activeModelId.value;
-      if (localModelId == null) {
-        throw StateError('Para usar a IA, abre Definições > Modelos de IA, descarrega um modelo e seleciona-o. As perguntas ficam no dispositivo.');
-      }
-      final previousMessages = _messages.length > 2
-          ? _messages.sublist(0, _messages.length - 2)
-          : const <_AiChatMessage>[];
-      final conversation = previousMessages
-          .where((message) => !message.isStreaming && message.text.trim().isNotEmpty)
-          .map((message) => <String, String>{
-                'role': message.role == _AiChatRole.assistant ? 'assistant' : 'user',
-                'content': message.text,
-              })
-          .toList(growable: false);
-      final answer = await LocalAiModelsService.generate(
+      final result = await BrowseItCloudSync.searchAi(
         clean,
-        conversation: conversation,
-        onToken: (token) => _queueStreamToken(token, request),
+        conversationId: _remoteConversationId,
       );
       if (!mounted || request != _requestId) return;
-      _flushStreamTokens(request);
+
+      final answer = result['answer']?.toString().trim() ?? '';
+      if (answer.isEmpty) throw StateError('O OpenRouter não devolveu uma resposta válida.');
+      final images = (result['images'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+      final sources = (result['sources'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
+
+      _remoteConversationId = result['conversationId']?.toString() ?? _remoteConversationId;
       setState(() {
+        _aiImages = images;
+        _aiSources = sources;
         _messages.last.text = answer;
         _messages.last.isStreaming = false;
         _isLoading = false;
@@ -1287,33 +1268,22 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       unawaited(_saveConversation());
       unawaited(BrowseItNotifications.aiResponse(clean, answer));
     } catch (error, stackTrace) {
-      final failureText = error.toString().toLowerCase();
-      final failurePhase = error is TimeoutException
-          ? (failureText.contains('primeiro token') ? 'first-token-timeout' : 'token-idle-timeout')
-          : 'load-or-inference';
+      if (!mounted || request != _requestId) return;
       await DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha na geração de resposta',
+        title: 'Falha na geração de resposta OpenRouter',
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{
-          'activeModelId': LocalAiModelsService.activeModelId.value ?? 'none',
-          'generationInProgress': LocalAiModelsService.isGenerating,
-          'phase': failurePhase,
+          'provider': 'openrouter/free',
+          'phase': 'request',
           'errorType': error.runtimeType.toString(),
-          ...LocalAiModelsService.lastGenerationInfo,
         },
       );
       if (!mounted || request != _requestId) return;
-      _flushStreamTokens(request);
       final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
       setState(() {
-        final partial = _messages.last.text.trim();
-        if (partial.isNotEmpty) {
-          _messages.last.text = '$partial\n\n[Resposta interrompida: ${message.isEmpty ? appText('answer_failed') : message}]';
-        } else {
-          _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
-        }
+        _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
@@ -1323,11 +1293,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         try {
           await DiagnosticsService.clearActiveArea('ai');
         } catch (_) {
-          // A diagnostic storage failure must not interrupt chat rendering.
+          // A falha do serviço de diagnóstico não deve bloquear o chat.
         }
       }
     }
-    _scrollToBottom();
+    if (mounted && request == _requestId) _scrollToBottom();
   }
 
   Widget _buildEmptyState(BuildContext context, {required double topPadding}) {
@@ -1455,13 +1425,58 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           onTap: () => unawaited(_openDrawer()),
           icon: AppSvgIcon('menu', size: 22, color: color),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
+        Expanded(child: _buildAiTabs(context)),
+        const SizedBox(width: 8),
         circleButton(
           key: _conversationMenuKey,
           label: 'Opções da conversa',
           onTap: () => unawaited(_showHeaderMenu()),
           icon: AppSvgIcon('more-vertical', size: 22, color: color),
         ),
+      ]),
+    );
+  }
+
+  Widget _buildAiTabs(BuildContext context) {
+    const labels = <String>['Resposta', 'Imagens', 'Fontes'];
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: pillColor(context),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(children: [
+        for (var index = 0; index < labels.length; index++)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (_activeAiTab != index) setState(() => _activeAiTab = index);
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 190),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _activeAiTab == index ? settingsCardColor(context) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  labels[index],
+                  maxLines: 1,
+                  overflow: TextOverflow.fade,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: _activeAiTab == index ? mainText(context) : mutedText(context),
+                    fontSize: 10.5,
+                    fontWeight: _activeAiTab == index ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -1703,7 +1718,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _isLoading
-                        ? () => unawaited(LocalAiModelsService.stopGeneration())
+                        ? _cancelCurrentGeneration
                         : (hasText ? () => _submit(_controller.text) : null),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
@@ -1740,6 +1755,111 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     );
   }
 
+  Widget _buildAiImages(BuildContext context, double headerHeight, double bottomPadding) {
+    if (_aiImages.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
+          child: Text(
+            'Não foram encontradas imagens nesta pesquisa.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: mutedText(context), fontSize: 13),
+          ),
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: EdgeInsets.fromLTRB(14, headerHeight, 14, bottomPadding),
+      itemCount: _aiImages.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.12,
+      ),
+      itemBuilder: (context, index) {
+        final item = _aiImages[index];
+        final imageUrl = item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '';
+        final target = item['link']?.toString() ?? item['source']?.toString() ?? imageUrl;
+        return GestureDetector(
+          onTap: target.isEmpty ? null : () => openOrbitTab(context, target, title: item['title']?.toString() ?? 'Imagem'),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(15),
+            child: Stack(fit: StackFit.expand, children: [
+              if (imageUrl.isNotEmpty)
+                Image.network(
+                  imageUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: settingsCardColor(context),
+                    alignment: Alignment.center,
+                    child: AppSvgIcon('gallery', color: mutedText(context), size: 28),
+                  ),
+                )
+              else
+                ColoredBox(color: settingsCardColor(context)),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(8),
+                  color: Colors.black.withOpacity(.55),
+                  child: Text(
+                    item['title']?.toString() ?? item['source']?.toString() ?? 'Imagem',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAiSources(BuildContext context, double headerHeight, double bottomPadding) {
+    if (_aiSources.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
+          child: Text(
+            'Não foram encontradas fontes nesta pesquisa.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: mutedText(context), fontSize: 13),
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(15, headerHeight, 15, bottomPadding),
+      itemCount: _aiSources.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 9),
+      itemBuilder: (context, index) {
+        final source = _aiSources[index];
+        final url = source['link']?.toString() ?? source['url']?.toString() ?? '';
+        final title = source['title']?.toString() ?? url;
+        return GestureDetector(
+          onTap: url.isEmpty ? null : () => openOrbitTab(context, url, title: title),
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(source['snippet']?.toString() ?? source['description']?.toString() ?? url, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.4)),
+              if (url.isNotEmpty) ...[
+                const SizedBox(height: 7),
+                Text(Uri.tryParse(url)?.host ?? url, style: TextStyle(color: accentColor(context), fontSize: 10.5, fontWeight: FontWeight.w700)),
+              ],
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
@@ -1749,23 +1869,27 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
     final bodyContent = Stack(children: [
       Positioned.fill(
-        child: _messages.isEmpty
-            ? _buildEmptyState(context, topPadding: headerHeight)
-            : ListView.separated(
-                controller: _scrollController,
-                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                padding: EdgeInsets.fromLTRB(16, headerHeight, 16, _composerHeight + keyboardInset + 12),
-                itemCount: _messages.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 0),
-                itemBuilder: (context, index) {
-                  final message = _messages[index];
-                  return RepaintBoundary(child: message.role == _AiChatRole.user ? _buildUserBubble(context, message) : _buildAssistantMessage(context, message, index));
-                },
-              ),
+        child: _activeAiTab == 1
+            ? _buildAiImages(context, headerHeight, _composerHeight + keyboardInset + 16)
+            : _activeAiTab == 2
+                ? _buildAiSources(context, headerHeight, _composerHeight + keyboardInset + 16)
+                : _messages.isEmpty
+                    ? _buildEmptyState(context, topPadding: headerHeight)
+                    : ListView.separated(
+                        controller: _scrollController,
+                        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                        padding: EdgeInsets.fromLTRB(16, headerHeight, 16, _composerHeight + keyboardInset + 12),
+                        itemCount: _messages.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 0),
+                        itemBuilder: (context, index) {
+                          final message = _messages[index];
+                          return RepaintBoundary(child: message.role == _AiChatRole.user ? _buildUserBubble(context, message) : _buildAssistantMessage(context, message, index));
+                        },
+                      ),
       ),
       _buildComposer(context),
       Positioned(top: 0, left: 0, right: 0, child: _buildTopBar(context)),
-      if (_messages.length > 3)
+      if (_activeAiTab == 0 && _messages.length > 3)
         Positioned(
           right: 16, bottom: _composerHeight + keyboardInset + 12,
           child: _NexaPressable(

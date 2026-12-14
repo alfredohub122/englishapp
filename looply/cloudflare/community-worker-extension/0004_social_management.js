@@ -368,20 +368,30 @@ export async function handleCommunityExtension(ctx) {
   if (path === '/api/v1/ai/search' && request.method === 'POST') {
     const editor = await requireEditor(request, env);
     if (!editor) return json({ error: 'Inicia sessão para utilizar a pesquisa com IA.' }, 401);
-    if (!env.SERPER_API_KEY) return json({ error: 'A pesquisa na internet ainda não está configurada. Falta o secret SERPER_API_KEY no Worker.' }, 503);
-    if (!env.OPENROUTER_API_KEY) return json({ error: 'O serviço de IA não está configurado.' }, 503);
+    if (!env.OPENROUTER_API_KEY) return json({ error: 'O serviço OpenRouter não está configurado.' }, 503);
     const body = await readJson(request);
     const query = String(body.query || '').trim().slice(0, 500);
     if (!query) return json({ error: 'Escreve uma pergunta para pesquisar.' }, 400);
 
-    const serperHeaders = { 'X-API-KEY': env.SERPER_API_KEY, 'Content-Type': 'application/json' };
-    const [searchResponse, imageResponse] = await Promise.all([
-      fetch('https://google.serper.dev/search', { method: 'POST', headers: serperHeaders, body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 10 }) }),
-      fetch('https://google.serper.dev/images', { method: 'POST', headers: serperHeaders, body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 12 }) }),
-    ]);
-    if (!searchResponse.ok) return json({ error: `A pesquisa web falhou (Serper ${searchResponse.status}).` }, 502);
-    const searchData = await searchResponse.json().catch(() => ({}));
-    const imageData = imageResponse.ok ? await imageResponse.json().catch(() => ({})) : {};
+    // Serper é opcional: sem essa chave o chat continua a responder através
+    // do OpenRouter, apenas sem resultados web, imagens ou fontes.
+    let searchData = {};
+    let imageData = {};
+    if (env.SERPER_API_KEY) {
+      try {
+        const serperHeaders = { 'X-API-KEY': env.SERPER_API_KEY, 'Content-Type': 'application/json' };
+        const [searchResponse, imageResponse] = await Promise.all([
+          fetch('https://google.serper.dev/search', { method: 'POST', headers: serperHeaders, body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 10 }) }),
+          fetch('https://google.serper.dev/images', { method: 'POST', headers: serperHeaders, body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 12 }) }),
+        ]);
+        if (searchResponse.ok) searchData = await searchResponse.json().catch(() => ({}));
+        if (imageResponse.ok) imageData = await imageResponse.json().catch(() => ({}));
+      } catch (_) {
+        // A falha de pesquisa web nunca bloqueia a resposta normal do chat.
+        searchData = {};
+        imageData = {};
+      }
+    }
     const sources = (Array.isArray(searchData.organic) ? searchData.organic : []).slice(0, 10).map((item, index) => ({
       position: index + 1,
       title: String(item.title || '').slice(0, 300),
@@ -406,13 +416,15 @@ export async function handleCommunityExtension(ctx) {
         .bind(id, editor.id, query.slice(0, 120) || 'Pesquisa IA', now(), now()).run();
       conversation = { id };
     }
+    const hasWebResearch = sources.length > 0;
     const researchContext = sources.map(item => `${item.position}. ${item.title}\nURL: ${item.link}\nResumo: ${item.snippet}`).join('\n\n');
     const prompt = [
-      'Responde em português claro e direto. Pesquisa e fontes foram recolhidas agora na web.',
-      'Usa apenas as fontes abaixo para factos atuais. Se forem insuficientes ou divergentes, declara a incerteza. Não inventes números, datas ou citações.',
-      'Inclui referências numeradas [1], [2] no texto quando usares uma fonte. Distingue data de publicação da data do acontecimento se ambas estiverem disponíveis.',
+      'Responde em português claro e direto. Não afirmes que pesquisaste na internet se não recebeste resultados web.',
+      hasWebResearch
+        ? 'Usa as fontes abaixo para factos atuais. Se forem insuficientes ou divergentes, declara a incerteza. Não inventes números, datas ou citações. Inclui referências numeradas [1], [2] quando usares uma fonte e distingue a data de publicação da data do acontecimento quando ambas estiverem disponíveis.'
+        : 'Não há resultados de pesquisa web disponíveis nesta configuração. Responde com conhecimento geral, indica quando uma informação pode estar desatualizada e não inventes citações ou fontes.',
       `Pergunta: ${query}`,
-      `Resultados web:\n${researchContext || 'Nenhum resultado orgânico foi devolvido.'}`,
+      `Resultados web:\n${researchContext || 'A pesquisa web não está configurada; responde sem alegar consulta em tempo real.'}`,
     ].join('\n\n');
     const previous = await env.DB.prepare('SELECT role,content FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 10').bind(conversation.id).all();
     const messages = [
@@ -437,7 +449,7 @@ export async function handleCommunityExtension(ctx) {
       env.DB.prepare('UPDATE ai_conversations SET updated_at=? WHERE id=?').bind(ts, conversation.id),
     ]);
     await recordDailyActive(env, editor);
-    return json({ answer, sources, images, conversationId: conversation.id, model: 'openrouter/free', searchedAt: new Date(ts * 1000).toISOString() });
+    return json({ answer, sources, images, conversationId: conversation.id, model: 'openrouter/free', webResearchAvailable: hasWebResearch, searchedAt: new Date(ts * 1000).toISOString() });
   }
 
   return null;

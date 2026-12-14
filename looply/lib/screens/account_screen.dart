@@ -15,42 +15,13 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  late Future<Map<String, dynamic>> _future = BrowseItCloudSync.myAccountProfile();
-  final TextEditingController _legalName = TextEditingController();
-  final TextEditingController _birthDate = TextEditingController();
-  final TextEditingController _bio = TextEditingController();
-  bool _loadedFields = false;
-  bool _saving = false;
+  late Future<Map<String, dynamic>> _monetizationFuture = BrowseItCloudSync.myMonetization();
   bool _syncing = false;
   bool _signingOut = false;
   bool _syncDone = false;
 
   void _reload() {
-    setState(() {
-      _loadedFields = false;
-      _future = BrowseItCloudSync.myAccountProfile();
-    });
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      await BrowseItCloudSync.updateAccountProfile(
-        legalName: _legalName.text.trim(),
-        dateOfBirth: _birthDate.text.trim(),
-        bio: _bio.text.trim(),
-      );
-      BrowseItCloudSync.scheduleAppBackup();
-      await BrowseItCloudSync.syncAppBackup();
-      if (!mounted) return;
-      _reload();
-      _notice('Dados da conta atualizados.');
-    } catch (error) {
-      if (mounted) _notice(error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    setState(() => _monetizationFuture = BrowseItCloudSync.myMonetization());
   }
 
   Future<void> _sync() async {
@@ -83,37 +54,30 @@ class _AccountScreenState extends State<AccountScreen> {
 
   void _notice(String message) {
     if (!mounted) return;
-    // Mensagem simples, sem modal ou AlertDialog.
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     late OverlayEntry entry;
     entry = OverlayEntry(builder: (_) => Positioned(
       left: 20, right: 20, bottom: 34,
       child: IgnorePointer(child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: lineColor(context).withOpacity(.55))),
-          child: Text(message, textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600)),
-        ),
-      ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: lineColor(context).withOpacity(.55))),
+        child: Text(message, textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600)),
+      )),
     ));
     overlay.insert(entry);
     Future<void>.delayed(const Duration(seconds: 2), () { if (entry.mounted) entry.remove(); });
   }
 
   @override
-  void dispose() {
-    _legalName.dispose();
-    _birthDate.dispose();
-    _bio.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final user = authController.value;
-    final bg = pageBg(context);
+    final photo = user?.photoUrl;
+    final name = user?.displayName?.trim().isNotEmpty == true
+        ? user!.displayName!
+        : 'Conta Google';
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: pageBg(context),
       body: SafeArea(child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 18, 12),
@@ -124,74 +88,61 @@ class _AccountScreenState extends State<AccountScreen> {
             GestureDetector(onTap: _reload, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('refresh', size: 22, color: mutedText(context)))),
           ]),
         ),
-        Expanded(child: FutureBuilder<Map<String, dynamic>>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) return const Center(child: BrowseItLoader(size: 28));
-            if (snapshot.hasError) return _AccountError(message: snapshot.error.toString(), onRetry: _reload);
-            final profile = snapshot.data ?? <String, dynamic>{};
-            if (!_loadedFields) {
-              _legalName.text = profile['legalName']?.toString() ?? '';
-              _birthDate.text = profile['dateOfBirth']?.toString() ?? '';
-              _bio.text = profile['bio']?.toString() ?? '';
-              _loadedFields = true;
-            }
-            final photo = profile['photoUrl']?.toString() ?? user?.photoUrl;
-            final name = (profile['displayName']?.toString().trim().isNotEmpty ?? false)
-                ? profile['displayName'].toString() : (user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'Conta BrowseIt');
-            final verification = profile['verificationStatus']?.toString() ?? 'incomplete';
-            final monetizationFuture = BrowseItCloudSync.myMonetization();
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 34),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(17),
-                  decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
-                  child: Row(children: [
-                    ClipOval(child: SizedBox(width: 76, height: 76, child: photo != null && photo.isNotEmpty
-                        ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _avatarFallback())
-                        : _avatarFallback())),
-                    const SizedBox(width: 15),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4)),
-                      const SizedBox(height: 4),
-                      Text(user?.email ?? profile['email']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 12)),
-                      const SizedBox(height: 8),
-                      _VerificationStatus(status: verification),
-                    ])),
-                  ]),
-                ),
-                const SizedBox(height: 22),
-                Text('Dados da conta', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 10),
-                _AccountInput(label: 'Nome completo', hint: 'Nome legal completo', controller: _legalName),
-                const SizedBox(height: 10),
-                _AccountInput(label: 'Data de nascimento', hint: 'AAAA-MM-DD', controller: _birthDate, keyboardType: TextInputType.datetime),
-                const SizedBox(height: 10),
-                _AccountInput(label: 'Biografia', hint: 'Escreve uma breve apresentação', controller: _bio, maxLines: 3),
-                const SizedBox(height: 9),
-                Text('Os dados pessoais ficam privados. O envio dos dados permite solicitar verificação, mas não significa que a identidade já esteja verificada.', style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.45)),
-                const SizedBox(height: 13),
-                _AccountAction(label: _saving ? 'A guardar…' : 'Guardar dados', icon: 'check-circle', onTap: _saving ? null : _save, primary: true),
-                const SizedBox(height: 22),
-                Text('Conta e privacidade', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 9),
-                _AccountAction(label: 'Notificações', icon: 'mail', onTap: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const NotificationsScreen()))),
-                const SizedBox(height: 9),
-                _AccountAction(label: _syncing ? 'A sincronizar…' : (_syncDone ? 'Sincronizado' : 'Sincronizar dados da conta'), icon: 'refresh', onTap: _syncing ? null : _sync),
-                FutureBuilder<Map<String, dynamic>>(
-                  future: monetizationFuture,
-                  builder: (context, monetizationSnapshot) {
-                    final enabled = monetizationSnapshot.data?['enabled'] == true;
-                    if (!enabled) return const SizedBox.shrink();
-                    return Padding(padding: const EdgeInsets.only(top: 16), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16)), child: Row(children: [AppSvgIcon('wallet', color: const Color(0xFF61BD7A), size: 22), const SizedBox(width: 10), Expanded(child: Text('A tua conta está habilitada para monetização.', style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600)))])));
-                  },
-                ),
-                const SizedBox(height: 22),
-                GestureDetector(onTap: _signingOut ? null : _signOut, child: Container(height: 52, alignment: Alignment.center, decoration: BoxDecoration(border: Border.all(color: const Color(0x66D75A5A)), borderRadius: BorderRadius.circular(16)), child: Text(_signingOut ? 'A terminar sessão…' : 'Terminar sessão', style: const TextStyle(color: Color(0xFFE67878), fontSize: 13.5, fontWeight: FontWeight.w800)))),
-              ],
-            );
-          },
+        Expanded(child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 34),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
+              child: Row(children: [
+                ClipOval(child: SizedBox(width: 76, height: 76, child: photo != null && photo.isNotEmpty
+                    ? Image.network(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _avatarFallback())
+                    : _avatarFallback())),
+                const SizedBox(width: 15),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4)),
+                  const SizedBox(height: 4),
+                  Text(user?.email ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text('Sessão iniciada com Google', style: TextStyle(color: mutedText(context), fontSize: 11, fontWeight: FontWeight.w600)),
+                ])),
+              ]),
+            ),
+            const SizedBox(height: 22),
+            Text('Conta e privacidade', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 9),
+            _AccountAction(label: 'Notificações', icon: 'mail', onTap: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const NotificationsScreen()))),
+            const SizedBox(height: 9),
+            _AccountAction(label: _syncing ? 'A sincronizar…' : (_syncDone ? 'Sincronizado' : 'Sincronizar dados da conta'), icon: 'refresh', onTap: _syncing ? null : _sync),
+            FutureBuilder<Map<String, dynamic>>(
+              future: _monetizationFuture,
+              builder: (context, snapshot) {
+                if (snapshot.data?['enabled'] != true) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(16)),
+                    child: Row(children: [
+                      AppSvgIcon('wallet', color: const Color(0xFF61BD7A), size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('A tua conta está habilitada para monetização.', style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600))),
+                    ]),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 22),
+            GestureDetector(
+              onTap: _signingOut ? null : _signOut,
+              child: Container(
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(border: Border.all(color: const Color(0x66D75A5A)), borderRadius: BorderRadius.circular(16)),
+                child: Text(_signingOut ? 'A terminar sessão…' : 'Terminar sessão', style: const TextStyle(color: Color(0xFFE67878), fontSize: 13.5, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ],
         )),
       ])),
     );
@@ -301,19 +252,6 @@ class _NotificationPills extends StatelessWidget {
   Widget _pill(BuildContext context, String label, bool value) => GestureDetector(onTap: () => onChanged(value), child: AnimatedContainer(duration: const Duration(milliseconds: 180), height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: selected == value ? settingsCardColor(context) : Colors.transparent, borderRadius: BorderRadius.circular(99)), child: Text(label, style: TextStyle(color: selected == value ? mainText(context) : mutedText(context), fontSize: 12, fontWeight: FontWeight.w700))));
 }
 
-class _AccountInput extends StatelessWidget {
-  const _AccountInput({required this.label, required this.hint, required this.controller, this.maxLines = 1, this.keyboardType});
-  final String label, hint;
-  final TextEditingController controller;
-  final int maxLines;
-  final TextInputType? keyboardType;
-  @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Padding(padding: const EdgeInsets.only(left: 3, bottom: 6), child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 11.5, fontWeight: FontWeight.w700))),
-    Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15), border: Border.all(color: lineColor(context).withOpacity(.55))), child: TextField(controller: controller, maxLines: maxLines, keyboardType: keyboardType, style: TextStyle(color: mainText(context), fontSize: 13), decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: mutedText(context), fontSize: 12), border: InputBorder.none, isDense: true))),
-  ]);
-}
-
 class _AccountAction extends StatelessWidget {
   const _AccountAction({required this.label, required this.icon, required this.onTap, this.primary = false});
   final String label, icon;
@@ -323,23 +261,3 @@ class _AccountAction extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(height: 51, padding: const EdgeInsets.symmetric(horizontal: 16), decoration: BoxDecoration(color: primary ? mainText(context) : settingsCardColor(context), borderRadius: BorderRadius.circular(99), border: primary ? null : Border.all(color: lineColor(context).withOpacity(.45))), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, size: 20, color: primary ? pageBg(context) : mainText(context)), const SizedBox(width: 9), Text(label, style: TextStyle(color: primary ? pageBg(context) : mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800))])));
 }
 
-class _VerificationStatus extends StatelessWidget {
-  const _VerificationStatus({required this.status});
-  final String status;
-  @override
-  Widget build(BuildContext context) {
-    final verified = status == 'verified';
-    final submitted = status == 'submitted';
-    final label = verified ? 'Conta verificada' : submitted ? 'Verificação em análise' : status == 'rejected' ? 'Verificação recusada' : 'Verificação incompleta';
-    final color = verified ? const Color(0xFF55B978) : submitted ? const Color(0xFFE2A94B) : mutedText(context);
-    return Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: color.withOpacity(.12), borderRadius: BorderRadius.circular(99)), child: Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w800)));
-  }
-}
-
-class _AccountError extends StatelessWidget {
-  const _AccountError({required this.message, required this.onRetry});
-  final String message;
-  final VoidCallback onRetry;
-  @override
-  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Text('Não foi possível carregar a conta.', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w800)), const SizedBox(height: 6), Text(message, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 11)), const SizedBox(height: 14), GestureDetector(onTap: onRetry, child: Text('Tentar novamente', style: TextStyle(color: accentColor(context), fontWeight: FontWeight.w800)))])));
-}

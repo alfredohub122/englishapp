@@ -19,7 +19,7 @@ import '../widgets/material_symbols.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/app_svg_icon.dart';
 import '../cloud_sync.dart';
-import 'ai_search_results_screen.dart';
+import 'browseit_ai_screen.dart';
 
 import 'package:flutter/material.dart' as flutter_material show SnackBar;
 class SearchScreen extends StatefulWidget {
@@ -186,7 +186,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     if (_aiMode && !widget.isIncognito) {
       FocusScope.of(context).unfocus();
       Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(
-        builder: (_) => AiSearchResultsScreen(query: value),
+        builder: (_) => BrowseItAiScreen(initialQuery: value),
       ));
       return;
     }
