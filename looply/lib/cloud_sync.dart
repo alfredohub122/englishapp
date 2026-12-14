@@ -216,6 +216,33 @@ class BrowseItCloudSync {
     return body;
   }
 
+  /// Carrega imagens apenas quando o utilizador abre o separador Imagens.
+  /// O Worker aplica cache por consulta e limita a resposta a 100 imagens.
+  static Future<List<Map<String, dynamic>>> searchAiImages(
+    String query, {
+    String? conversationId,
+  }) async {
+    final value = query.trim();
+    if (value.isEmpty) throw StateError('Não existe uma pesquisa para procurar imagens.');
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(
+      _uri('/api/v1/ai/images'),
+      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'query': value, if (conversationId != null) 'conversationId': conversationId}),
+    ).timeout(const Duration(seconds: 45));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível carregar as imagens.');
+    }
+    final rows = body['images'];
+    if (rows is! List) return <Map<String, dynamic>>[];
+    return rows
+        .whereType<Map>()
+        .take(100)
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
   static Future<Map<String, dynamic>> myAccountProfile() async {
     final headers = await editorialAuthorizationHeaders();
     final response = await http.get(_uri('/api/v1/me/profile'), headers: headers)

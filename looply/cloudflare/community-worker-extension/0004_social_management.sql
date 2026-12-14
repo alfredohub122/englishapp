@@ -35,3 +35,17 @@ CREATE INDEX IF NOT EXISTS idx_monetization_access_enabled
 -- ALTER TABLE notifications ADD COLUMN category TEXT NOT NULL DEFAULT 'general';
 -- ALTER TABLE notifications ADD COLUMN action_url TEXT;
 -- ALTER TABLE notifications ADD COLUMN sender TEXT NOT NULL DEFAULT 'BrowseIt';
+
+
+-- Serper results cache: one web search per normalized question per TTL;
+-- image results are cached separately because the app loads them on demand.
+CREATE TABLE IF NOT EXISTS ai_search_cache (
+  query_hash TEXT NOT NULL,
+  search_type TEXT NOT NULL CHECK (search_type IN ('web', 'images')),
+  payload_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (query_hash, search_type)
+);
+CREATE INDEX IF NOT EXISTS idx_ai_search_cache_expiry
+  ON ai_search_cache(expires_at);

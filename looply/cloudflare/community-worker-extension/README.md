@@ -19,12 +19,22 @@ O ficheiro `0004_social_management.sql` documenta o esquema D1 adicional. A migr
 - `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read` e `POST /api/v1/notifications/read-all`: caixa de entrada do utilizador.
 - `GET /api/v1/feed` e `GET /api/v1/posts`: inclui avatar Google do autor e indicação `is_mine`.
 - `GET /api/v1/users/:id/profile`: perfil público do autor.
-- `POST /api/v1/ai/search`: gera a resposta no chat com `openrouter/free`, guarda a conversa e as mensagens em D1 e inclui fontes/imagens quando Serper está configurado. O chat continua a responder sem Serper.
+- `POST /api/v1/ai/search`: faz no máximo uma pesquisa textual Serper por pergunta, entrega até 50 fontes ao app e envia apenas as 12 primeiras ao OpenRouter para controlar o tamanho do contexto. Guarda a conversa e as mensagens em D1.
+- `POST /api/v1/ai/images`: pesquisa imagens apenas quando a pessoa abre a tab Imagens; devolve no máximo 100 resultados. Não é chamada durante a pesquisa textual.
 
 ## Secrets do Worker
 
 - `OPENROUTER_API_KEY`: já está configurada como secret no Worker. O endpoint seleciona `openrouter/free`, não um modelo pago.
-- `SERPER_API_KEY`: opcional. Sem esse secret, o OpenRouter continua a responder no chat, mas as tabs Fontes e Imagens ficam sem resultados web. Não coloques o token no código, no APK ou neste repositório.
+- `SERPER_API_KEY`: configurada como secret no Worker de produção. Não coloques o token no código, no APK ou neste repositório.
+
+## Limites e poupança de créditos Serper
+
+- Uma única chamada a `/search` por pergunta nova; não são geradas pesquisas alternativas nem há paginação automática.
+- Saída de fontes limitada a **50**. O OpenRouter recebe apenas as 12 primeiras fontes para reduzir o contexto enviado ao modelo.
+- A chamada a `/images` só acontece quando o utilizador abre a tab **Imagens**; a saída é limitada a **100 imagens**.
+- Resultados de texto ficam em cache D1 por 12 horas; pedidos com termos recentes (por exemplo, hoje/agora/últimas notícias) usam cache de 1 hora. Imagens ficam em cache por 24 horas.
+- Perguntas repetidas com o mesmo texto normalizado reutilizam o cache. Saudações, confirmações e tarefas de tradução, reformulação ou continuação não disparam uma nova pesquisa.
+- A tabela `ai_search_cache` foi criada na D1 de produção. A extensão também contém o SQL para novas instalações.
 
 ## Regras de publicação e interação
 

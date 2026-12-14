@@ -81,6 +81,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   String? _remoteConversationId;
   List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
+  String _latestSearchQuery = '';
+  bool _isLoadingAiImages = false;
+  String? _aiImagesError;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
@@ -168,6 +171,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _messageDisliked.clear();
       _aiImages = <Map<String, dynamic>>[];
       _aiSources = <Map<String, dynamic>>[];
+      _latestSearchQuery = '';
+      _isLoadingAiImages = false;
+      _aiImagesError = null;
       _activeAiTab = 0;
       _isLoading = false;
     });
@@ -255,6 +261,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     });
     _currentConversationId = item['id']?.toString();
     _remoteConversationId = item['remoteConversationId']?.toString();
+    final savedUserMessages = _messages.where((message) => message.role == _AiChatRole.user).toList(growable: false);
+    _latestSearchQuery = savedUserMessages.isEmpty ? '' : savedUserMessages.last.text;
+    _isLoadingAiImages = false;
+    _aiImagesError = null;
     _isCurrentConversationPinned = item['pinned'] == true;
     await _closeDrawer();
     _scrollToBottom();
@@ -1230,6 +1240,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final request = ++_requestId;
     setState(() {
       _activeAiTab = 0;
+      _latestSearchQuery = clean;
+      _aiImages = <Map<String, dynamic>>[];
+      _isLoadingAiImages = false;
+      _aiImagesError = null;
       _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
@@ -1250,10 +1264,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       if (answer.isEmpty) throw StateError('O OpenRouter não devolveu uma resposta válida.');
       final images = (result['images'] as List? ?? const <dynamic>[])
           .whereType<Map>()
+          .take(100)
           .map((item) => Map<String, dynamic>.from(item))
           .toList(growable: false);
       final sources = (result['sources'] as List? ?? const <dynamic>[])
           .whereType<Map>()
+          .take(50)
           .map((item) => Map<String, dynamic>.from(item))
           .toList(growable: false);
 
@@ -1454,6 +1470,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 if (_activeAiTab != index) setState(() => _activeAiTab = index);
+                if (index == 1 && _aiImages.isEmpty && !_isLoadingAiImages) {
+                  unawaited(_loadAiImages());
+                }
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 190),
@@ -1755,7 +1774,55 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     );
   }
 
+  Future<void> _loadAiImages() async {
+    final query = _latestSearchQuery.trim();
+    if (query.isEmpty || _isLoadingAiImages || _aiImages.isNotEmpty) return;
+    final request = _requestId;
+    setState(() {
+      _isLoadingAiImages = true;
+      _aiImagesError = null;
+    });
+    try {
+      final images = await BrowseItCloudSync.searchAiImages(
+        query,
+        conversationId: _remoteConversationId,
+      );
+      if (!mounted || request != _requestId || query != _latestSearchQuery) return;
+      setState(() {
+        _aiImages = images.take(100).toList(growable: false);
+        _isLoadingAiImages = false;
+      });
+      unawaited(_saveConversation());
+    } catch (error) {
+      if (!mounted || request != _requestId) return;
+      setState(() {
+        _aiImagesError = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
+        _isLoadingAiImages = false;
+      });
+    }
+  }
+
   Widget _buildAiImages(BuildContext context, double headerHeight, double bottomPadding) {
+    if (_isLoadingAiImages) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
+          child: const CircularProgressIndicator(strokeWidth: 2.2),
+        ),
+      );
+    }
+    if (_aiImagesError != null) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(_aiImagesError!, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 13)),
+            const SizedBox(height: 12),
+            TextButton(onPressed: () => unawaited(_loadAiImages()), child: const Text('Tentar novamente')),
+          ]),
+        ),
+      );
+    }
     if (_aiImages.isEmpty) {
       return Center(
         child: Padding(
