@@ -11,6 +11,7 @@ import '../models.dart';
 import '../browser_library.dart';
 import '../theme.dart';
 import '../shell/browser_navigation.dart';
+import '../shell/slide_up_push_route.dart';
 import '../shell/shell_tab_request.dart';
 import '../widgets/search_engine_picker.dart';
 import '../localization.dart';

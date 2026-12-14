@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../auth_service.dart';
 import '../widgets/browseit_snackbar.dart';
 import '../services/news_service.dart';
+import '../shell/slide_up_push_route.dart';
 import '../browser_library.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -182,7 +183,6 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               height: 44,
               labelPadding: const EdgeInsets.symmetric(horizontal: 10),
             )),
-            ),
           ])),
         ),
       ));

@@ -308,16 +308,38 @@ class NewsService {
         if (raw != null && raw.isNotEmpty) {
           final decoded = jsonDecode(raw);
           if (decoded is List) {
+            // Community posts are always revalidated against the live Worker.
+            // This prevents a deleted/admin-removed post from resurfacing from
+            // an old device cache after the server has been cleared.
             _cachedArticles = List<NewsArticle>.unmodifiable(
               decoded.whereType<Map>()
                   .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
-                  .where((article) => article.url.isNotEmpty && article.title.isNotEmpty)
+                  .where((article) => article.url.isNotEmpty && article.title.isNotEmpty && !article.isCommunityPost)
                   .take(100),
+            );
+            await prefs.setString(
+              _feedCacheKey,
+              jsonEncode(_cachedArticles.map((article) => article.toMap()).toList(growable: false)),
             );
           }
         }
-        final savedAt = prefs.getString('${_feedCacheKey}_saved_at');
-        _lastSuccessfulFetch = savedAt == null ? null : DateTime.tryParse(savedAt);
+        final openedRaw = prefs.getString(_openedArticlesKey);
+        if (openedRaw != null && openedRaw.isNotEmpty) {
+          try {
+            final openedDecoded = jsonDecode(openedRaw);
+            if (openedDecoded is List) {
+              final safeOpened = openedDecoded.whereType<Map>()
+                  .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
+                  .where((article) => !article.isCommunityPost)
+                  .map((article) => article.toMap())
+                  .toList(growable: false);
+              await prefs.setString(_openedArticlesKey, jsonEncode(safeOpened));
+            }
+          } catch (_) {}
+        }
+        // Force one live refresh on each cold start. The cached RSS articles
+        // remain available offline, while community posts are server-only.
+        _lastSuccessfulFetch = null;
       } catch (_) {
         // Keep the feed usable when local preferences are corrupt or unavailable.
       } finally {
@@ -360,9 +382,13 @@ class NewsService {
   static Future<void> _persistFeedCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final offlineArticles = _cachedArticles
+          .where((article) => !article.isCommunityPost)
+          .take(100)
+          .toList(growable: false);
       await prefs.setString(
         _feedCacheKey,
-        jsonEncode(_cachedArticles.take(100).map((article) => article.toMap()).toList(growable: false)),
+        jsonEncode(offlineArticles.map((article) => article.toMap()).toList(growable: false)),
       );
       await prefs.setString('${_feedCacheKey}_saved_at', DateTime.now().toIso8601String());
     } catch (_) {}
@@ -510,13 +536,15 @@ class NewsService {
       _fetchAggregatedJsonOrGdelt(forceRefresh: forceRefresh),
       _fetchCommunityPosts(),
     ]);
-    final hasEditorialSession = await BrowseItCloudSync.hasEditorialSession;
-    final previous = hasEditorialSession
-        ? _cachedArticles
-        : _cachedArticles.where((article) =>
-            !article.isCommunityPost || article.communityVisibility == 'public'
-          ).toList(growable: false);
-    return _mergeArticles(<NewsArticle>[...results[1], ...results[0]], previous);
+    // Existing community posts are never carried forward from a local cache.
+    // The server response is the source of truth after an admin removes content.
+    final previous = _cachedArticles
+        .where((article) => !article.isCommunityPost)
+        .toList(growable: false);
+    final aggregated = results[0]
+        .where((article) => !article.isCommunityPost)
+        .toList(growable: false);
+    return _mergeArticles(<NewsArticle>[...results[1], ...aggregated], previous);
   }
 
   /// Fetches one normalized JSON document from the BrowseIt Worker.

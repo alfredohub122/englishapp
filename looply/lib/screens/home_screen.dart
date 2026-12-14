@@ -316,8 +316,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                               labelPadding: const EdgeInsets.symmetric(horizontal: 11),
                             ),
                           ),
-                            ),
-                          ),
                         ]),
                       ),
                     ),

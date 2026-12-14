@@ -14,6 +14,16 @@ export async function handleCommunityExtension(ctx) {
     requireEditor, requireAdminPanel, recordDailyActive, mapPost, addPollCounts,
   } = ctx;
 
+  // Publishing and content management are reserved for the admin panel.
+  // The normal app may only read, like, comment and record article views.
+  if (path === '/api/v1/posts' && request.method === 'POST') {
+    return json({ error: 'A publicação é exclusiva do painel administrativo.' }, 403);
+  }
+  const regularPostMutation = path.match(/^\/api\/v1\/posts\/([0-9a-f-]{36})$/i);
+  if (regularPostMutation && (request.method === 'PUT' || request.method === 'DELETE')) {
+    return json({ error: 'A gestão de publicações é exclusiva do painel administrativo.' }, 403);
+  }
+
   // Regular accounts can only like and comment on published community content.
   const votingRoute = path.match(/^\/api\/v1\/posts\/([0-9a-f-]{36})\/vote$/i);
   if (votingRoute && request.method === 'POST') {

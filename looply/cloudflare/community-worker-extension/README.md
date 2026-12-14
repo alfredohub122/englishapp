@@ -4,7 +4,7 @@ Esta pasta contém a extensão versionada do Worker `browseit-community` usada p
 
 ## Estado da produção
 
-A extensão `0004_social_management.js` foi publicada no Worker de produção em 14-12-2026. As publicações preservaram as bindings e os secrets já existentes. O Worker principal foi endurecido: criação, edição e eliminação através das rotas normais `/api/v1/posts` estão bloqueadas para todas as contas; a publicação e eliminação são exclusivas do painel administrativo, através das rotas `/api/v1/admin/posts` protegidas pela sessão da chave administrativa. Gostos e comentários continuam ativos. Votos, seguir autores e republicações foram desativados.
+A extensão `0004_social_management.js` foi publicada no Worker de produção em 14-12-2026. As publicações preservaram as bindings e os secrets já existentes. A extensão também protege as rotas normais: criação, edição e eliminação através de `/api/v1/posts` estão bloqueadas para todas as contas; a publicação e eliminação são exclusivas do painel administrativo, através das rotas `/api/v1/admin/posts` protegidas pela sessão da chave administrativa. Gostos e comentários continuam ativos. Votos, seguir autores e republicações foram desativados.
 
 O ficheiro `0004_social_management.sql` documenta o esquema D1 adicional. A migração já foi aplicada à base `browseit-users` de produção em 14-12-2026. **Não voltes a executar os `ALTER TABLE` comentados nesse ficheiro na base de produção**, pois as colunas já existem.
 
