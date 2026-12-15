@@ -19,7 +19,7 @@ class LooplyDataTransfer {
   static const int _maxEmbeddedDownloadBytes = 128 * 1024 * 1024;
   static const MethodChannel _nativeUiChannel = MethodChannel('looply/native_ui');
 
-  static Future<Uint8List> buildExportBytes({bool includeDownloadContents = true}) async {
+  static Future<Uint8List> buildExportBytes({bool includeDownloadContents = true, bool forCloudSync = false}) async {
     await Future.wait<void>([
       tabsController.flushPersistence(),
       activityController.flushPersistence(),
@@ -32,14 +32,13 @@ class LooplyDataTransfer {
 
     final prefs = await SharedPreferences.getInstance();
     final appPreferences = <String, Object?>{};
-    // Cloud account backup is intentionally complete: browsing history,
-    // bookmarks, saved addresses, custom sites and non-secret app preferences
-    // are included regardless of older opt-in defaults. Incognito sessions,
-    // saved passwords and authentication secrets remain excluded.
+    // Account cloud sync contains browser data only. Theme, language, search
+    // engine preferences, app settings, AI chat history and authentication
+    // secrets stay local. Manual file export can still include preferences.
     const saveHistory = true;
     const syncBookmarks = true;
     const saveAddresses = true;
-    const syncAppSettings = true;
+    final syncAppSettings = !forCloudSync;
 
     const accountDataKeys = <String>{
       'looply_browsing_history_v1',
@@ -48,12 +47,6 @@ class LooplyDataTransfer {
       'looply_custom_sites_v1',
       'looply_saved_addresses_v1',
     };
-    const profileOptionKeys = <String>{
-      'looply_profile_save_history',
-      'looply_profile_sync_bookmarks',
-      'looply_profile_save_addresses',
-      'looply_profile_sync_settings',
-    };
 
     for (final key in prefs.getKeys()) {
       if (!key.startsWith('looply_') || key.startsWith(_authPrefix) || accountDataKeys.contains(key)) {
@@ -61,7 +54,7 @@ class LooplyDataTransfer {
       }
       // The category switches are always backed up; all other preferences
       // are uploaded only when the account-settings switch is enabled.
-      if (!syncAppSettings && !profileOptionKeys.contains(key)) continue;
+      if (!syncAppSettings) continue;
       if (key == 'looply_save_passwords_enabled') continue;
 
       final value = prefs.get(key);
@@ -95,21 +88,68 @@ class LooplyDataTransfer {
       // personalizados, que é uma categoria de configuração diferente.
       accountData['addresses'] = decodeStoredJson('looply_saved_addresses_v1') ?? <Object?>[];
     }
-    if (syncAppSettings) {
-      accountData['customSites'] = decodeStoredJson('looply_custom_sites_v1') ?? <Object?>[];
-    }
+    accountData['customSites'] = decodeStoredJson('looply_custom_sites_v1') ?? <Object?>[];
+    accountData['activities'] = activityController.entries.map((entry) => <String, Object?>{
+      'kind': entry.kind.name,
+      'title': entry.title,
+      'url': entry.url,
+      'timestamp': entry.timestamp.toIso8601String(),
+    }).toList(growable: false);
 
+    final openTabs = <Map<String, Object?>>[];
     final snapshots = <String, String>{};
+    const maxSyncedTabSnapshots = 32;
+    const maxSyncedSnapshotBytes = 10000;
 
     for (final tab in tabsController.tabs) {
-      if (tab.kind == TabKind.appScreen ||
-          tab.isIncognito ||
-          tab.thumbnail == null) {
-        continue;
+      if (tab.kind == TabKind.appScreen || tab.isIncognito) continue;
+      openTabs.add(<String, Object?>{
+        'id': tab.id,
+        'kind': tab.kind.name,
+        'url': tab.url,
+        'title': tab.title,
+        'lastActivity': tab.lastActivity.toUtc().toIso8601String(),
+        'active': tab.id == tabsController.activeTabId,
+        'canGoBack': tab.canGoBack,
+        'canGoForward': tab.canGoForward,
+      });
+      final thumbnail = tab.thumbnail;
+      if (forCloudSync && snapshots.length < maxSyncedTabSnapshots && thumbnail != null && thumbnail.isNotEmpty) {
+        try {
+          final compressed = await _nativeUiChannel.invokeMethod<Uint8List>(
+            'compressBrowserThumbnail',
+            <String, Object?>{'bytes': thumbnail, 'maxWidth': 240, 'maxHeight': 135, 'quality': 30},
+          );
+          if (compressed != null && compressed.isNotEmpty && compressed.length <= maxSyncedSnapshotBytes) {
+            snapshots[tab.id] = base64Encode(compressed);
+          }
+        } on MissingPluginException {
+          // Fallback kept deliberately small for non-Android exporters.
+          if (thumbnail.length <= maxSyncedSnapshotBytes) snapshots[tab.id] = base64Encode(thumbnail);
+        } on PlatformException {
+          if (thumbnail.length <= maxSyncedSnapshotBytes) snapshots[tab.id] = base64Encode(thumbnail);
+        }
+      } else if (!forCloudSync && thumbnail != null && thumbnail.isNotEmpty) {
+        // Manual local exports preserve the existing full-resolution snapshot.
+        snapshots[tab.id] = base64Encode(thumbnail);
       }
-
-      snapshots[tab.id] = base64Encode(tab.thumbnail!);
     }
+    accountData['openTabs'] = openTabs;
+    final activeSyncedTabs = openTabs.where((tab) => tab['active'] == true);
+    accountData['activeTabId'] = activeSyncedTabs.isEmpty ? null : activeSyncedTabs.first['id'];
+    accountData['downloadActivity'] = downloadsController.entries.map((entry) => <String, Object?>{
+      'id': entry.id,
+      'url': entry.url,
+      'filename': entry.filename,
+      'mimeType': entry.mimeType,
+      'status': entry.status.name,
+      'progress': entry.progress,
+      'createdAt': entry.createdAt.toUtc().toIso8601String(),
+      'size': (entry.status == DownloadStatus.completed && entry.localPath != null && File(entry.localPath!).existsSync())
+          ? File(entry.localPath!).lengthSync()
+          : null,
+    }).toList(growable: false);
+    accountData['adBlockDailyActivity'] = AdBlockStats.instance.dailyHistory;
 
     // A cópia para D1 guarda o catálogo/metadados dos downloads através das
     // preferências, mas não incorpora os binários. O limite JSON da API é
@@ -142,23 +182,31 @@ class LooplyDataTransfer {
     }
 
     Map<String, String> nativeSessions = <String, String>{};
-    try {
-      nativeSessions = await _nativeUiChannel.invokeMapMethod<String, String>(
-            'exportOrbitSessions',
-          ) ??
-          <String, String>{};
-    } on MissingPluginException {
-      // Backups exportados fora do Android preservam todos os dados Flutter.
-    } on PlatformException {
-      // O motor nativo pode ainda não estar disponível.
+    if (!forCloudSync) {
+      try {
+        nativeSessions = await _nativeUiChannel.invokeMapMethod<String, String>('exportOrbitSessions') ?? <String, String>{};
+      } on MissingPluginException {
+        // Backups exportados fora do Android preservam os dados Flutter.
+      } on PlatformException {
+        // O motor nativo pode ainda não estar disponível.
+      }
     }
+
+    final exportedFavicons = browserFaviconCache.exportCache();
+    final syncedFavicons = forCloudSync
+        ? Map<String, String>.fromEntries(
+            exportedFavicons.entries
+                .where((entry) => entry.value.length <= 9000)
+                .take(48),
+          )
+        : exportedFavicons;
 
     final payload = <String, Object?>{
       'format': 'looply-backup',
       'schemaVersion': schemaVersion,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'sync': <String, Object?>{
-        'mode': 'local',
+        'mode': forCloudSync ? 'account-cloud' : 'local',
         'userId': null,
         'revision': schemaVersion,
         'lastSyncedAt': null,
@@ -166,7 +214,7 @@ class LooplyDataTransfer {
       'preferences': appPreferences,
       'accountData': accountData,
       'tabSnapshots': snapshots,
-      'favicons': browserFaviconCache.exportCache(),
+      'favicons': syncedFavicons,
       'downloadFiles': downloadFiles,
       'nativeBrowserSessions': nativeSessions,
     };

@@ -206,7 +206,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             }
             evicted.forEach { old ->
                 old.runOnUiThread {
-                    if (old.retainedForFlutter && !old.isFinishing) old.finish()
+                    if (old.retainedForFlutter && !old.isFinishing) {
+                        old.finish()
+                        old.overridePendingTransition(0, 0)
+                    }
                 }
             }
         }
@@ -496,6 +499,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private var pendingResumeIntent: Intent? = null
     @Volatile private var showingInternalErrorPage = false
     @Volatile private var failedNavigationUrl: String? = null
+    @Volatile private var lastSuccessfulHistoryIndex: Int = -1
+    @Volatile private var errorPageBackTargetIndex: Int? = null
+    @Volatile private var discardCurrentNativeTabState = false
     private val adBlockRules by lazy { NativeAdBlockRules.get(applicationContext).also { it.start() } }
 
     private var customView: View? = null
@@ -658,11 +664,13 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                         hideCustomView()
                     } else if (::findBar.isInitialized && findBar.visibility == View.VISIBLE) {
                         closeFindBar()
+                    } else if (::webView.isInitialized && showingInternalErrorPage) {
+                        returnFromInternalErrorPage()
                     } else if (::webView.isInitialized && webView.canGoBack()) {
                         webView.goBack()
                     } else if (isExternalEntry) {
                         finish()
-                        overridePendingTransition(0, android.R.anim.fade_out)
+                        overridePendingTransition(0, 0)
                     } else {
                         finishToFlutter(
                             if (previewOnly) "previewClosed" else "home"
@@ -680,6 +688,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val restored = restoredFromBundle || restoreTabState()
 
         if (restored) {
+            lastSuccessfulHistoryIndex = runCatching { webView.copyBackForwardList().currentIndex }.getOrDefault(-1)
             currentUrl = webView.url?.takeIf { it.isNotBlank() } ?: currentUrl
             currentTitle = webView.title?.takeIf { it.isNotBlank() } ?: currentTitle
             refreshTitle()
@@ -754,7 +763,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(dp(20), dp(12), dp(20), dp(12))
-            setOnClickListener { finish() }
+            setOnClickListener {
+                finish()
+                overridePendingTransition(0, 0)
+            }
         }, LinearLayout.LayoutParams(-2, -2))
         setContentView(screen)
     }
@@ -844,7 +856,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             setOnClickListener {
                 if (isExternalEntry) {
                     finish()
-                    overridePendingTransition(0, android.R.anim.fade_out)
+                    overridePendingTransition(0, 0)
                 } else finishToFlutter("home")
             }
         }
@@ -1512,6 +1524,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
                 showingInternalErrorPage = false
                 failedNavigationUrl = null
+                errorPageBackTargetIndex = null
                 currentUrl = url
                 currentTitle = ""
                 latestPageMetrics = null
@@ -1536,9 +1549,13 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     progress.visibility = View.GONE
                     refreshTitle()
                     updateToolbarColors()
+                    view.evaluateJavascript("(function(){var b=document.getElementById('reload');if(b&&!b.dataset.browseitBound){b.dataset.browseitBound='1';b.addEventListener('click',function(e){e.preventDefault();window.location.href='browseit://retry';});}})();", null)
                     return
                 }
 
+                if (view === webView) {
+                    lastSuccessfulHistoryIndex = runCatching { view.copyBackForwardList().currentIndex }.getOrDefault(lastSuccessfulHistoryIndex)
+                }
                 currentUrl = url
                 currentTitle = view.title?.takeIf { it.isNotBlank() } ?: hostOf(url)
 
@@ -2437,7 +2454,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
         startActivity(openMain)
         finish()
-        overridePendingTransition(0, android.R.anim.fade_out)
+        overridePendingTransition(0, 0)
     }
 
     private fun showBrowserPopupMenu(anchor: View) {
@@ -2550,7 +2567,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             menuRow("share", menuText("share", "Share page")) { shareAddress() }
             menuRow("close", localizedBrowserText("Fechar", "Close")) {
                 finish()
-                overridePendingTransition(0, android.R.anim.fade_out)
+                overridePendingTransition(0, 0)
             }
         } else {
         menuRow("add", menuText("newTab", "New tab")) { finishToFlutter("newTab") }
@@ -3001,6 +3018,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val retryUrl = failedNavigationUrl?.takeIf(::isSafeWebUrl) ?: return
         showingInternalErrorPage = false
         failedNavigationUrl = null
+        errorPageBackTargetIndex = null
         currentUrl = retryUrl
         webView.loadUrl(retryUrl)
     }
@@ -3019,6 +3037,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private fun showInternalErrorPage(url: String, detail: String, errorCode: Int) {
         if (!isSafeWebUrl(url)) return
         failedNavigationUrl = url
+        errorPageBackTargetIndex = findPreviousSafeHistoryIndex()
         currentUrl = url
         showingInternalErrorPage = true
         currentTitle = localizedBrowserText("Falha ao carregar", "Page load failed")
@@ -3040,9 +3059,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val isResetFailure = raw.contains("err_connection_reset") || errorCode == WebViewClient.ERROR_IO
         val hasExplicitOfflineError = raw.contains("err_internet_disconnected") ||
             raw.contains("internet disconnected")
-        val hasSpecificFailure = isCertificateFailure || isBlockedFailure || isInvalidAddress ||
-            isDnsFailure || isRefusedFailure || isTimeoutFailure || isResetFailure
-        val offline = hasExplicitOfflineError || (!hasSpecificFailure && !isInternetValidated())
+        // Some WebView builds report DNS/timeout errors instead of
+        // ERR_INTERNET_DISCONNECTED when the device has lost connectivity.
+        // Prefer the supplied offline HTML whenever Android has no validated
+        // Internet connection, while keeping site-specific failures online.
+        val offline = hasExplicitOfflineError || !isInternetValidated()
         val failure = when {
             isCertificateFailure -> "certificate"
             isBlockedFailure -> "blocked"
@@ -3113,6 +3134,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 localizedBrowserText("Verifica a ligação e tenta novamente. O servidor pode estar temporariamente indisponível.", "Check your connection and try again. The server may be temporarily unavailable."),
                 "ERR_FAILED",
             )
+        }
+
+        if (failure == "offline") {
+            loadOfflineGameErrorPage()
+            return
         }
 
         val background = cssColor(pageBg)
@@ -3190,6 +3216,94 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         refreshTitle()
         webView.stopLoading()
         webView.loadDataWithBaseURL(INTERNAL_ERROR_BASE, html, "text/html", "UTF-8", null)
+    }
+
+    /**
+     * Finds the last real page before the failed navigation. WebView may report
+     * an error before it commits the failing URL, so in that case the current
+     * history entry is itself the previous successful page and must be kept.
+     * A failed reload has the failing URL as the current entry and must instead
+     * move one entry further back.
+     */
+    private fun findPreviousSafeHistoryIndex(): Int? {
+        if (!::webView.isInitialized) return null
+        val history = runCatching { webView.copyBackForwardList() }.getOrNull() ?: return null
+        val currentIndex = history.currentIndex
+        if (currentIndex < 0 || currentIndex >= history.size) return null
+
+        val failedUrl = failedNavigationUrl.orEmpty()
+        val currentUrlInHistory = runCatching {
+            history.getItemAtIndex(currentIndex)?.url.orEmpty()
+        }.getOrDefault("")
+        val failedUrlAlreadyCommitted = failedUrl.isNotBlank() &&
+            currentUrlInHistory.equals(failedUrl, ignoreCase = true)
+
+        val upperBound = if (failedUrlAlreadyCommitted) currentIndex - 1 else currentIndex
+        if (upperBound < 0) return null
+
+        for (index in upperBound downTo 0) {
+            val candidate = runCatching { history.getItemAtIndex(index)?.url.orEmpty() }.getOrDefault("")
+            if (isSafeWebUrl(candidate) && !candidate.startsWith(INTERNAL_ERROR_BASE)) return index
+        }
+        return null
+    }
+
+    private fun loadOfflineGameErrorPage() {
+        val assetName = if (dark) "browser_errors/offline_dark.html" else "browser_errors/offline_light.html"
+        val html = assets.open(assetName).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        currentTitle = "ERR_INTERNET_DISCONNECTED"
+        refreshTitle()
+        webView.stopLoading()
+        webView.loadDataWithBaseURL(INTERNAL_ERROR_BASE, html, "text/html", "UTF-8", null)
+    }
+
+    private fun returnFromInternalErrorPage() {
+        if (!::webView.isInitialized) {
+            finishToFlutter("home")
+            return
+        }
+        val history = runCatching { webView.copyBackForwardList() }.getOrNull()
+        val target = errorPageBackTargetIndex
+        showingInternalErrorPage = false
+        failedNavigationUrl = null
+        errorPageBackTargetIndex = null
+        if (history != null && target != null && target >= 0 && target < history.size) {
+            val previousUrl = history.getItemAtIndex(target)?.url.orEmpty()
+            if (!isSafeWebUrl(previousUrl) || previousUrl.startsWith(INTERNAL_ERROR_BASE)) {
+                closeBrowserAfterEmptyErrorHistory()
+                return
+            }
+            val delta = target - history.currentIndex
+            if (delta == 0) webView.loadUrl(previousUrl)
+            else webView.goBackOrForward(delta)
+        } else {
+            closeBrowserAfterEmptyErrorHistory()
+        }
+    }
+
+    /**
+     * No successful page exists behind the error document. Discard the native
+     * WebView snapshot so a later tab open cannot restore the internal error
+     * HTML, then return to Home using the existing Container Transform result.
+     */
+    private fun closeBrowserAfterEmptyErrorHistory() {
+        if (isExternalEntry) {
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
+        if (isFinishingWithResult) return
+        discardCurrentNativeTabState = true
+        tabStateKey()?.let { key -> tabStatePrefs.edit().remove(key).apply() }
+        releaseRetainedActivity(this)
+        retainedForFlutter = false
+        suspendingToFlutter = false
+        runCatching { webView.stopLoading() }
+        isFinishingWithResult = true
+        captureCurrentScreen { _, transitionScreenshot ->
+            if (isFinishing) return@captureCurrentScreen
+            completeFinishToFlutter("home", null, null, transitionScreenshot)
+        }
     }
 
     private fun cssColor(color: Int): String = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and color)
@@ -4607,9 +4721,21 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun finishToFlutter(action: String, newUrl: String? = null) {
+        if (showingInternalErrorPage) {
+            if (action == "home") {
+                closeBrowserAfterEmptyErrorHistory()
+                return
+            }
+            // Never retain/persist an internal HTML error document as a tab.
+            discardCurrentNativeTabState = true
+            tabStateKey()?.let { key -> tabStatePrefs.edit().remove(key).apply() }
+            releaseRetainedActivity(this)
+            retainedForFlutter = false
+            suspendingToFlutter = false
+        }
         if (isExternalEntry) {
             finish()
-            overridePendingTransition(0, android.R.anim.fade_out)
+            overridePendingTransition(0, 0)
             return
         }
         if (action == "home" && canRetainLiveSession()) {
@@ -4703,10 +4829,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
         setResult(Activity.RESULT_OK, output)
         finish()
-        when (action) {
-            "tabs" -> overridePendingTransition(0, 0)
-            else -> overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
-        }
+        // No platform slide/fade on browser close. The Flutter shell runs the
+        // shared-element Container Transform after receiving this result.
+        overridePendingTransition(0, 0)
     }
 
     /** Captura a janela já composta (incluindo WebView) e faz fallback para
@@ -4838,6 +4963,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun persistTabState() {
         val key = tabStateKey() ?: return
+        if (discardCurrentNativeTabState || showingInternalErrorPage) {
+            // An internal HTML error page is never a restorable browser tab.
+            tabStatePrefs.edit().remove(key).apply()
+            return
+        }
 
         if (!::webView.isInitialized || webView.url.isNullOrBlank()) {
             return

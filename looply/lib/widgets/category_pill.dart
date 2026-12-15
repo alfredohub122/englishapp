@@ -156,3 +156,97 @@ class _BrowseItUnderlineTabsState extends State<BrowseItUnderlineTabs>
     );
   }
 }
+
+
+/// Seletor segmentado com um único indicador deslizante contínuo.
+/// A animação segue o movimento easeOutQuint de 420 ms usado nos seletores
+/// antigos do BrowseIt, evitando que cada segmento anime o próprio fundo.
+class BrowseItSlidingTabs extends StatelessWidget {
+  const BrowseItSlidingTabs({
+    super.key,
+    required this.labels,
+    required this.selectedIndex,
+    required this.onSelected,
+    this.height = 40,
+    this.fontSize = 12.5,
+  });
+
+  final List<String> labels;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final double height;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    if (labels.isEmpty) return const SizedBox.shrink();
+
+    final index = selectedIndex.clamp(0, labels.length - 1);
+    final text = mainText(context);
+    final muted = mutedText(context);
+
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: pillColor(context),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segmentWidth = constraints.maxWidth / labels.length;
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutQuint,
+                left: segmentWidth * index,
+                top: 0,
+                bottom: 0,
+                width: segmentWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: settingsCardColor(context),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < labels.length; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (i != index) onSelected(i);
+                        },
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeOutQuint,
+                            style: TextStyle(
+                              color: i == index ? text : muted,
+                              fontSize: fontSize,
+                              fontWeight: i == index
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                            ),
+                            child: Text(
+                              labels[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              softWrap: false,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

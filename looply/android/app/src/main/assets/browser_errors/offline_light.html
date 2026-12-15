@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>ERR_INTERNET_DISCONNECTED</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #fff;
+    color: #202124;
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    text-align: center;
+    user-select: none;
+  }
+  h1 { font-size: 18px; font-weight: 400; margin-bottom: 14px; }
+
+  .game {
+    position: relative;
+    width: 480px;
+    max-width: 90vw;
+    height: 360px;
+    overflow: hidden;
+    margin-bottom: 8px;
+    touch-action: none;
+  }
+
+  #hud {
+    width: 480px;
+    max-width: 90vw;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: #5f6368;
+    margin-bottom: 4px;
+  }
+  #lives {
+    display: flex;
+    gap: 4px;
+  }
+  .heart-pixel {
+    position: relative;
+    width: 28px;
+    height: 24px;
+  }
+  .heart-pixel span {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background: #e05263;
+  }
+  .heart-pixel.empty span {
+    background: #dadce0;
+  }
+
+  #reload {
+    padding: 8px 24px;
+    font-size: 14px;
+    border-radius: 6px;
+    border: 1px solid #dadce0;
+    background: #fff;
+    color: #202124;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25), 0 1px 2px rgba(0,0,0,0.15);
+    margin-top: 16px;
+    cursor: pointer;
+  }
+  #reload:active {
+    box-shadow: 0 1px 1px rgba(0,0,0,0.2) inset;
+  }
+
+  #player {
+    position: absolute;
+    bottom: 10px;
+    left: 220px;
+    width: 32px;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+  #player span {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+  }
+  #player.magnet-active span.ring {
+    background: transparent;
+    border: 1px solid #4fc3f7;
+    border-radius: 50%;
+  }
+
+  .drop {
+    position: absolute;
+    top: -30px;
+    width: 24px;
+    height: 24px;
+    image-rendering: pixelated;
+  }
+  .drop span {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+  }
+
+  .hint { font-size: 12px; color: #9aa0a6; margin-top: 10px; min-height: 14px; }
+  #power-status { font-size: 12px; color: #4fc3f7; min-height: 14px; }
+</style>
+</head>
+<body>
+
+<h1>ERR_INTERNET_DISCONNECTED</h1>
+
+<div id="hud">
+  <span id="score">0</span>
+  <span id="lives"></span>
+</div>
+<div class="game" id="game">
+  <div id="player"></div>
+</div>
+<div id="power-status"></div>
+<div class="hint" id="hint">ESPAÇO para começar · ← → ou arrasta</div>
+
+<button id="reload">Recarregar</button>
+
+<script>
+const player = document.getElementById('player');
+const game = document.getElementById('game');
+const scoreEl = document.getElementById('score');
+const livesEl = document.getElementById('lives');
+const hintEl = document.getElementById('hint');
+const powerStatusEl = document.getElementById('power-status');
+
+const GAME_W = game.clientWidth;
+const GAME_H = game.clientHeight;
+const PLAYER_W = 32;
+
+const metal = '#9aa0a6', metalDark = '#5f6368', eye = '#4fc3f7', joint = '#2b2f33';
+const robotMap = [
+  '.MMMMMM.',
+  'MMMMMMMM',
+  'M.EEEE.M',
+  'M.EEEE.M',
+  'MMMMMMMM',
+  '.DDDDDD.',
+  'DDDDDDDD',
+  '.D.JJ.D.',
+  '..J..J..',
+  '.JJ..JJ.'
+];
+const colorMap = { M: metal, D: metalDark, E: eye, J: joint };
+
+function buildPixelChar(container, map, colors) {
+  container.innerHTML = '';
+  map.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (ch === '.') return;
+      const px = document.createElement('span');
+      px.style.left = (x * 4) + 'px';
+      px.style.top = (y * 4) + 'px';
+      px.style.background = colors[ch];
+      container.appendChild(px);
+    });
+  });
+}
+buildPixelChar(player, robotMap, colorMap);
+
+const heartIcon = [
+  '.##.##.',
+  '#######',
+  '#######',
+  '.#####.',
+  '..###..',
+  '...#...'
+];
+function buildHeart(empty) {
+  const wrap = document.createElement('div');
+  wrap.classList.add('heart-pixel');
+  if (empty) wrap.classList.add('empty');
+  heartIcon.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (ch === '.') return;
+      const px = document.createElement('span');
+      px.style.left = (x * 4) + 'px';
+      px.style.top = (y * 4) + 'px';
+      wrap.appendChild(px);
+    });
+  });
+  return wrap;
+}
+function renderLives(current, max) {
+  livesEl.innerHTML = '';
+  for (let i = 0; i < max; i++) {
+    livesEl.appendChild(buildHeart(i >= current));
+  }
+}
+
+const heartMap = heartIcon;
+const starMap = [
+  '...#...',
+  '..###..',
+  '#######',
+  '.#####.',
+  '..#.#..',
+  '.#...#.'
+];
+const bombMap = [
+  '..#....',
+  '.###...',
+  '#######',
+  '#######',
+  '#######',
+  '.#####.'
+];
+const skullMap = [
+  '.#####.',
+  '#######',
+  '#.#.#.#',
+  '#######',
+  '.#.#.#.',
+  '..###..'
+];
+// Íman: forma de U, para diferenciar visualmente dos outros
+const magnetMap = [
+  '##...##',
+  '##...##',
+  '##...##',
+  '##...##',
+  '#######',
+  '#######'
+];
+
+function dropColor(cls) {
+  if (cls === 'good2') return '#f4b400'; // estrela
+  if (cls === 'power1') return '#4fc3f7'; // íman
+  return '#2b2f33'; // bomba/caveira
+}
+
+const MAX_LIVES = 3;
+let playerX = (GAME_W - PLAYER_W) / 2;
+let moveLeft = false;
+let moveRight = false;
+let dragActive = false;
+let dragTargetX = playerX;
+
+let score = 0;
+let lives = MAX_LIVES;
+let gameRunning = false;
+let drops = [];
+let spawnTimer = null;
+let loopTimer = null;
+
+let magnetActive = false;
+let magnetTimeLeft = 0;
+const MAGNET_DURATION = 5000; // ms
+
+// Dificuldade: começa lenta e sobe devagar
+let fallSpeed = 2.0;
+let spawnDelayMin = 700;
+let spawnDelayMax = 1100;
+let badChance = 0.22;
+const MOVE_SPEED = 9;
+
+const types = [
+  { map: starMap,   cls: 'good2',  good: true,  points: 20, kind: 'star' },
+  { map: bombMap,   cls: 'bad1',   good: false, kind: 'bad' },
+  { map: skullMap,  cls: 'bad2',   good: false, kind: 'bad' },
+  { map: heartMap,  cls: 'heart',  good: true,  kind: 'heart' },
+  { map: magnetMap, cls: 'power1', good: true,  kind: 'magnet' }
+];
+
+function resetGame() {
+  clearInterval(loopTimer);
+  clearTimeout(spawnTimer);
+  drops.forEach(d => d.el.remove());
+  drops = [];
+  score = 0;
+  lives = MAX_LIVES;
+  fallSpeed = 2.0;
+  spawnDelayMin = 700;
+  spawnDelayMax = 1100;
+  badChance = 0.22;
+  magnetActive = false;
+  magnetTimeLeft = 0;
+  playerX = (GAME_W - PLAYER_W) / 2;
+  dragTargetX = playerX;
+  player.style.left = playerX + 'px';
+  scoreEl.textContent = '0';
+  powerStatusEl.textContent = '';
+  renderLives(lives, MAX_LIVES);
+  hintEl.textContent = '';
+}
+
+function pickType() {
+  const r = Math.random();
+  if (r < badChance) {
+    return Math.random() < 0.5 ? types[1] : types[2]; // bomba ou caveira
+  }
+  // chance de vida: só se não estiver já com vidas cheias, e rara
+  if (lives < MAX_LIVES && Math.random() < 0.05) {
+    return types[3]; // coração
+  }
+  // chance de íman: rara, poder especial
+  if (Math.random() < 0.06) {
+    return types[4]; // íman
+  }
+  return types[0]; // estrela
+}
+
+function spawnDrop() {
+  if (!gameRunning) return;
+  const type = pickType();
+  const el = document.createElement('div');
+  el.classList.add('drop');
+  const x = Math.random() * (GAME_W - 24);
+  el.style.left = x + 'px';
+  el.style.top = '-24px';
+  buildPixelChar(el, type.map, { '#': dropColor(type.cls) });
+  game.appendChild(el);
+  drops.push({ el, x, y: -24, type, speed: fallSpeed + Math.random() * 0.8 });
+
+  const nextDelay = spawnDelayMin + Math.random() * (spawnDelayMax - spawnDelayMin);
+  spawnTimer = setTimeout(spawnDrop, nextDelay);
+}
+
+function increaseDifficulty() {
+  fallSpeed = Math.min(fallSpeed + 0.18, 9);
+  spawnDelayMin = Math.max(spawnDelayMin - 12, 180);
+  spawnDelayMax = Math.max(spawnDelayMax - 15, 320);
+  badChance = Math.min(badChance + 0.012, 0.5);
+}
+
+function endGame() {
+  gameRunning = false;
+  clearInterval(loopTimer);
+  clearTimeout(spawnTimer);
+  hintEl.textContent = 'Fim · ' + score + ' pontos · ESPAÇO';
+  powerStatusEl.textContent = '';
+}
+
+function startGame() {
+  resetGame();
+  gameRunning = true;
+  spawnTimer = setTimeout(spawnDrop, 500);
+
+  let lastTime = Date.now();
+
+  loopTimer = setInterval(() => {
+    const now = Date.now();
+    const dt = now - lastTime;
+    lastTime = now;
+
+    if (dragActive) {
+      const diff = dragTargetX - playerX;
+      if (Math.abs(diff) > 1) {
+        playerX += diff * 0.5;
+      }
+    } else {
+      if (moveLeft) playerX -= MOVE_SPEED;
+      if (moveRight) playerX += MOVE_SPEED;
+    }
+    playerX = Math.max(0, Math.min(GAME_W - PLAYER_W, playerX));
+    player.style.left = playerX + 'px';
+
+    if (score > 0 && score % 150 === 0) increaseDifficulty();
+
+    if (magnetActive) {
+      magnetTimeLeft -= dt;
+      powerStatusEl.textContent = 'Ímã ativo: ' + Math.ceil(magnetTimeLeft / 1000) + 's';
+      if (magnetTimeLeft <= 0) {
+        magnetActive = false;
+        powerStatusEl.textContent = '';
+      }
+    }
+
+    const playerCenterX = playerX + PLAYER_W / 2;
+    const playerBox = {
+      left: playerX + 2,
+      right: playerX + PLAYER_W - 2,
+      top: GAME_H - 40,
+      bottom: GAME_H - 2
+    };
+
+    drops = drops.filter(d => {
+      // Ímã atrai só as estrelas, puxando-as na direção do robô
+      if (magnetActive && d.type.kind === 'star') {
+        const dropCenterX = d.x + 12;
+        const dx = playerCenterX - dropCenterX;
+        d.x += dx * 0.06;
+        el_clamp: {
+          d.x = Math.max(0, Math.min(GAME_W - 24, d.x));
+        }
+        d.el.style.left = d.x + 'px';
+      }
+
+      d.y += d.speed;
+      d.el.style.top = d.y + 'px';
+
+      const dropBox = {
+        left: d.x,
+        right: d.x + 24,
+        top: d.y,
+        bottom: d.y + 24
+      };
+
+      const hit =
+        playerBox.left < dropBox.right &&
+        playerBox.right > dropBox.left &&
+        playerBox.bottom > dropBox.top &&
+        playerBox.top < dropBox.bottom;
+
+      if (hit) {
+        d.el.remove();
+        if (d.type.kind === 'star') {
+          score += d.type.points;
+          scoreEl.textContent = score;
+        } else if (d.type.kind === 'heart') {
+          lives = Math.min(lives + 1, MAX_LIVES);
+          renderLives(lives, MAX_LIVES);
+        } else if (d.type.kind === 'magnet') {
+          magnetActive = true;
+          magnetTimeLeft = MAGNET_DURATION;
+        } else if (d.type.kind === 'bad') {
+          lives -= 1;
+          renderLives(Math.max(lives, 0), MAX_LIVES);
+          if (lives <= 0) endGame();
+        }
+        return false;
+      }
+
+      if (d.y > GAME_H) {
+        d.el.remove();
+        return false;
+      }
+      return true;
+    });
+  }, 16);
+}
+
+function triggerStart() {
+  if (!gameRunning) startGame();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    triggerStart();
+  }
+  if (e.code === 'ArrowLeft') moveLeft = true;
+  if (e.code === 'ArrowRight') moveRight = true;
+});
+document.addEventListener('keyup', (e) => {
+  if (e.code === 'ArrowLeft') moveLeft = false;
+  if (e.code === 'ArrowRight') moveRight = false;
+});
+
+game.addEventListener('touchstart', (e) => {
+  triggerStart();
+  dragActive = true;
+  const rect = game.getBoundingClientRect();
+  dragTargetX = e.touches[0].clientX - rect.left - PLAYER_W / 2;
+});
+game.addEventListener('touchmove', (e) => {
+  if (!dragActive) return;
+  const rect = game.getBoundingClientRect();
+  dragTargetX = e.touches[0].clientX - rect.left - PLAYER_W / 2;
+});
+game.addEventListener('touchend', () => {
+  dragActive = false;
+});
+</script>
+
+</body>
+</html>

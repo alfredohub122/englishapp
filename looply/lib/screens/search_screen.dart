@@ -18,6 +18,7 @@ import '../localization.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/app_svg_icon.dart';
+import '../widgets/category_pill.dart';
 import '../cloud_sync.dart';
 import 'browseit_ai_screen.dart';
 
@@ -49,6 +50,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   final Map<String, Future<String?>> _entityPhotoRequests = <String, Future<String?>>{};
   int _requestSequence = 0;
   bool _aiMode = false;
+  bool _aiInternetSearch = false;
   late final AnimationController _searchEntranceController;
   late final Animation<double> _searchEntranceScale;
   late final Animation<double> _searchEntranceFade;
@@ -185,8 +187,10 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     if (value.isEmpty) return;
     if (_aiMode && !widget.isIncognito) {
       FocusScope.of(context).unfocus();
+      final searchWeb = _aiInternetSearch;
+      setState(() => _aiInternetSearch = false);
       Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(
-        builder: (_) => BrowseItAiScreen(initialQuery: value),
+        builder: (_) => BrowseItAiScreen(initialQuery: value, initialSearchWeb: searchWeb),
       ));
       return;
     }
@@ -195,31 +199,46 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _searchModeTabs(Color text, Color muted) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-    child: Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(99)),
-      child: Row(children: [
-        Expanded(child: _modeTab('Pesquisa', false, text, muted)),
-        Expanded(child: _modeTab('IA', true, text, muted)),
-      ]),
-    ),
-  );
-
-  Widget _modeTab(String label, bool ai, Color text, Color muted) => GestureDetector(
-    onTap: () {
-      setState(() => _aiMode = ai);
-      _focusNode.requestFocus();
-    },
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 190),
-      height: 38,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: _aiMode == ai ? settingsCardColor(context) : Colors.transparent,
-        borderRadius: BorderRadius.circular(99),
+    child: Row(children: [
+      Expanded(
+        child: BrowseItSlidingTabs(
+          labels: const <String>['Pesquisa', 'IA'],
+          selectedIndex: _aiMode ? 1 : 0,
+          height: 42,
+          fontSize: 12.5,
+          onSelected: (index) {
+            setState(() {
+              _aiMode = index == 1;
+              if (!_aiMode) _aiInternetSearch = false;
+            });
+            _focusNode.requestFocus();
+          },
+        ),
       ),
-      child: Text(label, style: TextStyle(color: _aiMode == ai ? text : muted, fontSize: 12.5, fontWeight: _aiMode == ai ? FontWeight.w800 : FontWeight.w600)),
-    ),
+      if (_aiMode) ...[
+        const SizedBox(width: 8),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _aiInternetSearch = !_aiInternetSearch),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInOutCubic,
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(
+              color: _aiInternetSearch ? accentColor(context).withOpacity(.13) : settingsCardColor(context),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _aiInternetSearch ? accentColor(context).withOpacity(.35) : Colors.transparent),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AppSvgIcon('global', size: 16, color: _aiInternetSearch ? accentColor(context) : muted),
+              const SizedBox(width: 5),
+              Text('Internet', style: TextStyle(color: _aiInternetSearch ? accentColor(context) : text, fontSize: 12, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      ],
+    ]),
   );
 
   Future<void> _copyCurrentPage(BrowserTab tab) async {
@@ -806,7 +825,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
                           if (showPageCard) _currentPageCard(activeTab!, text, muted),
-                          if (isEmpty && _aiMode) Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(18)), child: Text('Pergunta à BrowseIt IA. A resposta será pesquisada na internet e acompanhada por imagens e fontes.', style: TextStyle(color: muted, height: 1.45, fontSize: 12.5))),
+                          if (isEmpty && _aiMode) Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(18)), child: Text('Pergunta à BrowseIt IA. Podes conversar normalmente ou ativar Internet no chat para receber imagens e fontes.', style: TextStyle(color: muted, height: 1.45, fontSize: 12.5))),
                           if (isEmpty && !_aiMode) _recentSites(text),
                           if (isEmpty && !_aiMode) _recentSearches(queries, text, muted),
                           if (!isEmpty) _suggestionList(text, muted),

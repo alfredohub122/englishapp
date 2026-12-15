@@ -200,14 +200,14 @@ class BrowseItCloudSync {
     if (response.statusCode < 200 || response.statusCode >= 300) return;
   }
 
-  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId}) async {
+  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId, bool searchWeb = false}) async {
     final value = query.trim();
     if (value.isEmpty) throw StateError('Escreve uma pergunta para pesquisar.');
     final headers = await editorialAuthorizationHeaders();
     final response = await http.post(
       _uri('/api/v1/ai/search'),
       headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode({'query': value, if (conversationId != null) 'conversationId': conversationId}),
+      body: jsonEncode({'query': value, 'searchWeb': searchWeb, if (conversationId != null) 'conversationId': conversationId}),
     ).timeout(const Duration(seconds: 55));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -469,7 +469,7 @@ class BrowseItCloudSync {
     final token = await _secureStorage.read(key: _sessionKey);
     if (token == null || token.isEmpty) return;
 
-    final exportBytes = await LooplyDataTransfer.buildExportBytes(includeDownloadContents: false);
+    final exportBytes = await LooplyDataTransfer.buildExportBytes(includeDownloadContents: false, forCloudSync: true);
     final decoded = jsonDecode(utf8.decode(exportBytes));
     final response = await http
         .put(

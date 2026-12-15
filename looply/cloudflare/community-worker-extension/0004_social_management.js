@@ -5,13 +5,13 @@
  * before the existing route handlers.
  *
  * Required injected helpers are the same helpers already defined in the live Worker:
- * json, readJson, now, requireEditor, requireAdminPanel, recordDailyActive,
+ * json, readJson, now, requireEditor, requireUser, requireAdminPanel, recordDailyActive,
  * mapPost, addPollCounts.
  */
 export async function handleCommunityExtension(ctx) {
   const {
     request, env, path, url, json, readJson, now,
-    requireEditor, requireAdminPanel, recordDailyActive, mapPost, addPollCounts,
+    requireEditor, requireUser, requireAdminPanel, recordDailyActive, mapPost, addPollCounts,
   } = ctx;
 
   // Publishing and content management are reserved for the admin panel.
@@ -364,8 +364,7 @@ export async function handleCommunityExtension(ctx) {
     return json({ ok: true, post: { id, title, summary, content, author_name: author.display_name, category, tags, status: 'published', published_at: ts } }, 201);
   }
 
-  // Keep only one Serper text query per new question. Images are deliberately
-  // fetched from a separate lazy endpoint, only after the user opens Images.
+  // Serper runs only when the user explicitly activates Internet Search.
   const ensureAiSearchCache = async () => {
     await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS ai_search_cache (
@@ -380,7 +379,7 @@ export async function handleCommunityExtension(ctx) {
   };
   const aiSearchCacheKey = async (query, searchType) => {
     const normalized = query.toLocaleLowerCase('pt-PT').replace(/\s+/g, ' ').trim();
-    const input = new TextEncoder().encode('browseit-serper-v1|' + searchType + '|ao|pt-pt|' + normalized);
+    const input = new TextEncoder().encode('browseit-serper-v2|' + searchType + '|ao|pt-pt|' + normalized);
     const digest = await crypto.subtle.digest('SHA-256', input);
     return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('');
   };
@@ -404,55 +403,86 @@ export async function handleCommunityExtension(ctx) {
     `).bind(key, searchType, JSON.stringify(payload), ts, ts + ttlSeconds).run();
   };
 
-  // Search the web once per question. Never fan out into alternative queries.
   if (path === '/api/v1/ai/search' && request.method === 'POST') {
     const editor = await requireEditor(request, env);
-    if (!editor) return json({ error: 'Inicia sessão para utilizar a pesquisa com IA.' }, 401);
+    if (!editor) return json({ error: 'Inicia sessão para utilizar a IA.' }, 401);
     if (!env.OPENROUTER_API_KEY) return json({ error: 'O serviço OpenRouter não está configurado.' }, 503);
     const body = await readJson(request);
     const query = String(body.query || '').trim().slice(0, 500);
-    if (!query) return json({ error: 'Escreve uma pergunta para pesquisar.' }, 400);
+    const searchWeb = body.searchWeb === true;
+    if (!query) return json({ error: 'Escreve uma pergunta.' }, 400);
 
     let sources = [];
-    let searchCacheHit = false;
+    let images = [];
+    let webSearchCached = false;
+    let imageSearchCached = false;
     let webSearchError = null;
-    const skipWebSearch = /^(oi|ol[aá]|bom dia|boa tarde|boa noite|obrigad[oa]s?|valeu|ok|certo|perfeito|entendi|sim|não|tudo bem)[.!?\s]*$/i.test(query)
-      || /^(traduz|traduza|translate|corrige|corrija|reescreve|reescreva|resume|resuma|resume isto|resuma isto|explica melhor|detalha|continua|reformula|simplifica|simplifica isto|dá exemplos|da exemplos)\b/i.test(query);
-    if (env.SERPER_API_KEY && !skipWebSearch) {
-      try {
-        const ts = now();
-        await ensureAiSearchCache();
-        const cached = await readAiSearchCache(query, 'web', ts);
-        if (Array.isArray(cached)) {
-          sources = cached.slice(0, 50);
-          searchCacheHit = true;
-        } else {
-          // One provider request only; up to 50 sources returned to the app.
-          const response = await fetch('https://google.serper.dev/search', {
-            method: 'POST',
-            headers: { 'X-API-KEY': env.SERPER_API_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 50 }),
-          });
-          if (!response.ok) {
-            webSearchError = 'A pesquisa web falhou (Serper ' + response.status + ').';
-          } else {
-            const data = await response.json().catch(() => ({}));
-            sources = (Array.isArray(data.organic) ? data.organic : []).slice(0, 50).map((item, index) => ({
-              position: index + 1,
-              title: String(item.title || '').slice(0, 300),
-              link: String(item.link || ''),
-              snippet: String(item.snippet || '').slice(0, 900),
-              date: item.date || null,
-            })).filter(item => item.link.startsWith('https://') || item.link.startsWith('http://'));
-            const freshnessSensitive = /\b(hoje|agora|atual|atualmente|últim[oa]s?|recent[ea]s?|notícias|cotação|preço|tempo real|esta semana)\b/i.test(query);
-            await writeAiSearchCache(query, 'web', sources, ts, freshnessSensitive ? 60 * 60 : 12 * 60 * 60);
+
+    if (searchWeb) {
+      if (!env.SERPER_API_KEY) {
+        webSearchError = 'A pesquisa na internet não está configurada no servidor.';
+      } else {
+        try {
+          const ts = now();
+          await ensureAiSearchCache();
+          const [cachedWeb, cachedImages] = await Promise.all([
+            readAiSearchCache(query, 'web', ts),
+            readAiSearchCache(query, 'images', ts),
+          ]);
+          const needWeb = !Array.isArray(cachedWeb);
+          const needImages = !Array.isArray(cachedImages);
+          if (!needWeb) { sources = cachedWeb.slice(0, 50); webSearchCached = true; }
+          if (!needImages) { images = cachedImages.slice(0, 100); imageSearchCached = true; }
+
+          const [webResponse, imageResponse] = await Promise.all([
+            needWeb ? fetch('https://google.serper.dev/search', {
+              method: 'POST',
+              headers: { 'X-API-KEY': env.SERPER_API_KEY, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 50 }),
+            }) : Promise.resolve(null),
+            needImages ? fetch('https://google.serper.dev/images', {
+              method: 'POST',
+              headers: { 'X-API-KEY': env.SERPER_API_KEY, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ q: query, gl: 'ao', hl: 'pt-pt', num: 100 }),
+            }) : Promise.resolve(null),
+          ]);
+
+          if (needWeb && webResponse) {
+            if (!webResponse.ok) {
+              webSearchError = 'A pesquisa de fontes falhou (Serper ' + webResponse.status + ').';
+            } else {
+              const data = await webResponse.json().catch(() => ({}));
+              sources = (Array.isArray(data.organic) ? data.organic : []).slice(0, 50).map((item, index) => ({
+                position: index + 1,
+                title: String(item.title || '').slice(0, 300),
+                link: String(item.link || ''),
+                snippet: String(item.snippet || '').slice(0, 900),
+                date: item.date || null,
+              })).filter(item => item.link.startsWith('https://') || item.link.startsWith('http://'));
+              const fresh = /\b(hoje|agora|atual|atualmente|últim[oa]s?|recent[ea]s?|notícias|cotação|preço|tempo real|esta semana)\b/i.test(query);
+              await writeAiSearchCache(query, 'web', sources, ts, fresh ? 60 * 60 : 12 * 60 * 60);
+            }
           }
+          if (needImages && imageResponse) {
+            if (!imageResponse.ok) {
+              webSearchError = webSearchError || 'A pesquisa de imagens falhou (Serper ' + imageResponse.status + ').';
+            } else {
+              const data = await imageResponse.json().catch(() => ({}));
+              images = (Array.isArray(data.images) ? data.images : []).slice(0, 100).map(item => ({
+                title: String(item.title || '').slice(0, 200),
+                imageUrl: String(item.imageUrl || item.image_url || ''),
+                link: String(item.link || item.source || ''),
+                source: String(item.source || ''),
+                imageWidth: Number(item.imageWidth || item.width || 0) || null,
+                imageHeight: Number(item.imageHeight || item.height || 0) || null,
+              })).filter(item => item.imageUrl.startsWith('https://'));
+              await writeAiSearchCache(query, 'images', images, ts, 24 * 60 * 60);
+            }
+          }
+        } catch (_) {
+          webSearchError = 'A pesquisa na internet falhou. A resposta normal da IA continua disponível.';
         }
-      } catch (_) {
-        webSearchError = 'A pesquisa web não está disponível neste momento; a IA continuará a responder pelo OpenRouter.';
       }
-    } else if (!env.SERPER_API_KEY) {
-      webSearchError = 'A chave SERPER_API_KEY ainda não está configurada no Worker.';
     }
 
     const requestedId = String(body.conversationId || '').trim();
@@ -462,27 +492,26 @@ export async function handleCommunityExtension(ctx) {
     if (!conversation) {
       const id = crypto.randomUUID();
       await env.DB.prepare('INSERT INTO ai_conversations(id,user_id,title,created_at,updated_at) VALUES(?,?,?,?,?)')
-        .bind(id, editor.id, query.slice(0, 120) || 'Pesquisa IA', now(), now()).run();
+        .bind(id, editor.id, query.slice(0, 120) || 'Conversa IA', now(), now()).run();
       conversation = { id };
     }
 
-    // The UI can show 50 sources, but the model receives only the 12 most
-    // relevant ranked results to keep the prompt compact and avoid token waste.
     const modelSources = sources.slice(0, 12);
     const researchContext = modelSources.map(item =>
       String(item.position) + '. ' + item.title + '\nURL: ' + item.link + '\nResumo: ' + item.snippet
     ).join('\n\n');
     const prompt = [
-      'És o assistente de pesquisa do BrowseIt. Responde em português claro e direto.',
-      modelSources.length > 0
-        ? 'Recebeste resultados reais da pesquisa Google via Serper nesta pergunta. Usa as fontes fornecidas para factos atuais, compara fontes quando necessário e não inventes factos, números, datas ou citações. Coloca referências [1], [2] no fim das afirmações correspondentes. Distingue a data de publicação da data do acontecimento quando houver ambas. Se as fontes não forem suficientes, explica a limitação. Não tentes fazer pesquisas alternativas nesta resposta.'
-        : skipWebSearch
-          ? 'Esta mensagem é uma saudação, continuação ou tarefa de transformação de texto. Não faças nova pesquisa web; responde usando o contexto desta conversa.'
-          : 'Não recebeste fontes web nesta pergunta. Responde com conhecimento geral e não afirmes que pesquisaste na internet. Indica incerteza para dados que possam ter mudado.',
-      webSearchError ? 'Nota da pesquisa: ' + webSearchError : '',
-      'Pergunta do utilizador: ' + query,
-      'Fontes Serper (máximo 12 enviadas ao modelo; a aplicação pode apresentar até 50):\n' + (researchContext || 'Sem fontes web disponíveis.'),
+      'És o assistente do BrowseIt. Responde em português claro e direto.',
+      searchWeb && modelSources.length
+        ? 'O utilizador pediu explicitamente uma pesquisa na internet e recebeste resultados atuais do Serper. Usa essas fontes, compara-as e inclui referências [1], [2] nas afirmações relevantes. Não inventes factos, datas ou citações. Distingue publicação e acontecimento. Se as fontes forem insuficientes, declara a limitação.'
+        : searchWeb
+          ? 'O utilizador pediu pesquisa na internet, mas o Serper não devolveu fontes. Não inventes fontes; responde com a informação geral disponível e declara a limitação.'
+          : 'O utilizador não pediu pesquisa na internet. Não chames nem simules ferramentas web; responde com conhecimento geral e o contexto da conversa. Indica incerteza para dados que possam ter mudado.',
+      webSearchError ? 'Aviso: ' + webSearchError : '',
+      'Pergunta: ' + query,
+      searchWeb ? 'Fontes web (até 12 das 50 fontes para contexto):\n' + (researchContext || 'Sem fontes.') : '',
     ].filter(Boolean).join('\n\n');
+
     const previous = await env.DB.prepare('SELECT role,content FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 10').bind(conversation.id).all();
     const messages = [
       ...((previous.results || []).reverse().map(item => ({ role: item.role, content: item.content }))),
@@ -500,16 +529,31 @@ export async function handleCommunityExtension(ctx) {
     const ts = now();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO ai_messages(id,conversation_id,role,content,model,created_at) VALUES(?,?,'user',?,?,?)")
-        .bind(crypto.randomUUID(), conversation.id, query, searchCacheHit ? 'serper/cache-openrouter-free' : 'serper/openrouter-free', ts),
+        .bind(crypto.randomUUID(), conversation.id, query, searchWeb ? 'serper/openrouter-free' : 'openrouter/free', ts),
       env.DB.prepare("INSERT INTO ai_messages(id,conversation_id,role,content,model,created_at) VALUES(?,?,'assistant',?,?,?)")
         .bind(crypto.randomUUID(), conversation.id, answer, 'openrouter/free', ts),
       env.DB.prepare('UPDATE ai_conversations SET updated_at=? WHERE id=?').bind(ts, conversation.id),
     ]);
     await recordDailyActive(env, editor);
-    return json({ answer, sources: sources.slice(0, 50), images: [], conversationId: conversation.id, model: 'openrouter/free', webResearchAvailable: sources.length > 0, webSearchCached: searchCacheHit, webSearchError, sourceLimit: 50, imageLimit: 100, searchedAt: new Date(ts * 1000).toISOString() });
+    return json({
+      answer,
+      sources: sources.slice(0, 50),
+      images: images.slice(0, 100),
+      conversationId: conversation.id,
+      model: 'openrouter/free',
+      webResearchRequested: searchWeb,
+      webResearchAvailable: sources.length > 0 || images.length > 0,
+      webSearchCached,
+      imageSearchCached,
+      webSearchError,
+      sourceLimit: 50,
+      imageLimit: 100,
+      searchedAt: searchWeb ? new Date(ts * 1000).toISOString() : null,
+    });
   }
 
-  // Image results are an explicit, lazy request made only when the Images tab opens.
+  // Kept for compatibility with older clients. The current app fetches both
+  // sources and images from /api/v1/ai/search only when Internet is enabled.
   if (path === '/api/v1/ai/images' && request.method === 'POST') {
     const editor = await requireEditor(request, env);
     if (!editor) return json({ error: 'Inicia sessão para utilizar a pesquisa com IA.' }, 401);
@@ -539,12 +583,47 @@ export async function handleCommunityExtension(ctx) {
         imageUrl: String(item.imageUrl || item.image_url || ''),
         link: String(item.link || item.source || ''),
         source: String(item.source || ''),
+        imageWidth: Number(item.imageWidth || item.width || 0) || null,
+        imageHeight: Number(item.imageHeight || item.height || 0) || null,
       })).filter(item => item.imageUrl.startsWith('https://'));
       await writeAiSearchCache(query, 'images', images, ts, 24 * 60 * 60);
       return json({ images, cached: false, imageLimit: 100 });
     } catch (_) {
       return json({ error: 'Não foi possível carregar imagens neste momento.' }, 502);
     }
+  }
+
+  // Browser-only cloud backup. App preferences and AI conversations stay local.
+  if (path === '/api/v1/me/data/app-backup' && request.method === 'PUT') {
+    const auth = await requireUser(request, env);
+    if (!auth.ok) return json({ error: auth.error || 'Sessão inválida.' }, 401);
+    const body = await readJson(request);
+    const data = body && body.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data) || data.format !== 'looply-backup') {
+      return json({ error: 'Formato de backup inválido.' }, 400);
+    }
+    if (data.preferences && Object.keys(data.preferences).length > 0) {
+      return json({ error: 'As definições da aplicação não são sincronizadas.' }, 400);
+    }
+    const serialized = JSON.stringify(data);
+    const byteLength = new TextEncoder().encode(serialized).length;
+    if (byteLength > 1500000) return json({ error: 'O backup excede 1,5 MB. Reduz as miniaturas ou o histórico e tenta novamente.' }, 413);
+    const ts = now();
+    await env.DB.prepare(
+      'INSERT INTO user_data(google_sub,namespace,data_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(google_sub,namespace) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at'
+    ).bind(auth.user.google_sub, 'app-backup', serialized, ts).run();
+    return json({ ok: true, namespace: 'app-backup', updatedAt: ts, bytes: byteLength });
+  }
+
+  if (path === '/api/v1/me/data/app-backup' && request.method === 'GET') {
+    const auth = await requireUser(request, env);
+    if (!auth.ok) return json({ error: auth.error || 'Sessão inválida.' }, 401);
+    const row = await env.DB.prepare(
+      'SELECT data_json,updated_at FROM user_data WHERE google_sub=? AND namespace=? LIMIT 1'
+    ).bind(auth.user.google_sub, 'app-backup').first();
+    if (!row) return json({ data: null, updatedAt: null });
+    try { return json({ data: JSON.parse(row.data_json), updatedAt: row.updated_at }); }
+    catch (_) { return json({ error: 'O backup guardado está danificado.' }, 500); }
   }
 
   return null;

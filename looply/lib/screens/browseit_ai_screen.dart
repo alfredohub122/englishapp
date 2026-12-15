@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 
 import '../widgets/browseit_snackbar.dart';
@@ -17,6 +18,7 @@ import '../auth_service.dart';
 import '../cloud_sync.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets/category_pill.dart';
 import '../services/browseit_notifications.dart';
 import '../services/diagnostics_service.dart';
 import '../widgets/rich_ai_text.dart';
@@ -46,9 +48,10 @@ class _AiChatMessage {
 /// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
 /// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
 class BrowseItAiScreen extends StatefulWidget {
-  const BrowseItAiScreen({super.key, this.initialQuery = ''});
+  const BrowseItAiScreen({super.key, this.initialQuery = '', this.initialSearchWeb = false});
 
   final String initialQuery;
+  final bool initialSearchWeb;
 
   @override
   State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
@@ -81,9 +84,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   String? _remoteConversationId;
   List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
-  String _latestSearchQuery = '';
-  bool _isLoadingAiImages = false;
-  String? _aiImagesError;
+  bool _webSearchEnabled = false;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
@@ -101,7 +102,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final initial = widget.initialQuery.trim();
     if (initial.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_runSearch(initial));
+        if (mounted) unawaited(_runSearch(initial, searchWeb: widget.initialSearchWeb));
       });
     }
 
@@ -114,7 +115,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final query = widget.initialQuery.trim();
       if (query.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(_runSearch(query));
+          if (mounted) unawaited(_runSearch(query, searchWeb: widget.initialSearchWeb));
         });
       }
     }
@@ -155,7 +156,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     FocusScope.of(context).unfocus();
     _controller.clear();
     setState(() {});
-    unawaited(_runSearch(query));
+    final searchWeb = _webSearchEnabled;
+    setState(() => _webSearchEnabled = false);
+    unawaited(_runSearch(query, searchWeb: searchWeb));
   }
 
   Future<void> _startNewConversation() async {
@@ -171,9 +174,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _messageDisliked.clear();
       _aiImages = <Map<String, dynamic>>[];
       _aiSources = <Map<String, dynamic>>[];
-      _latestSearchQuery = '';
-      _isLoadingAiImages = false;
-      _aiImagesError = null;
       _activeAiTab = 0;
       _isLoading = false;
     });
@@ -262,9 +262,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     _currentConversationId = item['id']?.toString();
     _remoteConversationId = item['remoteConversationId']?.toString();
     final savedUserMessages = _messages.where((message) => message.role == _AiChatRole.user).toList(growable: false);
-    _latestSearchQuery = savedUserMessages.isEmpty ? '' : savedUserMessages.last.text;
-    _isLoadingAiImages = false;
-    _aiImagesError = null;
     _isCurrentConversationPinned = item['pinned'] == true;
     await _closeDrawer();
     _scrollToBottom();
@@ -1202,7 +1199,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           scale: .92,
           child: Container(
             width: 48, height: 48, alignment: Alignment.center,
-            decoration: BoxDecoration(color: newChatColor, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 14, offset: const Offset(0, 4))]),
+            decoration: BoxDecoration(color: newChatColor, shape: BoxShape.circle),
             child: AppSvgIcon('new-chat', size: 20, color: newChatIconColor),
           ),
         ),
@@ -1232,7 +1229,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
   }
 
-  Future<void> _runSearch(String query) async {
+  Future<void> _runSearch(String query, {bool searchWeb = false}) async {
     if (_isLoading || !mounted) return;
     final clean = query.trim();
     if (clean.isEmpty) return;
@@ -1240,10 +1237,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final request = ++_requestId;
     setState(() {
       _activeAiTab = 0;
-      _latestSearchQuery = clean;
       _aiImages = <Map<String, dynamic>>[];
-      _isLoadingAiImages = false;
-      _aiImagesError = null;
+      _aiSources = <Map<String, dynamic>>[];
       _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
@@ -1257,6 +1252,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final result = await BrowseItCloudSync.searchAi(
         clean,
         conversationId: _remoteConversationId,
+        searchWeb: searchWeb,
       );
       if (!mounted || request != _requestId) return;
 
@@ -1343,7 +1339,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         decoration: BoxDecoration(
           color: pillColor(context),
           borderRadius: BorderRadius.circular(20),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .12 : .045), blurRadius: 10, offset: const Offset(0, 3))],
         ),
         child: SelectableText(message.text, style: TextStyle(color: mainText(context), fontSize: 14, height: 1.4)),
       ),
@@ -1418,13 +1413,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             decoration: BoxDecoration(
               color: settingsCardColor(context),
               shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .18 : .08),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
             child: icon,
           ),
@@ -1433,7 +1421,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     }
 
     return Container(
-      color: pageBg(context),
+      color: Theme.of(context).brightness == Brightness.dark ? pageBg(context) : Colors.white,
       padding: EdgeInsets.only(top: topInset + 6, bottom: 10, left: 16, right: 16),
       child: Row(children: [
         circleButton(
@@ -1455,48 +1443,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   }
 
   Widget _buildAiTabs(BuildContext context) {
-    const labels = <String>['Resposta', 'Imagens', 'Fontes'];
-    return Container(
+    return BrowseItSlidingTabs(
+      labels: const <String>['Resposta', 'Imagens', 'Fontes'],
+      selectedIndex: _activeAiTab,
       height: 38,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: pillColor(context),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(children: [
-        for (var index = 0; index < labels.length; index++)
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (_activeAiTab != index) setState(() => _activeAiTab = index);
-                if (index == 1 && _aiImages.isEmpty && !_isLoadingAiImages) {
-                  unawaited(_loadAiImages());
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 190),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _activeAiTab == index ? settingsCardColor(context) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  labels[index],
-                  maxLines: 1,
-                  overflow: TextOverflow.fade,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: _activeAiTab == index ? mainText(context) : mutedText(context),
-                    fontSize: 10.5,
-                    fontWeight: _activeAiTab == index ? FontWeight.w800 : FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ]),
+      fontSize: 10.5,
+      onSelected: (index) {
+        if (_activeAiTab != index) setState(() => _activeAiTab = index);
+      },
     );
   }
 
@@ -1662,7 +1616,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       child: Container(
         key: _composerKey,
         padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pageBg(context).withOpacity(0), pageBg(context)], stops: const [0, .45])),
+        decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? pageBg(context) : Colors.white),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 340),
@@ -1671,10 +1625,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             decoration: BoxDecoration(
               color: inputBarTone(context),
               borderRadius: BorderRadius.circular(26),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(isDark ? .28 : .10), blurRadius: 20, offset: const Offset(0, 6)),
-                BoxShadow(color: Colors.black.withOpacity(isDark ? .14 : .04), blurRadius: 4, offset: const Offset(0, 1)),
-              ],
             ),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Flexible(
@@ -1712,6 +1662,26 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                         shape: BoxShape.circle,
                       ),
                       child: AppSvgIcon('plus', size: 20, color: mainText(context)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _isLoading ? null : () => setState(() => _webSearchEnabled = !_webSearchEnabled),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeInOutCubic,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _webSearchEnabled ? accentColor(context).withOpacity(.12) : settingsCardColor(context),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: _webSearchEnabled ? accentColor(context).withOpacity(.45) : Colors.transparent),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        AppSvgIcon('global', size: 16, color: _webSearchEnabled ? accentColor(context) : mutedText(context)),
+                        const SizedBox(width: 5),
+                        Text('Internet', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _webSearchEnabled ? accentColor(context) : mutedText(context))),
+                      ]),
                     ),
                   ),
                   const Spacer(),
@@ -1774,112 +1744,66 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     );
   }
 
-  Future<void> _loadAiImages() async {
-    final query = _latestSearchQuery.trim();
-    if (query.isEmpty || _isLoadingAiImages || _aiImages.isNotEmpty) return;
-    final request = _requestId;
-    setState(() {
-      _isLoadingAiImages = true;
-      _aiImagesError = null;
-    });
-    try {
-      final images = await BrowseItCloudSync.searchAiImages(
-        query,
-        conversationId: _remoteConversationId,
-      );
-      if (!mounted || request != _requestId || query != _latestSearchQuery) return;
-      setState(() {
-        _aiImages = images.take(100).toList(growable: false);
-        _isLoadingAiImages = false;
-      });
-      unawaited(_saveConversation());
-    } catch (error) {
-      if (!mounted || request != _requestId) return;
-      setState(() {
-        _aiImagesError = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
-        _isLoadingAiImages = false;
-      });
-    }
+  void _openAiImageViewer(String url, String heroTag) {
+    Navigator.of(context).push<void>(PageRouteBuilder<void>(
+      opaque: true,
+      transitionDuration: const Duration(milliseconds: 260),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, __, ___) => _BrowseItAiImageViewer(url: url, heroTag: heroTag),
+      transitionsBuilder: (_, animation, __, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+        child: child,
+      ),
+    ));
   }
 
   Widget _buildAiImages(BuildContext context, double headerHeight, double bottomPadding) {
-    if (_isLoadingAiImages) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
-          child: const CircularProgressIndicator(strokeWidth: 2.2),
-        ),
-      );
-    }
-    if (_aiImagesError != null) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(_aiImagesError!, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 13)),
-            const SizedBox(height: 12),
-            TextButton(onPressed: () => unawaited(_loadAiImages()), child: const Text('Tentar novamente')),
-          ]),
-        ),
-      );
-    }
     if (_aiImages.isEmpty) {
       return Center(
         child: Padding(
           padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
           child: Text(
-            'Não foram encontradas imagens nesta pesquisa.',
+            'As imagens aparecem aqui quando ativa a pesquisa na internet numa pergunta.',
             textAlign: TextAlign.center,
             style: TextStyle(color: mutedText(context), fontSize: 13),
           ),
         ),
       );
     }
-    return GridView.builder(
+    return MasonryGridView.count(
       padding: EdgeInsets.fromLTRB(14, headerHeight, 14, bottomPadding),
-      itemCount: _aiImages.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 1.12,
-      ),
+      crossAxisCount: 2,
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      itemCount: _aiImages.length.clamp(0, 100).toInt(),
       itemBuilder: (context, index) {
         final item = _aiImages[index];
         final imageUrl = item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '';
-        final target = item['link']?.toString() ?? item['source']?.toString() ?? imageUrl;
+        if (imageUrl.isEmpty) return const SizedBox.shrink();
+        final width = (item['imageWidth'] as num?)?.toDouble() ?? (item['width'] as num?)?.toDouble();
+        final height = (item['imageHeight'] as num?)?.toDouble() ?? (item['height'] as num?)?.toDouble();
+        final ratio = (width != null && height != null && width > 0 && height > 0)
+            ? (width / height).clamp(.62, 1.8).toDouble()
+            : (index.isEven ? .88 : 1.12);
+        final heroTag = 'browseit-ai-image-$index-${imageUrl.hashCode}';
         return GestureDetector(
-          onTap: target.isEmpty ? null : () => openOrbitTab(context, target, title: item['title']?.toString() ?? 'Imagem'),
+          onTap: () => _openAiImageViewer(imageUrl, heroTag),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Stack(fit: StackFit.expand, children: [
-              if (imageUrl.isNotEmpty)
-                Image.network(
+            borderRadius: BorderRadius.circular(13),
+            child: Hero(
+              tag: heroTag,
+              child: AspectRatio(
+                aspectRatio: ratio,
+                child: Image.network(
                   imageUrl,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
+                  errorBuilder: (_, __, ___) => ColoredBox(
                     color: settingsCardColor(context),
-                    alignment: Alignment.center,
-                    child: AppSvgIcon('gallery', color: mutedText(context), size: 28),
-                  ),
-                )
-              else
-                ColoredBox(color: settingsCardColor(context)),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  color: Colors.black.withOpacity(.55),
-                  child: Text(
-                    item['title']?.toString() ?? item['source']?.toString() ?? 'Imagem',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+                    child: Center(child: AppSvgIcon('gallery', color: mutedText(context), size: 28)),
                   ),
                 ),
               ),
-            ]),
+            ),
           ),
         );
       },
@@ -1913,8 +1837,15 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: _AiSourceFavicon(url: url),
+                ),
+                const SizedBox(width: 9),
+                Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800))),
+              ]),
+              const SizedBox(height: 7),
               Text(source['snippet']?.toString() ?? source['description']?.toString() ?? url, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.4)),
               if (url.isNotEmpty) ...[
                 const SizedBox(height: 7),
@@ -1961,7 +1892,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           right: 16, bottom: _composerHeight + keyboardInset + 12,
           child: _NexaPressable(
             onTap: () => _scrollToBottom(), scale: .90,
-            child: Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(.12), blurRadius: 14, offset: const Offset(0, 4))]), child: AppSvgIcon('arrow-down', size: 18, color: mainText(context))),
+            child: Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: AppSvgIcon('arrow-down', size: 18, color: mainText(context))),
           ),
         ),
     ]);
@@ -1977,7 +1908,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           },
           child: Scaffold(
             resizeToAvoidBottomInset: false,
-            backgroundColor: pageBg(context),
+            backgroundColor: Theme.of(context).brightness == Brightness.dark ? pageBg(context) : Colors.white,
             body: Stack(children: [
         GestureDetector(
           behavior: HitTestBehavior.deferToChild,
@@ -2034,6 +1965,58 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
 
 
+
+class _AiSourceFavicon extends StatelessWidget {
+  const _AiSourceFavicon({required this.url});
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (host.isEmpty) return Container(width: 25, height: 25, color: settingsCardColor(context), child: const Icon(Icons.public, size: 15));
+    return Image.network(
+      'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=64',
+      width: 25,
+      height: 25,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Container(width: 25, height: 25, color: settingsCardColor(context), alignment: Alignment.center, child: Icon(Icons.public, size: 15, color: mutedText(context))),
+    );
+  }
+}
+
+class _BrowseItAiImageViewer extends StatelessWidget {
+  const _BrowseItAiImageViewer({required this.url, required this.heroTag});
+  final String url;
+  final String heroTag;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: Stack(children: [
+      Positioned.fill(
+        child: Center(
+          child: Hero(
+            tag: heroTag,
+            child: InteractiveViewer(
+              minScale: 1,
+              maxScale: 5,
+              child: Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48)),
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        top: MediaQuery.paddingOf(context).top + 8,
+        right: 12,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).pop(),
+          child: const Padding(padding: EdgeInsets.all(10), child: AppSvgIcon('close', color: Colors.white, size: 24)),
+        ),
+      ),
+    ]),
+  );
+}
 
 class _BrowseItDrawerQuickAction extends StatefulWidget {
   const _BrowseItDrawerQuickAction({

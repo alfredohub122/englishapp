@@ -268,14 +268,10 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _cloudSyncSources = <Listenable>[
-      themeController,
-      themeController.pureDark,
-      appLanguageController,
       tabsController,
       activityController,
       searchHistoryController,
       customSitesController,
-      activeSearchEngine,
       AdBlockStats.instance,
       browserFaviconCache,
       bookmarksController,

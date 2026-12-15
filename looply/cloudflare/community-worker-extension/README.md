@@ -19,8 +19,8 @@ O ficheiro `0004_social_management.sql` documenta o esquema D1 adicional. A migr
 - `GET /api/v1/notifications`, `PATCH /api/v1/notifications/:id/read` e `POST /api/v1/notifications/read-all`: caixa de entrada do utilizador.
 - `GET /api/v1/feed` e `GET /api/v1/posts`: inclui avatar Google do autor e indicação `is_mine`.
 - `GET /api/v1/users/:id/profile`: perfil público do autor.
-- `POST /api/v1/ai/search`: faz no máximo uma pesquisa textual Serper por pergunta, entrega até 50 fontes ao app e envia apenas as 12 primeiras ao OpenRouter para controlar o tamanho do contexto. Guarda a conversa e as mensagens em D1.
-- `POST /api/v1/ai/images`: pesquisa imagens apenas quando a pessoa abre a tab Imagens; devolve no máximo 100 resultados. Não é chamada durante a pesquisa textual.
+- `POST /api/v1/ai/search`: chama o OpenRouter em todas as perguntas. Só chama Serper quando o utilizador ativa explicitamente **Internet** no compositor. Nessa ação faz no máximo uma consulta textual e uma consulta de imagens em paralelo, devolve até 50 fontes e 100 imagens, e envia apenas as 12 primeiras fontes ao OpenRouter. Guarda a conversa e as mensagens em D1.
+- `PUT /api/v1/me/data/app-backup` e `GET /api/v1/me/data/app-backup`: sincronização do histórico, separadores, miniaturas comprimidas, favoritos, atividades e metadados de downloads da conta Google. O servidor rejeita preferências da aplicação e o pacote não inclui conversas IA nem sessões/cookies nativos do WebView. Limite de 1,5 MB por backup.
 
 ## Secrets do Worker
 
@@ -29,11 +29,11 @@ O ficheiro `0004_social_management.sql` documenta o esquema D1 adicional. A migr
 
 ## Limites e poupança de créditos Serper
 
-- Uma única chamada a `/search` por pergunta nova; não são geradas pesquisas alternativas nem há paginação automática.
-- Saída de fontes limitada a **50**. O OpenRouter recebe apenas as 12 primeiras fontes para reduzir o contexto enviado ao modelo.
-- A chamada a `/images` só acontece quando o utilizador abre a tab **Imagens**; a saída é limitada a **100 imagens**.
-- Resultados de texto ficam em cache D1 por 12 horas; pedidos com termos recentes (por exemplo, hoje/agora/últimas notícias) usam cache de 1 hora. Imagens ficam em cache por 24 horas.
-- Perguntas repetidas com o mesmo texto normalizado reutilizam o cache. Saudações, confirmações e tarefas de tradução, reformulação ou continuação não disparam uma nova pesquisa.
+- A pesquisa Serper fica completamente desligada por omissão. O chat normal usa somente OpenRouter.
+- Quando a pessoa ativa **Internet** antes de enviar a pergunta, há no máximo uma chamada `/search` e uma chamada `/images`, em paralelo e sem pesquisas alternativas nem paginação.
+- Saída limitada a **50 fontes** e **100 imagens**. O OpenRouter recebe apenas as 12 primeiras fontes para reduzir o contexto.
+- Resultados de texto ficam em cache D1 por 12 horas; imagens por 24 horas. Pesquisas repetidas com o mesmo texto normalizado não gastam novos créditos dentro do período de cache.
+- Saudações, perguntas normais e tarefas de tradução/reformulação não chamam Serper enquanto **Internet** estiver desligado.
 - A tabela `ai_search_cache` foi criada na D1 de produção. A extensão também contém o SQL para novas instalações.
 
 ## Regras de publicação e interação

@@ -66,6 +66,7 @@ import android.widget.FrameLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -519,6 +520,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "openNativeFileViewer" -> openNativeFileViewer(call, result)
                     "openGame" -> openGame(call, result)
                     "exportOrbitSessions" -> exportOrbitSessions(result)
+                    "compressBrowserThumbnail" -> compressBrowserThumbnail(call, result)
                     "importOrbitSessions" -> importOrbitSessions(call, result)
                     "showNativeDrawer" -> showNativeDrawer(call, result)
                     "isDefaultBrowser" -> result.success(isDefaultBrowser())
@@ -2192,6 +2194,41 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (error: Exception) {
             htmlCacheFile?.delete()
             result.error("game_open_failed", error.message ?: "Não foi possível abrir o jogo.", null)
+        }
+    }
+
+    private fun compressBrowserThumbnail(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val bytes = call.argument<ByteArray>("bytes")
+            if (bytes == null || bytes.isEmpty()) {
+                result.success(null)
+                return
+            }
+            val maxWidth = (call.argument<Int>("maxWidth") ?: 320).coerceIn(96, 480)
+            val maxHeight = (call.argument<Int>("maxHeight") ?: 180).coerceIn(64, 320)
+            val quality = (call.argument<Int>("quality") ?: 42).coerceIn(25, 70)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                result.success(null)
+                return
+            }
+            val scale = minOf(maxWidth.toFloat() / bounds.outWidth, maxHeight.toFloat() / bounds.outHeight, 1f)
+            val width = (bounds.outWidth * scale).toInt().coerceAtLeast(1)
+            val height = (bounds.outHeight * scale).toInt().coerceAtLeast(1)
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: run {
+                result.success(null)
+                return
+            }
+            val resized = if (decoded.width == width && decoded.height == height) decoded
+                else Bitmap.createScaledBitmap(decoded, width, height, true)
+            val output = ByteArrayOutputStream()
+            resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            if (resized !== decoded) resized.recycle()
+            decoded.recycle()
+            result.success(output.toByteArray())
+        } catch (error: Exception) {
+            result.error("thumbnail_compression_failed", error.message ?: "Não foi possível comprimir a miniatura.", null)
         }
     }
 
