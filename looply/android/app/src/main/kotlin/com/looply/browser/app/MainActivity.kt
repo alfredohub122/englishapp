@@ -188,11 +188,16 @@ class MainActivity : FlutterFragmentActivity() {
         setTheme(if (savedDark) R.style.LaunchTheme_Dark else R.style.LaunchTheme_Light)
         applyApplicationNightMode(savedMode)
         val initialHtmlDocument = extractHtmlDocumentUri(intent)
-        extractBrowsableUrl(intent)?.let(pendingExternalUrls::addLast)
+        val initialExternalUrl = extractBrowsableUrl(intent)
+            ?.takeIf { intent.getStringExtra(EXTRA_CONTINUE_EXTERNAL_URL).isNullOrBlank() }
         intent.getStringExtra(EXTRA_CONTINUE_EXTERNAL_URL)
             ?.takeIf { isSafeExternalWebUrl(it) }
             ?.let(pendingExternalUrls::addLast)
         super.onCreate(savedInstanceState)
+        if (initialExternalUrl != null && initialHtmlDocument == null) {
+            openExternalOrbitAndFinish(initialExternalUrl)
+            return
+        }
         // Warm the embedded browser while Flutter builds the home screen.
         // This moves WebView cold-start work away from the first URL navigation.
         OrbitWebViewStartup.warmUp(applicationContext)
@@ -669,10 +674,36 @@ class MainActivity : FlutterFragmentActivity() {
         }
         if (openIncomingSupportedFile(intent)) return
         val url = extractBrowsableUrl(intent) ?: return
-        if (defaultBrowserBridgeReady) {
-            defaultBrowserIntentChannel?.invokeMethod("openUrl", url)
-        } else {
-            pendingExternalUrls.addLast(url)
+        openExternalOrbitAndFinish(url)
+    }
+
+    /**
+     * Open quick-view links in their own task. Finishing the transient MainActivity
+     * leaves the originating app directly underneath, so closing the WebView
+     * returns to the app that supplied the link instead of BrowseIt's home screen.
+     */
+    private fun openExternalOrbitAndFinish(url: String) {
+        if (!isSafeExternalWebUrl(url)) return
+        try {
+            val external = Intent(this, ExternalOrbitBrowserActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(url)
+                putExtra(OrbitBrowserActivity.EXTRA_URL, url)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(external)
+            finish()
+            overridePendingTransition(0, 0)
+        } catch (error: Exception) {
+            NativeCrashReporter.recordIssue(
+                context = applicationContext,
+                area = "browser",
+                title = "Falha ao abrir WebView externo",
+                message = error.message ?: error.toString(),
+                errorType = error.javaClass.name,
+                stackTrace = error.stackTraceToString(),
+                metadata = JSONObject().put("urlHost", runCatching { Uri.parse(url).host }.getOrNull()),
+            )
         }
     }
 
@@ -753,13 +784,13 @@ class MainActivity : FlutterFragmentActivity() {
     private fun extractBrowsableUrl(source: Intent?): String? {
         if (source?.action != Intent.ACTION_VIEW) return null
         val uri = source.data ?: return null
-        if (uri.scheme != "http" && uri.scheme != "https") return null
+        if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return null
         return uri.toString().takeIf { it.isNotBlank() }
     }
 
     private fun isSafeExternalWebUrl(value: String): Boolean = runCatching {
         val uri = Uri.parse(value.trim())
-        uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank()
+        uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && !uri.host.isNullOrBlank()
     }.getOrDefault(false)
 
     /** Only file families actually rendered by NativeFileViewerActivity are advertised. */

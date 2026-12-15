@@ -184,13 +184,19 @@ class BrowseItSlidingTabs extends StatelessWidget {
     final index = selectedIndex.clamp(0, labels.length - 1);
     final text = mainText(context);
     final muted = mutedText(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final track = isDark ? pillColor(context) : const Color(0xFFF0F1F3);
+    final activeSurface = panelColor(context);
+    final trackBorder = lineColor(context).withOpacity(isDark ? .28 : .95);
+    final activeBorder = lineColor(context).withOpacity(isDark ? .34 : .9);
 
     return Container(
       height: height,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: pillColor(context),
-        borderRadius: BorderRadius.circular(999),
+        color: track,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: trackBorder, width: .8),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -206,8 +212,9 @@ class BrowseItSlidingTabs extends StatelessWidget {
                 width: segmentWidth,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: settingsCardColor(context),
-                    borderRadius: BorderRadius.circular(999),
+                    color: activeSurface,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: activeBorder, width: .75),
                   ),
                 ),
               ),

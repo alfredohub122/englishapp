@@ -63,6 +63,7 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -138,6 +139,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         private const val PREF_AD_BLOCK = "flutter.looply_ad_block_enabled"
         private const val PREF_NAVIGATION_ACCELERATOR = "flutter.looply_navigation_accelerator_enabled"
         private const val PREF_FORCE_DARK = "flutter.looply_force_dark_websites"
+        private const val PREF_SITE_THEME_FOLLOWS_APP = "flutter.looply_site_theme_follows_app"
         private const val PREF_ADAPTIVE_TOOLBAR = "flutter.looply_adaptive_toolbar_color"
         private const val PREF_ADBLOCK_STATS = "flutter.looply_adblock_daily_history_v2"
 
@@ -461,6 +463,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private var textSizePercent = 100
     private var pageZoomPercent = 100
     private var appliedPageZoomPercent = 100
+    private var pageZoomRequestId = 0
     private var localHtmlDocumentUri: Uri? = null
     private var pendingRestoredScrollX: Int? = null
     private var pendingRestoredScrollY: Int? = null
@@ -1171,8 +1174,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun applyWebsiteDarkMode(settings: WebSettings) {
-        val shouldDarken = dark &&
-            (incognito || prefs.getBoolean(PREF_FORCE_DARK, false))
+        val followsAppTheme = prefs.getBoolean(PREF_SITE_THEME_FOLLOWS_APP, true)
+        val forceDarkWebsites = prefs.getBoolean(PREF_FORCE_DARK, false)
+        val shouldDarken = incognito || forceDarkWebsites || (dark && followsAppTheme)
 
         try {
             if (WebViewFeature.isFeatureSupported(
@@ -1523,6 +1527,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 }
 
                 showingInternalErrorPage = false
+                applyWebsiteDarkMode(view.settings)
                 failedNavigationUrl = null
                 errorPageBackTargetIndex = null
                 currentUrl = url
@@ -1532,6 +1537,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 lastScrollDirection = 0
                 accumulatedScrollDelta = 0
                 reverseScrollDelta = 0
+                pageZoomRequestId++
                 appliedPageZoomPercent = 100
                 hideToolbar(false)
                 setProgressSmooth(0, immediate = true)
@@ -2057,7 +2063,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             setPadding(horizontalPadding, topPadding, horizontalPadding, bottomPadding)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                val radius = dp(26).toFloat()
+                val radius = dp(13).toFloat()
                 setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
                 setColor(surfaceColor)
             }
@@ -2258,7 +2264,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     WindowManager.LayoutParams.WRAP_CONTENT,
                 )
                 setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                attributes = attributes.apply { y = navigationBarInsetPx() }
+                attributes = attributes.apply { y = 0 }
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
             }
@@ -2277,7 +2283,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     WindowManager.LayoutParams.WRAP_CONTENT,
                 )
                 setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                attributes = attributes.apply { y = navigationBarInsetPx() }
+                attributes = attributes.apply { y = 0 }
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
                 navigationBarColor = if (!dark) Color.WHITE else if (pureBlack) {
@@ -2321,7 +2327,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 WindowManager.LayoutParams.WRAP_CONTENT,
             )
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = navigationBarInsetPx() }
+            attributes = attributes.apply { y = 0 }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
         }
@@ -2337,7 +2343,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
             if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = navigationBarInsetPx() }
+            attributes = attributes.apply { y = 0 }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         return dialog
@@ -2463,7 +2469,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val popupWidth = minOf(dp(180), screenWidth - dp(32)).coerceAtLeast(dp(150))
+        // A small increase gives the four compact quick actions enough room
+        // without making the browser menu visually oversized.
+        val popupWidth = minOf(dp(196), screenWidth - dp(32)).coerceAtLeast(dp(166))
         val maxPopupHeight = (screenHeight * .76f).toInt().coerceAtLeast(dp(220))
         val surface = when {
             !dark -> Color.WHITE
@@ -2481,6 +2489,105 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 0)
             background = rounded(surface, 12)
             clipToOutline = true
+            clipChildren = true
+        }
+
+        val animatedQuickActions = mutableListOf<View>()
+        if (!isExternalEntry) {
+            val quickActionsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                clipChildren = false
+                clipToPadding = false
+            }
+            val quickActionsScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isFillViewport = false
+                clipToPadding = false
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                addView(quickActionsRow, ViewGroup.LayoutParams(-2, -1))
+            }
+
+            fun quickAction(
+                iconName: String,
+                description: String,
+                enabled: Boolean = true,
+                action: () -> Unit,
+            ) {
+                val rippleColor = if (dark) Color.argb(42, 255, 255, 255) else Color.argb(28, 0, 0, 0)
+                val button = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER
+                    setImageDrawable(
+                        MaterialSymbolsRounded.svgDrawable(
+                            this@OrbitBrowserActivity,
+                            iconName,
+                            primaryText,
+                            dp(20),
+                        ),
+                    )
+                    contentDescription = description
+                    isFocusable = true
+                    isClickable = true
+                    isEnabled = enabled
+                    alpha = if (enabled) 1f else .34f
+                    background = android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(rippleColor),
+                        rounded(toolbarPillColor(), 99),
+                        rounded(Color.WHITE, 99),
+                    )
+                    setOnClickListener {
+                        if (!enabled) return@setOnClickListener
+                        popupWindowRef?.dismiss()
+                        action()
+                    }
+                }
+                button.alpha = 0f
+                button.scaleX = .88f
+                button.scaleY = .88f
+                button.translationY = -dp(5).toFloat()
+                animatedQuickActions += button
+                quickActionsRow.addView(
+                    button,
+                    LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                        marginEnd = dp(9)
+                    },
+                )
+            }
+
+            // Quick navigation is kept in a dedicated horizontally scrollable
+            // icon strip. No text labels are rendered beneath these circular actions.
+            quickAction(
+                "arrow_back",
+                menuText("back", "Back"),
+                enabled = showingInternalErrorPage || webView.canGoBack(),
+            ) {
+                if (showingInternalErrorPage) returnFromInternalErrorPage()
+                else if (webView.canGoBack()) webView.goBack()
+            }
+            quickAction("arrow_forward", menuText("forward", "Forward"), webView.canGoForward()) {
+                if (webView.canGoForward()) webView.goForward()
+            }
+            quickAction(
+                "download",
+                menuText("downloads", "Downloads"),
+                enabled = !incognito && !isExternalEntry,
+            ) { finishToFlutter("downloads") }
+            quickAction(
+                "history",
+                menuText("history", "History"),
+                enabled = !incognito && !isExternalEntry,
+            ) { finishToFlutter("history") }
+
+            content.addView(quickActionsScroll, LinearLayout.LayoutParams(-1, dp(56)))
+            content.addView(
+                View(this).apply { setBackgroundColor(dividerColor) },
+                LinearLayout.LayoutParams(-1, dp(1)).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(12)
+                },
+            )
+
         }
 
         val menuScroll = ScrollView(this).apply {
@@ -2495,8 +2602,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val animatedMenuRows = mutableListOf<View>()
         menuScroll.addView(menuItems, android.widget.FrameLayout.LayoutParams(-1, -2))
 
-        // Mantém a composição compacta do menu nativo: ícone Solar à esquerda,
-        // rótulo alinhado, separadores discretos e linhas de 44 dp.
+        // Keep the established compact rows and their Solar icons.
         fun menuRow(iconName: String, label: String, action: () -> Unit) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2542,7 +2648,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 }
             }
             row.alpha = 0f
-            row.translationY = -dp(6).toFloat()
+            row.translationY = -dp(7).toFloat()
             animatedMenuRows += row
             menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
         }
@@ -2561,73 +2667,78 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             menuRow("open_in_new", localizedBrowserText("Continuar no BrowseIt", "Continue in BrowseIt")) {
                 continueInFullBrowseIt()
             }
-            menuRow("description", localizedBrowserText("Modo de leitura", "Reader mode")) {
-                showReaderMode()
-            }
-            menuRow("share", menuText("share", "Share page")) { shareAddress() }
-            menuRow("close", localizedBrowserText("Fechar", "Close")) {
+            menuRow("close", localizedBrowserText("Fechar WebView", "Close WebView")) {
                 finish()
                 overridePendingTransition(0, 0)
             }
+            menuRow("zoom_in", menuText("pageZoom", "Page zoom")) {
+                showScaleCard(pageScale = true)
+            }
+            menuRow("description", localizedBrowserText("Modo de leitura", "Reader mode")) {
+                showReaderMode()
+            }
         } else {
-        menuRow("add", menuText("newTab", "New tab")) { finishToFlutter("newTab") }
-        menuRow("tabs", menuText("tabs", "Manage tabs")) { finishToFlutter("tabs") }
-        if (!incognito) {
-            menuRow("bookmarks", menuText("bookmarks", "Bookmarks")) { finishToFlutter("bookmarks") }
-            menuRow("history", menuText("history", "History")) { finishToFlutter("history") }
+            menuRow("add", menuText("newTab", "New tab")) { finishToFlutter("newTab") }
+            menuRow("tabs", menuText("tabs", "Manage tabs")) { finishToFlutter("tabs") }
+            if (!incognito) {
+                menuRow("bookmarks", menuText("bookmarks", "Bookmarks")) { finishToFlutter("bookmarks") }
+                menuDivider()
+            }
+            if (!incognito) menuRow("extension", localizedBrowserText("Extensões", "Extensions")) { finishToFlutter("extensions") }
+            menuRow("find", menuText("find", "Find in page")) { openFindBar() }
+            menuRow(
+                "desktop_windows",
+                menuText(if (desktopMode) "desktopOff" else "desktop", if (desktopMode) "Turn off desktop site" else "Desktop site"),
+            ) { toggleDesktopMode() }
+            menuRow("translate", menuText("translate", "Translate")) { translatePage() }
             menuDivider()
-            menuRow("downloads", menuText("downloads", "Downloads")) { finishToFlutter("downloads") }
-        }
-        if (!incognito) menuRow("extension", localizedBrowserText("Extensões", "Extensions")) { finishToFlutter("extensions") }
-        menuRow("find", menuText("find", "Find in page")) { openFindBar() }
-        menuRow(
-            "desktop_windows",
-            menuText(if (desktopMode) "desktopOff" else "desktop", if (desktopMode) "Turn off desktop site" else "Desktop site"),
-        ) { toggleDesktopMode() }
-        menuRow("translate", menuText("translate", "Translate")) { translatePage() }
-        menuDivider()
-        menuRow("text_fields", menuText("fontSize", "Font size")) { showScaleCard(pageScale = false) }
-        menuRow("zoom_in", menuText("pageZoom", "Page zoom")) { showScaleCard(pageScale = true) }
-        menuRow("print", menuText("print", "Print page")) { printPage() }
-        menuRow("share", menuText("share", "Share page")) { shareAddress() }
-        menuRow("link", localizedBrowserText("Copiar ligação limpa", "Copy clean link")) {
-            copyCleanCurrentUrl()
-        }
-        menuRow("content_copy", localizedBrowserText("Copiar título e endereço", "Copy title and address")) {
-            copyText("$currentTitle\n$currentUrl")
-        }
-        menuDivider()
-        menuRow("description", localizedBrowserText("Modo de leitura", "Reader mode")) { showReaderMode() }
-        menuRow("refresh", localizedBrowserText("Recarregar sem cache", "Hard reload")) {
-            webView.clearCache(false)
-            reloadCurrentPage()
-        }
-        menuRow("archive", localizedBrowserText("Abrir projeto offline (ZIP)", "Open offline project (ZIP)")) { openOfflineProjectPicker() }
-        menuRow("archive", localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
-        menuRow(
-            "image",
-            if (webView.settings.loadsImagesAutomatically)
-                localizedBrowserText("Desativar imagens", "Disable images")
-            else localizedBrowserText("Ativar imagens", "Enable images"),
-        ) { togglePageImages() }
-        menuRow(
-            "code",
-            if (webView.settings.javaScriptEnabled)
-                localizedBrowserText("Desativar JavaScript", "Disable JavaScript")
-            else localizedBrowserText("Ativar JavaScript", "Enable JavaScript"),
-        ) { togglePageJavaScript() }
-        menuRow("code", localizedBrowserText("Ver código-fonte", "View page source")) { showPageSource() }
-        menuRow("settings", menuText("settings", "Browser settings")) { finishToFlutter("settings") }
+            menuRow("text_fields", menuText("fontSize", "Font size")) { showScaleCard(pageScale = false) }
+            menuRow("zoom_in", menuText("pageZoom", "Page zoom")) { showScaleCard(pageScale = true) }
+            menuRow("print", menuText("print", "Print page")) { printPage() }
+            menuRow("share", menuText("share", "Share page")) { shareAddress() }
+            menuRow("link", localizedBrowserText("Copiar ligação limpa", "Copy clean link")) {
+                copyCleanCurrentUrl()
+            }
+            menuRow("content_copy", localizedBrowserText("Copiar título e endereço", "Copy title and address")) {
+                copyText("$currentTitle\n$currentUrl")
+            }
+            menuDivider()
+            menuRow("description", localizedBrowserText("Modo de leitura", "Reader mode")) { showReaderMode() }
+            menuRow("refresh", localizedBrowserText("Recarregar sem cache", "Hard reload")) {
+                webView.clearCache(false)
+                reloadCurrentPage()
+            }
+            menuRow("archive", localizedBrowserText("Abrir projeto offline (ZIP)", "Open offline project (ZIP)")) { openOfflineProjectPicker() }
+            menuRow("archive", localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
+            menuRow(
+                "image",
+                if (webView.settings.loadsImagesAutomatically)
+                    localizedBrowserText("Desativar imagens", "Disable images")
+                else localizedBrowserText("Ativar imagens", "Enable images"),
+            ) { togglePageImages() }
+            menuRow(
+                "code",
+                if (webView.settings.javaScriptEnabled)
+                    localizedBrowserText("Desativar JavaScript", "Disable JavaScript")
+                else localizedBrowserText("Ativar JavaScript", "Enable JavaScript"),
+            ) { togglePageJavaScript() }
+            menuRow("code", localizedBrowserText("Ver código-fonte", "View page source")) { showPageSource() }
+            menuRow("settings", menuText("settings", "Browser settings")) { finishToFlutter("settings") }
         }
 
-        val menuHeight = minOf(dp(570), maxPopupHeight).coerceAtLeast(dp(180))
-        content.addView(menuScroll, LinearLayout.LayoutParams(-1, menuHeight))
-        val popupHeight = menuHeight
+        // The complete popup grows by only 12 dp; the added shortcut strip
+        // takes space from the scrollable options rather than stretching the menu.
+        val desiredPopupHeight = if (isExternalEntry) dp(176) else dp(582)
+        val minimumPopupHeight = if (isExternalEntry) dp(176) else dp(200)
+        val popupHeight = minOf(desiredPopupHeight, maxPopupHeight).coerceAtLeast(minimumPopupHeight)
+        val quickSectionAndDivider = if (isExternalEntry) 0 else dp(57)
+        val optionsHeight = (popupHeight - quickSectionAndDivider).coerceAtLeast(dp(140))
+        content.addView(menuScroll, LinearLayout.LayoutParams(-1, optionsHeight))
 
         val popup = PopupWindow(content, popupWidth, popupHeight, true).apply {
             setBackgroundDrawable(rounded(surface, 12))
             setElevation(dp(24).toFloat())
-            setAnimationStyle(R.style.LooplyNativePopupWindowAnimation)
+            setAnimationStyle(R.style.LooplyBrowserPopupWindowAnimation)
             isOutsideTouchable = true
             isClippingEnabled = true
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
@@ -2637,17 +2748,27 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             if (popupWindowRef === popup) popupWindowRef = null
         }
 
-        // Attach the popup to the actual overflow button. A negative vertical
-        // offset aligns its top edge with the anchor while keeping Android's
-        // native PopupWindow placement, clipping and anchor lifecycle handling.
+        // Attach to the overflow button using the native popup placement.
         popup.showAsDropDown(anchor, 0, -anchor.height, Gravity.END)
+
+        animatedQuickActions.forEachIndexed { index, button ->
+            button.animate()
+                .alpha(if (button.isEnabled) 1f else .34f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setStartDelay(index * 32L)
+                .setDuration(250L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                .start()
+        }
         animatedMenuRows.forEachIndexed { index, row ->
             row.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay(index * 18L)
-                .setDuration(155L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .setStartDelay(index * 13L)
+                .setDuration(215L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
                 .start()
         }
     }
@@ -2976,7 +3097,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
             if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surface
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            attributes = attributes.apply { y = navigationBarInsetPx() }
+            attributes = attributes.apply { y = 0 }
         }
         dialog.show()
         dialog.window?.setLayout(dialogWidth, dialogHeight)
@@ -3315,7 +3436,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun isSafeWebUrl(value: String): Boolean {
         val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return false
-        return uri.scheme in listOf("http", "https") && !uri.host.isNullOrBlank()
+        return uri.scheme?.lowercase(Locale.ROOT) in listOf("http", "https") && !uri.host.isNullOrBlank()
     }
 
     private fun isDirectMediaUrl(value: String): Boolean {
@@ -3454,7 +3575,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
             if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            attributes = attributes.apply { y = navigationBarInsetPx() }
+            attributes = attributes.apply { y = 0 }
         }
         dialog.show()
         dialog.window?.setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
@@ -4221,12 +4342,49 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun applyPageZoomToCurrentPage() {
         if (!::webView.isInitialized || webView.url.isNullOrBlank()) return
+
         val target = pageZoomPercent.coerceIn(50, 200)
         val previouslyApplied = appliedPageZoomPercent.coerceIn(50, 200)
         if (target == previouslyApplied) return
-        val factor = target.toFloat() / previouslyApplied.toFloat()
-        appliedPageZoomPercent = target
-        webView.zoomBy(factor.coerceIn(0.01f, 100f))
+
+        val pageAtRequest = webView.url
+        val requestId = ++pageZoomRequestId
+
+        // Sites frequently lock their viewport to 1x. Remove only the zoom
+        // restrictions (not width or initial-scale), then apply native WebView
+        // zoom after the viewport has been updated and laid out.
+        val enableViewportZoom = """(function(){
+            try {
+              var viewport = document.querySelector('meta[name="viewport"]');
+              if (!viewport) {
+                viewport = document.createElement('meta');
+                viewport.name = 'viewport';
+                viewport.content = 'width=device-width, initial-scale=1';
+                (document.head || document.documentElement).appendChild(viewport);
+              }
+              var parts = String(viewport.content || 'width=device-width, initial-scale=1')
+                .split(',').map(function(part){return part.trim();})
+                .filter(function(part){return !/^(user-scalable|minimum-scale|maximum-scale)\s*=/i.test(part);});
+              parts.push('user-scalable=yes', 'minimum-scale=0.5', 'maximum-scale=4');
+              viewport.content = parts.join(', ');
+              return true;
+            } catch (_) { return false; }
+        })();"""
+
+        webView.evaluateJavascript(enableViewportZoom) {
+            if (isFinishing || isDestroyed || !::webView.isInitialized) return@evaluateJavascript
+            if (requestId != pageZoomRequestId || webView.url != pageAtRequest) return@evaluateJavascript
+
+            val currentTarget = pageZoomPercent.coerceIn(50, 200)
+            val currentApplied = appliedPageZoomPercent.coerceIn(50, 200)
+            if (currentTarget == currentApplied) return@evaluateJavascript
+
+            val factor = currentTarget.toFloat() / currentApplied.toFloat()
+            runCatching {
+                webView.zoomBy(factor.coerceIn(0.01f, 100f))
+                appliedPageZoomPercent = currentTarget
+            }
+        }
     }
 
     private fun statusBarInsetPx(): Int {

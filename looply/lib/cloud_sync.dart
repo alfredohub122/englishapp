@@ -200,14 +200,14 @@ class BrowseItCloudSync {
     if (response.statusCode < 200 || response.statusCode >= 300) return;
   }
 
-  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId, bool searchWeb = false}) async {
+  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId}) async {
     final value = query.trim();
     if (value.isEmpty) throw StateError('Escreve uma pergunta para pesquisar.');
     final headers = await editorialAuthorizationHeaders();
     final response = await http.post(
       _uri('/api/v1/ai/search'),
       headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode({'query': value, 'searchWeb': searchWeb, if (conversationId != null) 'conversationId': conversationId}),
+      body: jsonEncode({'query': value, 'researchMode': 'auto', if (conversationId != null) 'conversationId': conversationId}),
     ).timeout(const Duration(seconds: 55));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -218,6 +218,35 @@ class BrowseItCloudSync {
 
   /// Carrega imagens apenas quando o utilizador abre o separador Imagens.
   /// O Worker aplica cache por consulta e limita a resposta a 100 imagens.
+  /// Converts a short WAV voice recording to text through the Cloudflare Worker.
+  /// The OpenRouter secret never leaves the server and is never embedded in the APK.
+  static Future<String> transcribeAiAudio({
+    required String audioBase64,
+    required String format,
+  }) async {
+    if (audioBase64.isEmpty) throw StateError('A gravação está vazia.');
+    if (audioBase64.length > 4.6 * 1024 * 1024) {
+      throw StateError('A gravação excede o limite permitido.');
+    }
+    const supported = <String>{'wav', 'mp3', 'm4a', 'ogg', 'webm', 'flac', 'aac'};
+    if (!supported.contains(format.toLowerCase())) {
+      throw StateError('Formato de áudio não suportado.');
+    }
+    final headers = await editorialAuthorizationHeaders();
+    final response = await http.post(
+      _uri('/api/v1/ai/transcribe'),
+      headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'audio': audioBase64, 'format': format.toLowerCase()}),
+    ).timeout(const Duration(seconds: 60));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(body['error']?.toString() ?? 'Não foi possível transcrever o áudio.');
+    }
+    final text = body['text']?.toString().trim() ?? '';
+    if (text.isEmpty) throw StateError('O modelo não reconheceu palavras nesta gravação.');
+    return text;
+  }
+
   static Future<List<Map<String, dynamic>>> searchAiImages(
     String query, {
     String? conversationId,

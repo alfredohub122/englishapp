@@ -2,42 +2,31 @@
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ERR_INTERNET_DISCONNECTED</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { width: 100%; min-height: 100%; overflow-x: hidden; }
   body {
-    background: #fff;
-    color: #202124;
-    font-family: Arial, sans-serif;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    height: 100vh;
-    text-align: center;
-    user-select: none;
+    width: 100%; min-height: 100vh; min-height: 100dvh; height: auto;
+    padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: #fff; color: #202124; font-family: Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; user-select: none; overflow-x: hidden;
   }
-  h1 { font-size: 18px; font-weight: 400; margin-bottom: 14px; }
+  h1 { width: 100%; max-width: 480px; font-size: clamp(15px, 4.4vw, 18px); line-height: 1.35; font-weight: 400; margin-bottom: 14px; overflow-wrap: anywhere; }
 
   .game {
-    position: relative;
-    width: 480px;
-    max-width: 90vw;
-    height: 360px;
-    overflow: hidden;
-    margin-bottom: 8px;
-    touch-action: none;
+    position: relative; width: min(480px, 100%); max-width: 100%;
+    height: clamp(160px, 40vh, 360px);
+    height: clamp(160px, 40dvh, 360px); max-height: 360px;
+    overflow: hidden; margin-bottom: 8px; touch-action: none;
   }
 
   #hud {
-    width: 480px;
-    max-width: 90vw;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 13px;
-    color: #5f6368;
-    margin-bottom: 4px;
+    width: min(480px, 100%); max-width: 100%; display: flex;
+    justify-content: space-between; align-items: center; gap: 12px;
+    font-size: 13px; color: #5f6368; margin-bottom: 4px;
   }
   #lives {
     display: flex;
@@ -105,8 +94,27 @@
     height: 4px;
   }
 
-  .hint { font-size: 12px; color: #9aa0a6; margin-top: 10px; min-height: 14px; }
+  .hint { font-size: 12px; color: #9aa0a6; margin-top: 10px; min-height: 14px; padding-inline: 4px; }
   #power-status { font-size: 12px; color: #4fc3f7; min-height: 14px; }
+  @media (max-height: 620px) {
+    body { justify-content: flex-start; padding-top: max(10px, env(safe-area-inset-top)); }
+    .game { height: clamp(150px, 38vh, 230px); height: clamp(150px, 38dvh, 230px); }
+    h1 { margin-bottom: 8px; }
+  }
+  @media (max-width: 360px) {
+    .heart-pixel { transform: scale(.86); transform-origin: left center; margin-right: -3px; }
+    #reload { max-width: 100%; }
+  }
+</style>
+
+<style>
+  html, body { background: #101114; color: #f1f3f4; }
+  #hud { color: #b4b8bd; }
+  .heart-pixel.empty span { background: #45494f; }
+  #reload { background: #24272c; color: #f1f3f4; border-color: #45494f; box-shadow: none; }
+  #reload:active { background: #30343a; box-shadow: none; }
+  .hint { color: #858b94; }
+  #power-status { color: #73d4ff; }
 </style>
 </head>
 <body>
@@ -133,8 +141,8 @@ const livesEl = document.getElementById('lives');
 const hintEl = document.getElementById('hint');
 const powerStatusEl = document.getElementById('power-status');
 
-const GAME_W = game.clientWidth;
-const GAME_H = game.clientHeight;
+let GAME_W = game.clientWidth;
+let GAME_H = game.clientHeight;
 const PLAYER_W = 32;
 
 const metal = '#9aa0a6', metalDark = '#5f6368', eye = '#4fc3f7', joint = '#2b2f33';
@@ -251,6 +259,37 @@ let gameRunning = false;
 let drops = [];
 let spawnTimer = null;
 let loopTimer = null;
+
+function syncGameDimensions() {
+  const previousWidth = Math.max(1, GAME_W);
+  const nextWidth = Math.max(1, game.clientWidth);
+  const nextHeight = Math.max(1, game.clientHeight);
+  const oldPlayerRange = Math.max(1, previousWidth - PLAYER_W);
+  const newPlayerRange = Math.max(0, nextWidth - PLAYER_W);
+  const playerRatio = Math.max(0, Math.min(1, playerX / oldPlayerRange));
+  const dragRatio = Math.max(0, Math.min(1, dragTargetX / oldPlayerRange));
+
+  GAME_W = nextWidth;
+  GAME_H = nextHeight;
+  playerX = playerRatio * newPlayerRange;
+  dragTargetX = dragRatio * newPlayerRange;
+  player.style.left = playerX + 'px';
+
+  drops.forEach(drop => {
+    const dropRatio = Math.max(0, Math.min(1, drop.x / Math.max(1, previousWidth - 24)));
+    drop.x = dropRatio * Math.max(0, nextWidth - 24);
+    drop.el.style.left = drop.x + 'px';
+  });
+}
+
+if (typeof ResizeObserver !== 'undefined') {
+  const gameResizeObserver = new ResizeObserver(syncGameDimensions);
+  gameResizeObserver.observe(game);
+} else {
+  window.addEventListener('resize', syncGameDimensions, { passive: true });
+}
+window.addEventListener('orientationchange', () => requestAnimationFrame(syncGameDimensions), { passive: true });
+requestAnimationFrame(syncGameDimensions);
 
 let magnetActive = false;
 let magnetTimeLeft = 0;

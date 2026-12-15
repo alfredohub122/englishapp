@@ -168,6 +168,16 @@ class LooplyApp extends StatelessWidget {
             ],
             themeMode: mode,
             themeAnimationDuration: Duration.zero,
+            pageTransitionsTheme: const PageTransitionsTheme(
+              builders: <TargetPlatform, PageTransitionsBuilder>{
+                TargetPlatform.android: BrowseItPushPageTransitionsBuilder(),
+                TargetPlatform.iOS: BrowseItPushPageTransitionsBuilder(),
+                TargetPlatform.windows: BrowseItPushPageTransitionsBuilder(),
+                TargetPlatform.macOS: BrowseItPushPageTransitionsBuilder(),
+                TargetPlatform.linux: BrowseItPushPageTransitionsBuilder(),
+                TargetPlatform.fuchsia: BrowseItPushPageTransitionsBuilder(),
+              },
+            ),
             theme: buildLooplyTheme(Brightness.light),
             darkTheme: buildLooplyTheme(Brightness.dark, pureBlack: pureBlack),
             home: StartupCrashGate(report: startupCrash, child: const LooplyShell()),
@@ -1068,24 +1078,10 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
         tabsController.getAppScreen(_screenKeys[_selectedTab]);
     _preferredReturnTabId = null;
 
-    // Reabrir o separador que já estava ativo não exige um novo Container
-    // Transform. A Activity Kotlin manteve o mesmo WebView em segundo plano;
-    // basta voltar a apresentá-la, sem capturas ou animações redundantes.
-    if (targetTab != null &&
-        targetTab.kind != TabKind.appScreen &&
-        targetTab.id == _activeBrowserTabId) {
-      _browserFadeController.stop();
-      _browserFadeController.value = 1;
-      setState(() {
-        _showingTabsGrid = false;
-        _morphing = false;
-      });
-      tabsController.activate(targetTab.id);
-      _persistCurrentActivity();
-      _removeSnapshotOverlay();
-      return;
-    }
-
+    // Todas as seleções de uma aba na grelha, inclusive a aba que já estava
+    // ativa, percorrem o mesmo Container Transform. O atalho anterior removia
+    // a grelha imediatamente e deixava a Activity Kotlin executar o fade padrão
+    // do Android quando precisava de ser retomada/recriada.
     _morphing = true;
 
     final sourceKey = targetTab == null

@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show ImageFilter;
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled;
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
-import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:record/record.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
@@ -25,6 +27,7 @@ import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/looply_popup.dart';
 import '../shell/slide_up_push_route.dart';
 import '../shell/browser_navigation.dart';
 import 'settings_screen.dart';
@@ -48,10 +51,9 @@ class _AiChatMessage {
 /// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
 /// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
 class BrowseItAiScreen extends StatefulWidget {
-  const BrowseItAiScreen({super.key, this.initialQuery = '', this.initialSearchWeb = false});
+  const BrowseItAiScreen({super.key, this.initialQuery = ''});
 
   final String initialQuery;
-  final bool initialSearchWeb;
 
   @override
   State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
@@ -59,13 +61,13 @@ class BrowseItAiScreen extends StatefulWidget {
 
 class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerProviderStateMixin {
   late final TextEditingController _controller;
-  final stt.SpeechToText _speech = stt.SpeechToText();
+  final AudioRecorder _voiceRecorder = AudioRecorder();
+  StreamSubscription<Amplitude>? _voiceAmplitudeSubscription;
+  final ValueNotifier<double> _voiceLevel = ValueNotifier<double>(0);
   bool _isSpeechListening = false;
-  bool _speechAutoSubmit = false;
-  String _speechBaseText = '';
+  bool _isTranscribingSpeech = false;
   late final AnimationController _drawerController;
   final FocusNode _inputFocus = FocusNode();
-  final GlobalKey _conversationMenuKey = GlobalKey();
   final GlobalKey _composerKey = GlobalKey();
   bool _pinnedExpanded = true;
   bool _recentExpanded = true;
@@ -84,7 +86,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   String? _remoteConversationId;
   List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
-  bool _webSearchEnabled = false;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
@@ -102,7 +103,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final initial = widget.initialQuery.trim();
     if (initial.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_runSearch(initial, searchWeb: widget.initialSearchWeb));
+        if (mounted) unawaited(_runSearch(initial));
       });
     }
 
@@ -115,7 +116,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final query = widget.initialQuery.trim();
       if (query.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(_runSearch(query, searchWeb: widget.initialSearchWeb));
+          if (mounted) unawaited(_runSearch(query));
         });
       }
     }
@@ -123,7 +124,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   @override
   void dispose() {
-    unawaited(_speech.stop());
+    unawaited(_voiceAmplitudeSubscription?.cancel() ?? Future<void>.value());
+    unawaited(_voiceRecorder.dispose());
+    _voiceLevel.dispose();
     _requestId++;
     _controller.dispose();
     _inputFocus.removeListener(_onComposerFocusChanged);
@@ -156,9 +159,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     FocusScope.of(context).unfocus();
     _controller.clear();
     setState(() {});
-    final searchWeb = _webSearchEnabled;
-    setState(() => _webSearchEnabled = false);
-    unawaited(_runSearch(query, searchWeb: searchWeb));
+    unawaited(_runSearch(query));
   }
 
   Future<void> _startNewConversation() async {
@@ -1100,11 +1101,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           AnimatedCrossFade(
                             duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
                             crossFadeState: _pinnedExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-                            firstChild: Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 12),
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
-                              child: Column(children: [for (var i = 0; i < pinned.length; i++) _DrawerStaggeredItem(key: ValueKey('pinned-${pinned[i]['id']}'), index: i, child: _drawerConversationTile(context, pinned[i]))]),
+                            firstChild: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Column(children: [
+                                for (var i = 0; i < pinned.length; i++) ...[
+                                  _DrawerStaggeredItem(key: ValueKey('pinned-${pinned[i]['id']}'), index: i, child: _drawerConversationTile(context, pinned[i])),
+                                  if (i != pinned.length - 1) Divider(height: 1, thickness: .55, indent: 14, endIndent: 14, color: lineColor(context).withOpacity(.42)),
+                                ],
+                              ]),
                             ),
                             secondChild: const SizedBox(width: double.infinity, height: 0),
                           ),
@@ -1114,11 +1118,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           AnimatedCrossFade(
                             duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
                             crossFadeState: _recentExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-                            firstChild: Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 12),
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)),
-                              child: Column(children: [for (var i = 0; i < recent.length; i++) _DrawerStaggeredItem(key: ValueKey('recent-${recent[i]['id']}'), index: i, child: _drawerConversationTile(context, recent[i]))]),
+                            firstChild: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Column(children: [
+                                for (var i = 0; i < recent.length; i++) ...[
+                                  _DrawerStaggeredItem(key: ValueKey('recent-${recent[i]['id']}'), index: i, child: _drawerConversationTile(context, recent[i])),
+                                  if (i != recent.length - 1) Divider(height: 1, thickness: .55, indent: 14, endIndent: 14, color: lineColor(context).withOpacity(.42)),
+                                ],
+                              ]),
                             ),
                             secondChild: const SizedBox(width: double.infinity, height: 0),
                           ),
@@ -1229,7 +1236,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
   }
 
-  Future<void> _runSearch(String query, {bool searchWeb = false}) async {
+  Future<void> _runSearch(String query) async {
     if (_isLoading || !mounted) return;
     final clean = query.trim();
     if (clean.isEmpty) return;
@@ -1252,7 +1259,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final result = await BrowseItCloudSync.searchAi(
         clean,
         conversationId: _remoteConversationId,
-        searchWeb: searchWeb,
       );
       if (!mounted || request != _requestId) return;
 
@@ -1420,25 +1426,49 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       );
     }
 
-    return Container(
-      color: Theme.of(context).brightness == Brightness.dark ? pageBg(context) : Colors.white,
-      padding: EdgeInsets.only(top: topInset + 6, bottom: 10, left: 16, right: 16),
-      child: Row(children: [
-        circleButton(
-          label: 'Abrir conversas',
-          onTap: () => unawaited(_openDrawer()),
-          icon: AppSvgIcon('menu', size: 22, color: color),
+    final headerTone = Theme.of(context).brightness == Brightness.dark
+        ? pageBg(context).withOpacity(.86)
+        : Colors.white.withOpacity(.86);
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        child: Container(
+          decoration: BoxDecoration(
+            color: headerTone,
+            border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10))),
+          ),
+          padding: EdgeInsets.only(top: topInset + 6, bottom: 10, left: 16, right: 10),
+          child: Row(children: [
+            circleButton(
+              label: 'Abrir conversas',
+              onTap: () => unawaited(_openDrawer()),
+              icon: SvgPicture.asset(
+                'assets/icons/nexa/menu.svg',
+                width: 22,
+                height: 22,
+                colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: _buildAiTabs(context)),
+            const SizedBox(width: 4),
+            LooplyPopupMenuButton<String>(
+              tooltip: 'Opções da conversa',
+              svgIcon: 'more-vertical',
+              iconColor: color,
+              menuWidth: 220,
+              actions: <LooplyPopupAction<String>>[
+                const LooplyPopupAction(value: 'new', label: 'Nova conversa', svgIcon: 'new-chat'),
+                LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', svgIcon: 'pin'),
+                const LooplyPopupAction(value: 'search', label: 'Buscar na conversa', svgIcon: 'search'),
+                const LooplyPopupAction(value: 'share', label: 'Compartilhar', svgIcon: 'share'),
+                const LooplyPopupAction(value: 'close', label: 'Fechar o chat', svgIcon: 'close'),
+              ],
+              onSelected: (value) => unawaited(_handleConversationMenu(value)),
+            ),
+          ]),
         ),
-        const SizedBox(width: 8),
-        Expanded(child: _buildAiTabs(context)),
-        const SizedBox(width: 8),
-        circleButton(
-          key: _conversationMenuKey,
-          label: 'Opções da conversa',
-          onTap: () => unawaited(_showHeaderMenu()),
-          icon: AppSvgIcon('more-vertical', size: 22, color: color),
-        ),
-      ]),
+      ),
     );
   }
 
@@ -1446,149 +1476,142 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     return BrowseItSlidingTabs(
       labels: const <String>['Resposta', 'Imagens', 'Fontes'],
       selectedIndex: _activeAiTab,
-      height: 38,
-      fontSize: 10.5,
+      height: 42,
+      fontSize: 12.5,
       onSelected: (index) {
         if (_activeAiTab != index) setState(() => _activeAiTab = index);
       },
     );
   }
 
-  Future<void> _showHeaderMenu() async {
-    final anchorContext = _conversationMenuKey.currentContext;
-    final render = anchorContext?.findRenderObject();
-    final overlay = Overlay.of(context);
-    final overlayRender = overlay.context.findRenderObject();
-    if (render is! RenderBox || !render.hasSize || overlayRender is! RenderBox || !overlayRender.hasSize) return;
-    Offset anchor;
-    try { anchor = render.localToGlobal(Offset.zero, ancestor: overlayRender); } catch (_) { return; }
-    const popupWidth = 220.0;
-    const popupHeight = 236.0;
-    final left = (anchor.dx + render.size.width - popupWidth).clamp(8.0, (overlayRender.size.width - popupWidth - 8).clamp(8.0, double.infinity)).toDouble();
-    final top = (anchor.dy + render.size.height + 6).clamp(8.0, (overlayRender.size.height - popupHeight - 8).clamp(8.0, double.infinity)).toDouble();
-    final result = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Fechar menu',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) => Stack(children: [
-        Positioned(
-          left: left, top: top, width: popupWidth,
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              decoration: BoxDecoration(color: popupSurfaceColor(dialogContext), borderRadius: BorderRadius.circular(22), border: Border.all(color: lineColor(dialogContext).withOpacity(.25)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(Theme.of(dialogContext).brightness == Brightness.dark ? .45 : .15), blurRadius: 24, offset: const Offset(0, 8))]),
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _popupItem(dialogContext, 'new-chat', 'Nova conversa', 'new'),
-              _popupItem(dialogContext, 'pin', _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', 'pin', disabled: _messages.isEmpty),
-              _popupItem(dialogContext, 'search', 'Buscar na conversa', 'search', disabled: _messages.isEmpty),
-              _popupItem(dialogContext, 'share', 'Compartilhar', 'share', disabled: _messages.isEmpty),
-                _popupItem(dialogContext, 'close', 'Fechar o chat', 'close'),
-              ]),
-            ),
-          ),
-        ),
-      ]),
-      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-        return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: .85, end: 1).animate(curved), alignment: Alignment.topRight, child: child));
-      },
-    );
-    if (result != null && mounted) await _handleConversationMenu(result);
-  }
+  Future<void> _recordVoicePrompt({bool autoSubmit = false}) async {
+    if (_isLoading || _isTranscribingSpeech || _isSpeechListening) return;
 
-  Widget _popupItem(BuildContext context, String icon, String label, String value, {bool disabled = false}) {
-    final color = disabled ? mutedText(context).withOpacity(.4) : mainText(context);
-    return InkWell(
-      onTap: disabled
-          ? null
-          : () {
-              HapticFeedback.lightImpact();
-              Navigator.of(context).pop(value);
-            },
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 1, horizontal: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            _chatActionIcon(icon, size: 18, color: color),
-            const SizedBox(width: 10),
-            Text(label, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w500)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _toggleSpeech({bool autoSubmit = false}) async {
+    File? audioFile;
+    var shouldTranscribe = false;
     try {
-      if (_speech.isListening) {
-        await _speech.stop();
-        if (mounted) setState(() => _isSpeechListening = false);
+      final permitted = await _voiceRecorder.hasPermission();
+      if (!permitted) {
+        if (mounted) {
+          showBrowseItSnackbar(context, const SnackBar(content: Text('Permite o acesso ao microfone para ditar a tua pergunta.')));
+        }
         return;
       }
 
-      final available = await _speech.initialize(
-        onStatus: (status) {
-          if (!mounted) return;
-          setState(() => _isSpeechListening = _speech.isListening);
-        },
-        onError: (error) {
-          if (!mounted) return;
-          setState(() => _isSpeechListening = false);
-          showBrowseItSnackbar(context, 
-            SnackBar(content: Text('Não foi possível usar o reconhecimento de voz: ${error.errorMsg}')),
-          );
-        },
+      final directory = await getTemporaryDirectory();
+      audioFile = File('${directory.path}/browseit-ai-${DateTime.now().microsecondsSinceEpoch}.wav');
+      await _voiceRecorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
+          autoGain: true,
+          echoCancel: true,
+          noiseSuppress: true,
+        ),
+        path: audioFile.path,
+      );
+      if (!mounted) {
+        await _voiceRecorder.cancel();
+        return;
+      }
+
+      setState(() => _isSpeechListening = true);
+      _voiceLevel.value = 0;
+      await _voiceAmplitudeSubscription?.cancel();
+      _voiceAmplitudeSubscription = _voiceRecorder
+          .onAmplitudeChanged(const Duration(milliseconds: 75))
+          .listen((amplitude) {
+        final db = amplitude.current.isFinite ? amplitude.current : -80.0;
+        final normalized = ((db + 58.0) / 48.0).clamp(0.0, 1.0).toDouble();
+        _voiceLevel.value = normalized;
+      }, onError: (_) => _voiceLevel.value = 0);
+
+      shouldTranscribe = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            barrierColor: Colors.black.withOpacity(.46),
+            builder: (dialogContext) => _BrowseItVoiceCaptureDialog(
+              amplitude: _voiceLevel,
+              onPause: () => _voiceRecorder.pause(),
+              onResume: () => _voiceRecorder.resume(),
+            ),
+          ) ??
+          false;
+
+      final recordedPath = await _voiceRecorder.stop();
+      await _voiceAmplitudeSubscription?.cancel();
+      _voiceAmplitudeSubscription = null;
+      if (mounted) setState(() => _isSpeechListening = false);
+
+      if (!shouldTranscribe) {
+        final path = recordedPath ?? audioFile.path;
+        final discarded = File(path);
+        if (await discarded.exists()) await discarded.delete();
+        return;
+      }
+
+      final path = recordedPath ?? audioFile.path;
+      audioFile = File(path);
+      if (!await audioFile.exists()) {
+        throw StateError('A gravação não foi guardada corretamente.');
+      }
+      final byteLength = await audioFile.length();
+      if (byteLength < 512) {
+        throw StateError('Não foi detetada fala suficiente. Tenta novamente.');
+      }
+      if (byteLength > 3.3 * 1024 * 1024) {
+        throw StateError('A gravação ficou demasiado grande. Tenta uma gravação mais curta.');
+      }
+
+      if (mounted) setState(() => _isTranscribingSpeech = true);
+      final audioBase64 = base64Encode(await audioFile.readAsBytes());
+      final transcript = await BrowseItCloudSync.transcribeAiAudio(
+        audioBase64: audioBase64,
+        format: 'wav',
       );
       if (!mounted) return;
-      if (!available) {
-        showBrowseItSnackbar(context, 
-          const SnackBar(content: Text('O serviço de reconhecimento de voz não está disponível neste dispositivo.')),
-        );
+      if (transcript.trim().isEmpty) {
+        showBrowseItSnackbar(context, const SnackBar(content: Text('Não foi possível reconhecer palavras nesta gravação.')));
         return;
       }
 
-      _speechAutoSubmit = autoSubmit;
-      _speechBaseText = _controller.text.trim();
-      await _speech.listen(onResult: (SpeechRecognitionResult result) {
-        if (!mounted) return;
-        final spoken = result.recognizedWords.trim();
-        if (spoken.isEmpty) return;
-        final nextText = _speechAutoSubmit
-            ? spoken
-            : <String>[_speechBaseText, spoken].where((value) => value.isNotEmpty).join(' ');
-        _controller.value = TextEditingValue(
-          text: nextText,
-          selection: TextSelection.collapsed(offset: nextText.length),
-        );
-        setState(() => _isSpeechListening = _speech.isListening);
-        if (result.finalResult && _speechAutoSubmit) {
-          _speechAutoSubmit = false;
-          unawaited(_speech.stop());
-          _submit(nextText);
-        }
-      });
-      if (mounted) setState(() => _isSpeechListening = _speech.isListening);
+      final existing = _controller.text.trim();
+      final combined = <String>[existing, transcript.trim()].where((value) => value.isNotEmpty).join(' ');
+      _controller.value = TextEditingValue(
+        text: combined,
+        selection: TextSelection.collapsed(offset: combined.length),
+      );
+      setState(() {});
+      if (autoSubmit) {
+        _submit(combined);
+      } else {
+        _inputFocus.requestFocus();
+      }
     } catch (error, stackTrace) {
-      _speechAutoSubmit = false;
-      if (mounted) setState(() => _isSpeechListening = false);
+      if (mounted) {
+        showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível transcrever o áudio: $error')));
+      }
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha no gesto de reconhecimento de voz',
+        title: 'Falha na gravação ou transcrição de voz OpenRouter',
         error: error,
         stackTrace: stackTrace,
-        metadata: <String, Object?>{'gesture': 'composer_speech_button'},
+        metadata: <String, Object?>{'provider': 'fish-audio/transcribe-2-pro:free'},
       ));
-      if (mounted) {
-        showBrowseItSnackbar(context, 
-          SnackBar(content: Text('Não foi possível iniciar o reconhecimento de voz: $error')),
-        );
+      try {
+        if (await _voiceRecorder.isRecording()) await _voiceRecorder.cancel();
+      } catch (_) {}
+      await _voiceAmplitudeSubscription?.cancel();
+      _voiceAmplitudeSubscription = null;
+      if (mounted) setState(() => _isSpeechListening = false);
+    } finally {
+      if (audioFile != null) {
+        try {
+          if (await audioFile.exists()) await audioFile.delete();
+        } catch (_) {}
       }
+      if (mounted) setState(() => _isTranscribingSpeech = false);
     }
   }
 
@@ -1609,137 +1632,205 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = mutedText(context);
     _measureComposer();
 
-    return Positioned(
-      left: 0, right: 0, bottom: bottomInset,
-      child: Container(
-        key: _composerKey,
-        padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
-        decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? pageBg(context) : Colors.white),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 340),
-            curve: Curves.easeOutCubic,
-            constraints: BoxConstraints(minHeight: isExpanded ? 116 : 52, maxHeight: 220),
+    Widget circleAction({
+      required Widget icon,
+      required VoidCallback? onTap,
+      Color? background,
+      double size = 36,
+      String? semanticLabel,
+    }) {
+      return Semantics(
+        button: true,
+        label: semanticLabel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: inputBarTone(context),
-              borderRadius: BorderRadius.circular(26),
+              color: background ?? settingsCardColor(context),
+              shape: BoxShape.circle,
             ),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                  reverse: true,
-                  child: TextField(
-                    controller: _controller,
-                    focusNode: _inputFocus,
-                    minLines: 1,
-                    maxLines: null,
-                    keyboardType: TextInputType.multiline,
-                    textInputAction: TextInputAction.send,
-                    textCapitalization: TextCapitalization.sentences,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: _submit,
-                    style: TextStyle(color: mainText(context), fontSize: 16.5, letterSpacing: .15, height: 1.35),
-                    cursorColor: accentColor(context),
-                    decoration: InputDecoration(hintText: 'Pergunte qualquer coisa aqui...', hintStyle: TextStyle(color: mutedText(context), fontSize: 16.5, letterSpacing: .15), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 12, 8),
-                child: Row(children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _showComposerActions,
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: settingsCardColor(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: AppSvgIcon('plus', size: 20, color: mainText(context)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _isLoading ? null : () => setState(() => _webSearchEnabled = !_webSearchEnabled),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeInOutCubic,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _webSearchEnabled ? accentColor(context).withOpacity(.12) : settingsCardColor(context),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: _webSearchEnabled ? accentColor(context).withOpacity(.45) : Colors.transparent),
-                      ),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        AppSvgIcon('global', size: 16, color: _webSearchEnabled ? accentColor(context) : mutedText(context)),
-                        const SizedBox(width: 5),
-                        Text('Internet', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _webSearchEnabled ? accentColor(context) : mutedText(context))),
-                      ]),
-                    ),
-                  ),
-                  const Spacer(),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _isLoading ? null : () => _toggleSpeech(),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _isSpeechListening ? pillColor(context) : settingsCardColor(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: AppSvgIcon(
-                        'microphone',
-                        size: 22,
-                        color: _isSpeechListening ? accentColor(context) : mutedText(context),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _isLoading
-                        ? _cancelCurrentGeneration
-                        : (hasText ? () => _submit(_controller.text) : null),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _isLoading
-                            ? (isDark ? Colors.white : accentColor(context))
-                            : hasText
-                                ? accentColor(context)
-                                : settingsCardColor(context),
-                        shape: BoxShape.circle,
-                      ),
-                      child: AppSvgIcon(
-                        _isLoading ? 'pause' : 'arrow-up',
-                        size: _isLoading ? 16 : 20,
-                        color: _isLoading
-                            ? (isDark ? accentColor(context) : Colors.white)
-                            : hasText
-                                ? Colors.white
-                                : mutedText(context).withOpacity(.45),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-            ]),
+            child: icon,
           ),
-          SizedBox(height: (bottomInset > 0 ? 8 : safeBottom + 6)),
-        ]),
+        ),
+      );
+    }
+
+    Widget micButton() => circleAction(
+      semanticLabel: 'Ditar por voz',
+      onTap: _isLoading || _isTranscribingSpeech ? null : () => unawaited(_recordVoicePrompt()),
+      background: _isSpeechListening ? accentColor(context).withOpacity(.14) : settingsCardColor(context),
+      icon: SvgPicture.asset(
+        'assets/icons/nexa/mic.svg',
+        width: 20,
+        height: 20,
+        colorFilter: ColorFilter.mode(_isSpeechListening ? accentColor(context) : mainText(context), BlendMode.srcIn),
+      ),
+    );
+
+    Widget sendButton({bool compact = false}) {
+      final canSend = hasText && !_isLoading && !_isTranscribingSpeech;
+      return circleAction(
+        semanticLabel: _isLoading ? 'Parar resposta' : 'Enviar mensagem',
+        size: compact ? 38 : 36,
+        background: _isLoading ? (isDark ? Colors.white : accentColor(context)) : (canSend ? accentColor(context) : settingsCardColor(context)),
+        onTap: _isLoading ? _cancelCurrentGeneration : (canSend ? () => _submit(_controller.text) : null),
+        icon: _isLoading
+            ? Icon(Icons.stop_rounded, size: 17, color: isDark ? Colors.black : Colors.white)
+            : SvgPicture.asset(
+                'assets/icons/nexa/arrow-up.svg',
+                width: 21,
+                height: 21,
+                colorFilter: ColorFilter.mode(canSend ? Colors.white : muted.withOpacity(.5), BlendMode.srcIn),
+              ),
+      );
+    }
+
+    Widget plusButton() => circleAction(
+      semanticLabel: 'Anexar ficheiro ou abrir biblioteca',
+      onTap: _showComposerActions,
+      icon: AppSvgIcon('plus', size: 21, color: mainText(context)),
+    );
+
+    final panelColor = isDark
+        ? pageBg(context).withOpacity(.86)
+        : Colors.white.withOpacity(.86);
+
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: bottomInset,
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          child: Container(
+            key: _composerKey,
+            padding: EdgeInsets.fromLTRB(12, isExpanded ? 12 : 8, 12, bottomInset > 0 ? 8 : safeBottom + 6),
+            decoration: BoxDecoration(color: panelColor),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              constraints: BoxConstraints(minHeight: isExpanded ? 116 : 58, maxHeight: 230),
+              decoration: BoxDecoration(
+                color: inputBarTone(context),
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: isExpanded
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 54, maxHeight: 150),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                              reverse: true,
+                              child: TextField(
+                                controller: _controller,
+                                focusNode: _inputFocus,
+                                minLines: 1,
+                                maxLines: null,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.send,
+                                textCapitalization: TextCapitalization.sentences,
+                                onChanged: (_) => setState(() {}),
+                                onSubmitted: _submit,
+                                style: TextStyle(color: mainText(context), fontSize: 16, letterSpacing: .1, height: 1.35),
+                                cursorColor: accentColor(context),
+                                decoration: InputDecoration(
+                                  hintText: 'Pergunte qualquer coisa aqui...',
+                                  hintStyle: TextStyle(color: muted, fontSize: 16),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                            child: Row(children: [
+                              plusButton(),
+                              const Spacer(),
+                              if (_isTranscribingSpeech)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 10),
+                                  child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                                )
+                              else
+                                micButton(),
+                              const SizedBox(width: 8),
+                              sendButton(),
+                            ]),
+                          ),
+                        ],
+                      )
+                    : SizedBox(
+                        height: 58,
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 9),
+                            plusButton(),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: TextField(
+                                controller: _controller,
+                                focusNode: _inputFocus,
+                                minLines: 1,
+                                maxLines: 1,
+                                textInputAction: TextInputAction.send,
+                                textCapitalization: TextCapitalization.sentences,
+                                onChanged: (_) => setState(() {}),
+                                onSubmitted: _submit,
+                                style: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.25),
+                                cursorColor: accentColor(context),
+                                decoration: InputDecoration(
+                                  hintText: 'Pergunte qualquer coisa...',
+                                  hintStyle: TextStyle(color: muted, fontSize: 15.5),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            if (_isTranscribingSpeech)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8),
+                                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                              )
+                            else
+                              micButton(),
+                            const SizedBox(width: 7),
+                            circleAction(
+                              semanticLabel: 'Conversar por voz',
+                              size: 39,
+                              background: Colors.white,
+                              onTap: _isTranscribingSpeech || _isLoading ? null : () => unawaited(_recordVoicePrompt(autoSubmit: true)),
+                              icon: AppSvgIcon('voice', size: 21, color: const Color(0xFF202124)),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1763,7 +1854,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         child: Padding(
           padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
           child: Text(
-            'As imagens aparecem aqui quando ativa a pesquisa na internet numa pergunta.',
+            'As imagens aparecem aqui quando a pergunta precisa de informação visual da internet.',
             textAlign: TextAlign.center,
             style: TextStyle(color: mutedText(context), fontSize: 13),
           ),
@@ -1982,6 +2073,208 @@ class _AiSourceFavicon extends StatelessWidget {
       errorBuilder: (_, __, ___) => Container(width: 25, height: 25, color: settingsCardColor(context), alignment: Alignment.center, child: Icon(Icons.public, size: 15, color: mutedText(context))),
     );
   }
+}
+
+class _BrowseItVoiceCaptureDialog extends StatefulWidget {
+  const _BrowseItVoiceCaptureDialog({
+    required this.amplitude,
+    required this.onPause,
+    required this.onResume,
+  });
+
+  final ValueListenable<double> amplitude;
+  final Future<void> Function() onPause;
+  final Future<void> Function() onResume;
+
+  @override
+  State<_BrowseItVoiceCaptureDialog> createState() => _BrowseItVoiceCaptureDialogState();
+}
+
+class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _waveController;
+  final Stopwatch _stopwatch = Stopwatch()..start();
+  Timer? _clock;
+  bool _paused = false;
+  bool _changingPause = false;
+  int _seconds = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _waveController = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _seconds = _stopwatch.elapsed.inSeconds);
+      if (_seconds >= 55) Navigator.of(context).pop(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _waveController.dispose();
+    super.dispose();
+  }
+
+  String get _timeLabel {
+    final minutes = (_seconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (_seconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  Future<void> _togglePause() async {
+    if (_changingPause) return;
+    setState(() => _changingPause = true);
+    try {
+      if (_paused) {
+        await widget.onResume();
+        _stopwatch.start();
+        _waveController.repeat();
+      } else {
+        await widget.onPause();
+        _stopwatch.stop();
+        _waveController.stop();
+      }
+      if (mounted) setState(() => _paused = !_paused);
+    } catch (error) {
+      if (mounted) {
+        showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível ${_paused ? 'retomar' : 'pausar'} a gravação: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _changingPause = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+    return Dialog(
+      backgroundColor: pageBg(context),
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 21, 20, 17),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: accentColor(context).withOpacity(.13), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Icon(Icons.mic_rounded, color: accentColor(context), size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_paused ? 'Gravação pausada' : 'A ouvir...', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(_timeLabel, style: TextStyle(color: muted, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()])),
+              ])),
+              if (!_paused) Container(width: 7, height: 7, decoration: BoxDecoration(color: accentColor(context), shape: BoxShape.circle)),
+            ]),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 76,
+              width: double.infinity,
+              child: AnimatedBuilder(
+                animation: _waveController,
+                builder: (context, _) => ValueListenableBuilder<double>(
+                  valueListenable: widget.amplitude,
+                  builder: (context, level, _) => CustomPaint(
+                    painter: _BrowseItVoiceWavePainter(
+                      level: _paused ? 0 : level,
+                      phase: _waveController.value * math.pi * 2,
+                      color: accentColor(context),
+                      paused: _paused,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(_paused ? 'Podes retomar quando estiveres pronto.' : 'Fala naturalmente. A gravação será transcrita pela IA.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12.5, height: 1.4)),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: text,
+                    side: BorderSide(color: lineColor(context)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text('Cancelar'),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _changingPause ? null : _togglePause,
+                  icon: Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18),
+                  label: Text(_paused ? 'Retomar' : 'Pausar'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: text,
+                    side: BorderSide(color: lineColor(context)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accentColor(context),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text('OK'),
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BrowseItVoiceWavePainter extends CustomPainter {
+  const _BrowseItVoiceWavePainter({required this.level, required this.phase, required this.color, required this.paused});
+
+  final double level;
+  final double phase;
+  final Color color;
+  final bool paused;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color..strokeCap = StrokeCap.round..strokeWidth = 3.1;
+    const count = 35;
+    const gap = 5.2;
+    final totalWidth = (count - 1) * gap;
+    final startX = (size.width - totalWidth) / 2;
+    final centerY = size.height / 2;
+    for (var i = 0; i < count; i++) {
+      final waveA = math.sin(i * .58 + phase * 1.3).abs();
+      final waveB = math.cos(i * .21 - phase * .85).abs();
+      final envelope = (.22 + waveA * .48 + waveB * .30) * level;
+      final height = paused ? 5.0 : (5.0 + envelope * (size.height * .72));
+      final x = startX + i * gap;
+      canvas.drawLine(Offset(x, centerY - height / 2), Offset(x, centerY + height / 2), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BrowseItVoiceWavePainter oldDelegate) =>
+      oldDelegate.level != level || oldDelegate.phase != phase || oldDelegate.color != color || oldDelegate.paused != paused;
 }
 
 class _BrowseItAiImageViewer extends StatelessWidget {
@@ -2221,15 +2514,9 @@ class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color background;
-    if (widget.active) {
-      background = isDark ? pillColor(context) : accentColor(context).withOpacity(.10);
-    } else if (_pressed) {
-      background = isDark ? softColor(context) : settingsCardColor(context);
-    } else {
-      background = Colors.transparent;
-    }
+    final activeBackground = Theme.of(context).brightness == Brightness.dark
+        ? pillColor(context)
+        : settingsCardColor(context);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -2245,26 +2532,29 @@ class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
         unawaited(_invoke(widget.onLongPress, 'long_press'));
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 110),
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
         decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(14),
+          color: widget.active
+              ? activeBackground
+              : (_pressed ? pillColor(context).withOpacity(.55) : Colors.transparent),
+          borderRadius: BorderRadius.circular(widget.active ? 13 : 8),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SelectionContainer.disabled(
               child: Text(
                 widget.title,
-                textAlign: TextAlign.center,
+                textAlign: TextAlign.left,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: mainText(context),
-                  fontSize: 15,
+                  fontSize: 14.5,
                   fontWeight: widget.active ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
@@ -2274,10 +2564,10 @@ class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
               SelectionContainer.disabled(
                 child: Text(
                   widget.timeLabel,
-                  textAlign: TextAlign.center,
+                  textAlign: TextAlign.left,
                   style: TextStyle(
                     color: mutedText(context),
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
