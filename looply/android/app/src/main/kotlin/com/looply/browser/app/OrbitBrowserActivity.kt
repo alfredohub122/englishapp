@@ -872,6 +872,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             background = rounded(toolbarPillColor(), 10)
             isClickable = !isExternalEntry
             isFocusable = !isExternalEntry
+            // Open the address/search sheet over this exact WebView instance.
+            // Leaving the Activity here would destroy the live document and
+            // force a reload when the user returns from Search.
             setOnClickListener { if (!isExternalEntry) finishToFlutter("search") }
         }
 
@@ -2168,11 +2171,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
         fun create(): Dialog {
             val dialog = Dialog(this@OrbitBrowserActivity)
-            val surface = when {
-                !dark -> Color.WHITE
-                pureBlack -> Color.rgb(18, 18, 18)
-                else -> Color.rgb(28, 29, 30)
-            }
+            val surface = browserModalSurface()
             val card = createOrbitPaperSheet(
                 surfaceColor = surface,
                 horizontalPadding = dp(22),
@@ -2285,17 +2284,27 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
                 attributes = attributes.apply { y = 0 }
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-                navigationBarColor = if (!dark) Color.WHITE else if (pureBlack) {
-                    Color.rgb(18, 18, 18)
-                } else {
-                    Color.rgb(28, 29, 30)
-                }
-                if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-                if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = navigationBarColor
             }
+            applyModalNavigationBar(dialog, surface)
             applyLooplyDialogDim(dialog)
         }
+    }
+
+    private fun browserModalSurface(): Int = when {
+        !dark -> Color.WHITE
+        pureBlack -> Color.rgb(18, 18, 18)
+        else -> Color.rgb(28, 29, 30)
+    }
+
+    /** Keep Android's gesture/three-button navigation area visually joined to the active modal. */
+    private fun applyModalNavigationBar(dialog: Dialog, surfaceColor: Int) {
+        val dialogWindow = dialog.window ?: return
+        dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        dialogWindow.navigationBarColor = surfaceColor
+        if (Build.VERSION.SDK_INT >= 28) dialogWindow.navigationBarDividerColor = surfaceColor
+        if (Build.VERSION.SDK_INT >= 29) dialogWindow.isNavigationBarContrastEnforced = false
+        WindowInsetsControllerCompat(dialogWindow, dialogWindow.decorView)
+            .isAppearanceLightNavigationBars = isLight(surfaceColor)
     }
 
     private fun orbitDialogBuilder(): OrbitDialogBuilder = OrbitDialogBuilder()
@@ -2337,15 +2346,12 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             WindowManager.LayoutParams.WRAP_CONTENT,
         )
         dialog.window?.apply {
-            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setNavigationBarColor(pageBg)
-            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             attributes = attributes.apply { y = 0 }
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
+        applyModalNavigationBar(dialog, pageBg)
         return dialog
     }
 
@@ -2396,6 +2402,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+        applyModalNavigationBar(dialog, browserModalSurface())
         applyLooplyDialogDim(dialog)
     }
 
@@ -2516,16 +2523,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 action: () -> Unit,
             ) {
                 val rippleColor = if (dark) Color.argb(42, 255, 255, 255) else Color.argb(28, 0, 0, 0)
-                val button = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER
-                    setImageDrawable(
-                        MaterialSymbolsRounded.svgDrawable(
-                            this@OrbitBrowserActivity,
-                            iconName,
-                            primaryText,
-                            dp(20),
-                        ),
-                    )
+                val button = FrameLayout(this).apply {
                     contentDescription = description
                     isFocusable = true
                     isClickable = true
@@ -2533,8 +2531,24 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     alpha = if (enabled) 1f else .34f
                     background = android.graphics.drawable.RippleDrawable(
                         android.content.res.ColorStateList.valueOf(rippleColor),
-                        rounded(toolbarPillColor(), 99),
+                        null,
                         rounded(Color.WHITE, 99),
+                    )
+                    addView(
+                        ImageView(this@OrbitBrowserActivity).apply {
+                            scaleType = ImageView.ScaleType.CENTER_INSIDE
+                            setImageDrawable(
+                                MaterialSymbolsRounded.svgDrawable(
+                                    this@OrbitBrowserActivity,
+                                    iconName,
+                                    primaryText,
+                                    dp(25),
+                                ),
+                            )
+                            contentDescription = null
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        },
+                        FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER),
                     )
                     setOnClickListener {
                         if (!enabled) return@setOnClickListener
@@ -2543,14 +2557,14 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     }
                 }
                 button.alpha = 0f
-                button.scaleX = .88f
-                button.scaleY = .88f
-                button.translationY = -dp(5).toFloat()
+                button.scaleX = .94f
+                button.scaleY = .94f
+                button.translationX = -dp(7).toFloat()
                 animatedQuickActions += button
                 quickActionsRow.addView(
                     button,
-                    LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-                        marginEnd = dp(9)
+                    LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                        marginEnd = dp(5)
                     },
                 )
             }
@@ -2579,7 +2593,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 enabled = !incognito && !isExternalEntry,
             ) { finishToFlutter("history") }
 
-            content.addView(quickActionsScroll, LinearLayout.LayoutParams(-1, dp(56)))
+            content.addView(quickActionsScroll, LinearLayout.LayoutParams(-1, dp(48)))
             content.addView(
                 View(this).apply { setBackgroundColor(dividerColor) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply {
@@ -2648,7 +2662,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 }
             }
             row.alpha = 0f
-            row.translationY = -dp(7).toFloat()
+            row.translationY = -dp(8).toFloat()
             animatedMenuRows += row
             menuItems.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
         }
@@ -2731,14 +2745,16 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val desiredPopupHeight = if (isExternalEntry) dp(176) else dp(582)
         val minimumPopupHeight = if (isExternalEntry) dp(176) else dp(200)
         val popupHeight = minOf(desiredPopupHeight, maxPopupHeight).coerceAtLeast(minimumPopupHeight)
-        val quickSectionAndDivider = if (isExternalEntry) 0 else dp(57)
+        val quickSectionAndDivider = if (isExternalEntry) 0 else dp(49)
         val optionsHeight = (popupHeight - quickSectionAndDivider).coerceAtLeast(dp(140))
         content.addView(menuScroll, LinearLayout.LayoutParams(-1, optionsHeight))
 
         val popup = PopupWindow(content, popupWidth, popupHeight, true).apply {
             setBackgroundDrawable(rounded(surface, 12))
             setElevation(dp(24).toFloat())
-            setAnimationStyle(R.style.LooplyBrowserPopupWindowAnimation)
+            // Per-item cascades below own the entrance animation. A second
+            // PopupWindow animation would make the rows appear to move twice.
+            setAnimationStyle(0)
             isOutsideTouchable = true
             isClippingEnabled = true
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
@@ -2748,28 +2764,31 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             if (popupWindowRef === popup) popupWindowRef = null
         }
 
-        // Attach to the overflow button using the native popup placement.
+        // Attach first, then start the cascades after Android has laid out the
+        // PopupWindow. The top strip enters left-to-right; options enter from
+        // the first row to the last, with a short stagger and one smooth curve.
         popup.showAsDropDown(anchor, 0, -anchor.height, Gravity.END)
-
-        animatedQuickActions.forEachIndexed { index, button ->
-            button.animate()
-                .alpha(if (button.isEnabled) 1f else .34f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .translationY(0f)
-                .setStartDelay(index * 32L)
-                .setDuration(250L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
-                .start()
-        }
-        animatedMenuRows.forEachIndexed { index, row ->
-            row.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay(index * 13L)
-                .setDuration(215L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
-                .start()
+        content.post {
+            animatedQuickActions.forEachIndexed { index, button ->
+                button.animate()
+                    .alpha(if (button.isEnabled) 1f else .34f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(0f)
+                    .setStartDelay(index * 25L)
+                    .setDuration(185L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(2.2f))
+                    .start()
+            }
+            animatedMenuRows.forEachIndexed { index, row ->
+                row.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(index * 17L)
+                    .setDuration(190L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(2.2f))
+                    .start()
+            }
         }
     }
 
@@ -3101,6 +3120,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
         dialog.show()
         dialog.window?.setLayout(dialogWidth, dialogHeight)
+        applyModalNavigationBar(dialog, surface)
         loadContextThumbnail(thumbnailUrl, thumb, dialog, primaryTarget)
     }
 
@@ -3579,6 +3599,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
         dialog.show()
         dialog.window?.setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
+        applyModalNavigationBar(dialog, pageBg)
 
         val previewBackground = cssColor(pageBg)
         val previewForeground = cssColor(primaryText)
@@ -4420,6 +4441,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             .setPositiveButton(menuText("close", "Close"), null)
             .create()
         dialog.show()
+        applyModalNavigationBar(dialog, browserModalSurface())
         applyLooplyDialogDim(dialog)
     }
 
@@ -4771,6 +4793,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         controller.isAppearanceLightStatusBars = isLight(status)
         controller.isAppearanceLightNavigationBars = !dark
 
+        if (Build.VERSION.SDK_INT >= 28) window.navigationBarDividerColor = pageBg
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -4896,8 +4919,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
             return
         }
-        if (action == "home" && canRetainLiveSession()) {
-            suspendLiveBrowserToFlutter()
+        // Keep the native Activity/WebView alive while the tabs grid is shown.
+        // Reopening an existing tab then brings this same Activity forward
+        // instead of recreating the WebView and replaying the last URL.
+        if ((action == "home" || action == "tabs" || action == "search") && canRetainLiveSession()) {
+            suspendLiveBrowserToFlutter(action)
             return
         }
         if (isFinishingWithResult) return
@@ -4930,7 +4956,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
      * finishing this Activity. The same WebView/DOM/JS state stays alive in
      * the task back stack and is resumed when the same tab is opened again.
      */
-    private fun suspendLiveBrowserToFlutter() {
+    private fun suspendLiveBrowserToFlutter(returnAction: String) {
         if (retainedForFlutter || suspendingToFlutter || isFinishing || isFinishingWithResult) return
         suspendingToFlutter = true
         persistTabState()
@@ -4941,7 +4967,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 "title" to currentTitle,
                 "tabId" to tabId,
                 "instanceId" to browserInstanceId,
-                "action" to "home",
+                "action" to returnAction,
                 "thumbnail" to thumbnail,
                 "transitionScreenshot" to screenshot,
             )

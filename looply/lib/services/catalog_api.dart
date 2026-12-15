@@ -13,8 +13,18 @@ class BrowseItCatalogApi {
   BrowseItCatalogApi._();
   static final BrowseItCatalogApi instance = BrowseItCatalogApi._();
 
+  /// Optional legacy static catalogue. Dynamic games are always read from the
+  /// existing Community Worker so admin publications reach the app directly.
   static const String catalogUrl = String.fromEnvironment(
     'BROWSEIT_CATALOG_URL',
+    defaultValue: '',
+  );
+  static const String _defaultWorkerUrl =
+      'https://browseit-community.browseit-community.workers.dev';
+  // An explicitly empty dart-define must not disable the public game catalogue.
+  // Other app services may still use an empty worker define to disable backup.
+  static const String _workerUrl = String.fromEnvironment(
+    'BROWSEIT_WORKER_URL',
     defaultValue: '',
   );
   static const int _maxDownloadBytes = 512 * 1024 * 1024;
@@ -23,11 +33,26 @@ class BrowseItCatalogApi {
   DateTime? _cacheTime;
   Future<CatalogSnapshot>? _inflight;
 
-  bool get isConfigured {
-    final value = catalogUrl.trim();
-    final uri = Uri.tryParse(value);
-    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+  Uri? get _workerGamesUri {
+    final configuredWorker = _workerUrl.trim();
+    final worker = Uri.tryParse(
+      configuredWorker.isEmpty ? _defaultWorkerUrl : configuredWorker,
+    );
+    if (worker == null || worker.scheme != 'https' || worker.host.isEmpty) {
+      return null;
+    }
+    return worker.replace(path: '/api/v1/games', query: null, fragment: null);
   }
+
+  Uri? get _legacyCatalogUri {
+    final value = catalogUrl.trim();
+    if (value.isEmpty) return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+    return uri;
+  }
+
+  bool get isConfigured => _workerGamesUri != null || _legacyCatalogUri != null;
 
   Uri? resolveRemote(String? raw) {
     final value = raw?.trim() ?? '';
@@ -37,7 +62,7 @@ class BrowseItCatalogApi {
     if (parsed.hasScheme) {
       return parsed.scheme == 'https' && parsed.host.isNotEmpty ? parsed : null;
     }
-    final base = Uri.tryParse(catalogUrl);
+    final base = _legacyCatalogUri ?? _workerGamesUri;
     if (base == null || base.scheme != 'https' || base.host.isEmpty) return null;
     final resolved = base.resolve(value);
     return resolved.scheme == 'https' && resolved.host.isNotEmpty ? resolved : null;
@@ -46,12 +71,12 @@ class BrowseItCatalogApi {
   Future<CatalogSnapshot> fetchCatalog({bool forceRefresh = false}) async {
     if (!isConfigured) {
       throw const CatalogConfigurationException(
-        'BROWSEIT_CATALOG_URL não foi definido no build Android.',
+        'Não foi possível configurar o catálogo. Verifica BROWSEIT_WORKER_URL ou BROWSEIT_CATALOG_URL.',
       );
     }
 
     if (!forceRefresh && _memoryCache != null && _cacheTime != null &&
-        DateTime.now().difference(_cacheTime!) < const Duration(minutes: 2)) {
+        DateTime.now().difference(_cacheTime!) < const Duration(seconds: 30)) {
       return _memoryCache!;
     }
     if (!forceRefresh && _inflight != null) return _inflight!;
@@ -68,23 +93,24 @@ class BrowseItCatalogApi {
     }
   }
 
-  Future<CatalogSnapshot> _fetchCatalogRequest() async {
-    final uri = Uri.parse(catalogUrl);
+  Future<Map<String, dynamic>> _fetchJson(Uri uri) async {
     final response = await http.get(
       uri,
       headers: const <String, String>{'Accept': 'application/json'},
     ).timeout(const Duration(seconds: 25));
     if (response.statusCode != 200) {
       throw CatalogApiException(
-        'O servidor de catálogo respondeu HTTP ${response.statusCode}.',
+        'O catálogo respondeu HTTP ${response.statusCode} em $uri.',
       );
     }
-
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is! Map) {
       throw const FormatException('A resposta do catálogo não é um objeto JSON.');
     }
-    final json = Map<String, dynamic>.from(decoded);
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  CatalogSnapshot _snapshotFromJson(Map<String, dynamic> json) {
     final games = (json['games'] as List? ?? const <dynamic>[])
         .whereType<Map>()
         .map((item) => CatalogGame.fromJson(Map<String, dynamic>.from(item)))
@@ -109,6 +135,68 @@ class BrowseItCatalogApi {
       sites: sites,
       categories: categories,
       events: events,
+    );
+  }
+
+  Future<CatalogSnapshot> _fetchCatalogRequest() async {
+    final workerUri = _workerGamesUri;
+    final legacyUri = _legacyCatalogUri;
+    CatalogSnapshot? workerSnapshot;
+    CatalogSnapshot? legacySnapshot;
+    Object? workerError;
+    Object? legacyError;
+
+    if (workerUri != null) {
+      try {
+        workerSnapshot = _snapshotFromJson(await _fetchJson(workerUri));
+      } catch (error) {
+        workerError = error;
+      }
+    }
+
+    if (legacyUri != null && legacyUri != workerUri) {
+      try {
+        legacySnapshot = _snapshotFromJson(await _fetchJson(legacyUri));
+      } catch (error) {
+        legacyError = error;
+      }
+    }
+
+    if (workerSnapshot == null && legacySnapshot == null) {
+      final error = workerError ?? legacyError;
+      if (error != null) throw error;
+      throw const CatalogApiException('Não foi possível carregar o catálogo de jogos.');
+    }
+
+    // Server-published games take precedence over duplicate IDs in the legacy
+    // static catalogue, while curated static games/sites/events remain intact.
+    final gameById = <String, CatalogGame>{};
+    for (final game in <CatalogGame>[
+      ...?workerSnapshot?.games,
+      ...?legacySnapshot?.games,
+    ]) {
+      gameById.putIfAbsent(game.id, () => game);
+    }
+    final categoryById = <String, CatalogCategory>{};
+    for (final category in <CatalogCategory>[
+      ...?workerSnapshot?.categories,
+      ...?legacySnapshot?.categories,
+    ]) {
+      categoryById.putIfAbsent(category.id, () => category);
+    }
+
+    final workerVersion = workerSnapshot?.version ?? '0';
+    final legacyVersion = legacySnapshot?.version ?? '0';
+    return CatalogSnapshot(
+      version: '$workerVersion-$legacyVersion',
+      games: gameById.values.toList(growable: false),
+      sites: legacySnapshot?.sites.isNotEmpty == true
+          ? legacySnapshot!.sites
+          : (workerSnapshot?.sites ?? const <CatalogSite>[]),
+      categories: categoryById.values.toList(growable: false),
+      events: legacySnapshot?.events.isNotEmpty == true
+          ? legacySnapshot!.events
+          : (workerSnapshot?.events ?? const <CatalogEvent>[]),
     );
   }
 

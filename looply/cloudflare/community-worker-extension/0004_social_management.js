@@ -14,6 +14,60 @@ export async function handleCommunityExtension(ctx) {
     requireEditor, requireUser, requireAdminPanel, recordDailyActive, mapPost, addPollCounts,
   } = ctx;
 
+  const decorateCommunityPost = (post, row) => {
+    post.image_url = row.image_url || post.image_url || null;
+    post.game_url = row.game_url || post.game_url || null;
+    post.post_type = row.post_type || post.post_type || 'article';
+    return post;
+  };
+
+  const ensureAdminPostMediaSchema = async () => {
+    const columnsResult = await env.DB.prepare('PRAGMA table_info(posts)').all();
+    const columns = new Set((columnsResult.results || []).map(column => column.name));
+    if (!columns.has('image_url')) {
+      try { await env.DB.prepare('ALTER TABLE posts ADD COLUMN image_url TEXT').run(); }
+      catch (error) {
+        const refreshed = await env.DB.prepare('PRAGMA table_info(posts)').all();
+        if (!(refreshed.results || []).some(column => column.name === 'image_url')) throw error;
+      }
+    }
+    if (!columns.has('game_url')) {
+      try { await env.DB.prepare('ALTER TABLE posts ADD COLUMN game_url TEXT').run(); }
+      catch (error) {
+        const refreshed = await env.DB.prepare('PRAGMA table_info(posts)').all();
+        if (!(refreshed.results || []).some(column => column.name === 'game_url')) throw error;
+      }
+    }
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS media_files (
+        id TEXT PRIMARY KEY,
+        mime_type TEXT NOT NULL,
+        data_base64 TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    `).run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_media_files_created_at ON media_files(created_at)').run();
+  };
+
+  // Public immutable media URLs are used as article/game cover images.
+  const mediaMatch = path.match(/^\/api\/v1\/media\/([0-9a-f-]{36})$/i);
+  if (mediaMatch && request.method === 'GET') {
+    const row = await env.DB.prepare('SELECT mime_type,data_base64 FROM media_files WHERE id=?').bind(mediaMatch[1]).first();
+    if (!row?.data_base64) return json({ error: 'Imagem não encontrada.' }, 404);
+    try {
+      const binary = atob(row.data_base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      return new Response(bytes, { status: 200, headers: {
+        'Content-Type': row.mime_type,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+      }});
+    } catch (_) {
+      return json({ error: 'Ficheiro de imagem inválido.' }, 500);
+    }
+  }
+
   // Publishing and content management are reserved for the admin panel.
   // The normal app may only read, like, comment and record article views.
   if (path === '/api/v1/posts' && request.method === 'POST') {
@@ -193,6 +247,7 @@ export async function handleCommunityExtension(ctx) {
     const like = `%${q.replaceAll('%', '').replaceAll('_', '')}%`;
     const rows = await env.DB.prepare(`
       SELECT p.id,p.title,p.author_id,p.author_name,p.category,p.status,p.visibility,
+        p.post_type,p.image_url,p.game_url,
         p.created_at,p.published_at,p.view_count,p.like_count,p.comment_count,
         (SELECT u.picture_url FROM editorial_users eu LEFT JOIN users u ON u.google_sub=eu.google_sub WHERE eu.id=p.author_id) AS author_avatar_url
       FROM posts p
@@ -277,7 +332,7 @@ export async function handleCommunityExtension(ctx) {
       : await env.DB.prepare(`${select} AND p.visibility='public' AND (?=0 OR p.published_at<?) ORDER BY p.published_at DESC,p.id DESC LIMIT ?`)
           .bind(before, before, limit).all();
     const posts = await Promise.all((rows.results || []).map(async row => {
-      const post = await addPollCounts(env, mapPost(row, url.origin), viewer?.id || null);
+      const post = await addPollCounts(env, decorateCommunityPost(mapPost(row, url.origin), row), viewer?.id || null);
       post.author_avatar_url = row.author_avatar_url || null;
       post.is_mine = !!viewer && row.author_id === viewer.id;
       return post;
@@ -296,7 +351,7 @@ export async function handleCommunityExtension(ctx) {
       FROM posts p WHERE p.author_id=? ORDER BY p.created_at DESC LIMIT 100
     `).bind(editor.id).all();
     const posts = await Promise.all((rows.results || []).map(async row => {
-      const post = await addPollCounts(env, mapPost(row, url.origin), editor.id);
+      const post = await addPollCounts(env, decorateCommunityPost(mapPost(row, url.origin), row), editor.id);
       post.author_avatar_url = row.author_avatar_url || null;
       post.is_mine = true;
       return post;
@@ -327,7 +382,7 @@ export async function handleCommunityExtension(ctx) {
       `).bind(targetId, viewer?.id || '', viewer?.id || '').all(),
     ]);
     const posts = await Promise.all((rows.results || []).map(async row => {
-      const post = await addPollCounts(env, mapPost(row, url.origin), viewer?.id || null);
+      const post = await addPollCounts(env, decorateCommunityPost(mapPost(row, url.origin), row), viewer?.id || null);
       post.author_avatar_url = row.author_avatar_url || user.photo_url || null;
       post.is_mine = !!viewer && row.author_id === viewer.id;
       return post;
@@ -342,26 +397,82 @@ export async function handleCommunityExtension(ctx) {
   }
 
 
-  // Admin-only publishing. The app has no publisher for ordinary accounts.
+  // Admin-only publishing of articles and games, with a remote or uploaded cover.
   if (path === '/api/v1/admin/posts' && request.method === 'POST') {
     const admin = await requireAdminPanel(request, env);
     if (!admin) return json({ error: 'Acesso reservado a administradores.' }, 403);
     const body = await readJson(request);
+    const postType = body.postType === 'game' ? 'game' : 'article';
     const title = String(body.title || '').trim().slice(0, 180);
     const content = String(body.content || '').trim().slice(0, 30000);
     const summary = String(body.summary || '').trim().slice(0, 500);
-    if (!title || !content) return json({ error: 'Título e conteúdo são obrigatórios.' }, 400);
+    const gameUrlInput = String(body.gameUrl || '').trim();
+    if (!title || !content) return json({ error: 'Título e conteúdo/descrição são obrigatórios.' }, 400);
     const author = await env.DB.prepare("SELECT id,email,display_name FROM editorial_users WHERE role='owner' AND status='active' LIMIT 1").first();
     if (!author) return json({ error: 'A conta proprietária ainda não está configurada.' }, 409);
+
+    let gameUrl = null;
+    if (postType === 'game') {
+      try {
+        const parsedGameUrl = new URL(gameUrlInput);
+        if (parsedGameUrl.protocol !== 'https:' || !parsedGameUrl.hostname || parsedGameUrl.username || parsedGameUrl.password) throw new Error('invalid');
+        gameUrl = parsedGameUrl.toString();
+      } catch (_) {
+        return json({ error: 'Indica um link HTTPS válido para o jogo.' }, 400);
+      }
+    }
+
+    let imageUrl = null;
+    const remoteImageInput = String(body.imageUrl || '').trim();
+    const uploadedImage = String(body.uploadedImage || '').trim();
+    if (uploadedImage) {
+      const match = uploadedImage.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+      if (!match) return json({ error: 'A imagem carregada tem de ser JPEG, PNG ou WebP em formato válido.' }, 400);
+      const mimeType = match[1].toLowerCase();
+      const base64 = match[2];
+      let imageBytes;
+      try {
+        const binary = atob(base64);
+        if (binary.length < 16 || binary.length > 1024 * 1024) throw new Error('size');
+        imageBytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) imageBytes[index] = binary.charCodeAt(index);
+      } catch (_) {
+        return json({ error: 'A imagem é inválida ou ultrapassa 1 MB.' }, 400);
+      }
+      const signature = (mimeType === 'image/png' && imageBytes[0] === 0x89 && imageBytes[1] === 0x50 && imageBytes[2] === 0x4e && imageBytes[3] === 0x47 && imageBytes[4] === 0x0d && imageBytes[5] === 0x0a && imageBytes[6] === 0x1a && imageBytes[7] === 0x0a) ||
+        (mimeType === 'image/jpeg' && imageBytes[0] === 0xff && imageBytes[1] === 0xd8 && imageBytes[2] === 0xff) ||
+        (mimeType === 'image/webp' && String.fromCharCode(...imageBytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...imageBytes.slice(8, 12)) === 'WEBP');
+      if (!signature) return json({ error: 'O conteúdo do ficheiro não corresponde ao formato da imagem.' }, 400);
+      const mediaId = crypto.randomUUID();
+      await ensureAdminPostMediaSchema();
+      await env.DB.prepare('INSERT INTO media_files(id,mime_type,data_base64,created_at) VALUES(?,?,?,?)')
+        .bind(mediaId, mimeType, base64, now()).run();
+      imageUrl = `${url.origin}/api/v1/media/${mediaId}`;
+    } else if (remoteImageInput) {
+      try {
+        const parsedImageUrl = new URL(remoteImageInput);
+        if (parsedImageUrl.protocol !== 'https:' || !parsedImageUrl.hostname || parsedImageUrl.username || parsedImageUrl.password) throw new Error('invalid');
+        imageUrl = parsedImageUrl.toString();
+      } catch (_) {
+        return json({ error: 'O link da imagem tem de ser um endereço HTTPS válido.' }, 400);
+      }
+      await ensureAdminPostMediaSchema();
+    } else {
+      await ensureAdminPostMediaSchema();
+    }
+
     const id = crypto.randomUUID();
     const ts = now();
     const tags = Array.isArray(body.tags) ? body.tags.map(x => String(x).replace(/^#/, '').trim().slice(0, 40)).filter(Boolean).slice(0, 12) : [];
-    const category = String(body.category || 'Geral').trim().slice(0, 60) || 'Geral';
+    const category = postType === 'game' ? 'Jogos' : (String(body.category || 'Geral').trim().slice(0, 60) || 'Geral');
     await env.DB.prepare(`
-      INSERT INTO posts(id,author_id,author_name,post_type,title,summary,content,content_format,category,tags_json,visibility,status,published_at,created_at,updated_at,author_email)
-      VALUES(?,?,?,'article',?,?,?,'markdown',?,?,'public','published',?,?,?,?)
-    `).bind(id, author.id, author.display_name, title, summary, content, category, JSON.stringify(tags), ts, ts, ts, author.email).run();
-    return json({ ok: true, post: { id, title, summary, content, author_name: author.display_name, category, tags, status: 'published', published_at: ts } }, 201);
+      INSERT INTO posts(id,author_id,author_name,post_type,title,summary,content,content_format,category,tags_json,visibility,status,published_at,created_at,updated_at,author_email,image_url,game_url)
+      VALUES(?,?,?,?,?,?,?,'markdown',?,?,'public','published',?,?,?,?,?,?)
+    `).bind(id, author.id, author.display_name, postType, title, summary, content, category, JSON.stringify(tags), ts, ts, ts, author.email, imageUrl, gameUrl).run();
+    return json({ ok: true, post: {
+      id, title, summary, content, post_type: postType, image_url: imageUrl, game_url: gameUrl,
+      author_name: author.display_name, category, tags, status: 'published', published_at: ts,
+    } }, 201);
   }
 
   // Serper runs only when the user explicitly activates Internet Search.
