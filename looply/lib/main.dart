@@ -168,18 +168,30 @@ class LooplyApp extends StatelessWidget {
             ],
             themeMode: mode,
             themeAnimationDuration: Duration.zero,
-            pageTransitionsTheme: const PageTransitionsTheme(
-              builders: <TargetPlatform, PageTransitionsBuilder>{
-                TargetPlatform.android: BrowseItPushPageTransitionsBuilder(),
-                TargetPlatform.iOS: BrowseItPushPageTransitionsBuilder(),
-                TargetPlatform.windows: BrowseItPushPageTransitionsBuilder(),
-                TargetPlatform.macOS: BrowseItPushPageTransitionsBuilder(),
-                TargetPlatform.linux: BrowseItPushPageTransitionsBuilder(),
-                TargetPlatform.fuchsia: BrowseItPushPageTransitionsBuilder(),
-              },
+            theme: buildLooplyTheme(Brightness.light).copyWith(
+              pageTransitionsTheme: const PageTransitionsTheme(
+                builders: <TargetPlatform, PageTransitionsBuilder>{
+                  TargetPlatform.android: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.iOS: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.windows: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.macOS: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.linux: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.fuchsia: BrowseItPushPageTransitionsBuilder(),
+                },
+              ),
             ),
-            theme: buildLooplyTheme(Brightness.light),
-            darkTheme: buildLooplyTheme(Brightness.dark, pureBlack: pureBlack),
+            darkTheme: buildLooplyTheme(Brightness.dark, pureBlack: pureBlack).copyWith(
+              pageTransitionsTheme: const PageTransitionsTheme(
+                builders: <TargetPlatform, PageTransitionsBuilder>{
+                  TargetPlatform.android: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.iOS: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.windows: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.macOS: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.linux: BrowseItPushPageTransitionsBuilder(),
+                  TargetPlatform.fuchsia: BrowseItPushPageTransitionsBuilder(),
+                },
+              ),
+            ),
             home: StartupCrashGate(report: startupCrash, child: const LooplyShell()),
           ),
         ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -51,9 +52,17 @@ class _AiChatMessage {
 /// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
 /// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
 class BrowseItAiScreen extends StatefulWidget {
-  const BrowseItAiScreen({super.key, this.initialQuery = ''});
+  const BrowseItAiScreen({
+    super.key,
+    this.initialQuery = '',
+    this.initialSearchWeb = false,
+  });
 
   final String initialQuery;
+
+  /// Compatibilidade com versões da SearchScreen que ainda enviam esta flag.
+  /// A pesquisa é decidida automaticamente pelo Worker; o valor é intencionalmente ignorado.
+  final bool initialSearchWeb;
 
   @override
   State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
