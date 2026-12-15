@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f0f0f">
+<title>BrowseIt · Painel de controlo</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --body: #141414;
+  --panel: #222222;
+  --panel-2: #292929;
+  --line: #414141;
+  --text: #f1f1f1;
+  --muted: #aaaaaa;
+  --muted-2: #858585;
+  --chart: #26b6a6;
+  --success: #34a853;
+  --danger: #f28b82;
+  --nav-active: #ff4e45;
+  --ease: cubic-bezier(.2,.75,.25,1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; background: var(--bg); }
+body {
+  color: var(--text);
+  font-family: Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: wait; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+
+/* Same mobile-first frame used by the BrowseIt YouTube Studio-inspired pages. */
+.app-shell {
+  position: relative;
+  width: min(100vw, 711px);
+  height: 100svh;
+  min-height: 600px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--bg);
+  container-type: inline-size;
+  isolation: isolate;
+}
+.app-header {
+  height: clamp(64px, 12.1cqw, 76px);
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 0 3.8cqw;
+  background: var(--bg);
+}
+.back-button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+.back-button:active, .icon-button:active { background: #252525; }
+.back-button svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -.25px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-actions { display: flex; align-items: center; gap: 4px; }
+.icon-button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f1f1f1;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .18s ease, transform .18s var(--ease);
+}
+.icon-button:active { transform: scale(.94); }
+.icon-button svg { width: 24px; height: 24px; display: block; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button .action-label { display: none; }
+
+.main-scroll {
+  height: calc(100% - clamp(64px, 12.1cqw, 76px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #3a3a3a transparent;
+  padding: 3.4cqw 0 calc(20cqw + env(safe-area-inset-bottom));
+  background: var(--body);
+  border-radius: 24px 24px 0 0;
+}
+.main-scroll::-webkit-scrollbar { width: 4px; }
+.main-scroll::-webkit-scrollbar-thumb { background: #363636; border-radius: 8px; }
+.content { width: 100%; margin: 0 auto; }
+.page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: .5cqw 3.8cqw 2.8cqw;
+}
+.page-heading h1 {
+  margin: 0;
+  color: #f1f1f1;
+  font-size: clamp(18px, 4.05cqw, 25px);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.35px;
+}
+.page-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: clamp(12px, 3.05cqw, 15px);
+  line-height: 1.35;
+}
+
+/* YouTube Studio metric cards: two-column layout, charcoal surface, soft radius. */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.8cqw;
+  margin: 0 3.8cqw 3.1cqw;
+}
+.metric {
+  min-width: 0;
+  min-height: clamp(82px, 18.15cqw, 132px);
+  padding: 3.6cqw 3.9cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--panel);
+  border: 0;
+  border-radius: 3.2cqw;
+}
+.metric-label { color: var(--muted); font-size: clamp(11px, 2.9cqw, 15px); line-height: 1.2; }
+.metric-value {
+  display: block;
+  margin: 1.35cqw 0 .45cqw;
+  color: #f1f1f1;
+  font-size: clamp(21px, 4.25cqw, 31px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -.5px;
+  overflow-wrap: anywhere;
+}
+.metric-value.online { color: #81c995; font-size: clamp(17px, 3.4cqw, 22px); letter-spacing: 0; }
+.metric-foot { color: var(--muted); font-size: clamp(10px, 2.65cqw, 13px); line-height: 1.25; }
+
+.panel {
+  min-width: 0;
+  margin: 0 3.8cqw 2.7cqw;
+  padding: 4.1cqw;
+  background: var(--panel);
+  border: 0;
+  border-radius: 3.2cqw;
+}
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 2.3cqw;
+}
+.section-title {
+  margin: 0;
+  color: #f1f1f1;
+  font-size: clamp(15px, 3.65cqw, 21px);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.2px;
+}
+.section-subtitle { margin-top: 4px; color: var(--muted); font-size: clamp(11px, 2.8cqw, 14px); line-height: 1.3; }
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 99px;
+  background: #303030;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.status.active { color: #81c995; }
+.status.disabled { color: #f28b82; }
+.status-dot { width: 6px; height: 6px; display: inline-block; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
+
+.chart-panel { padding: 4.1cqw; }
+.chart { display: block; width: 100%; height: clamp(170px, 36cqw, 245px); }
+.chart-small { height: clamp(158px, 32cqw, 220px); }
+.chart-legend { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.legend-dot { width: 8px; height: 8px; display: inline-block; border-radius: 50%; background: var(--chart); }
+.chart-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+.layout { display: grid; grid-template-columns: 1fr; gap: 0; }
+.stack { display: grid; gap: 12px; align-content: start; }
+
+/* Tables and forms retain the same charcoal surfaces and restrained borders. */
+.table-wrap { width: 100%; overflow: auto; overscroll-behavior-x: contain; border-radius: 8px; }
+.table { width: 100%; min-width: 590px; border-collapse: collapse; }
+.table th, .table td { padding: 11px 9px; border-bottom: 1px solid #414141; text-align: left; vertical-align: middle; font-size: 12px; }
+.table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.table td { color: #e5e5e5; }
+.table tr:last-child td { border-bottom: 0; }
+.table-name { color: #f1f1f1; font-weight: 650; }
+.table-sub { margin-top: 3px; color: var(--muted); font-size: 10.5px; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.search {
+  width: min(100%, 340px);
+  min-height: 43px;
+  padding: 11px 13px;
+  border: 1px solid #414141;
+  border-radius: 12px;
+  outline: none;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.search::placeholder, .field input::placeholder, .field textarea::placeholder { color: #858585; }
+.search:focus, .field input:focus, .field textarea:focus, .field select:focus { border-color: #8a8a8a; outline: none; }
+.field { display: grid; gap: 7px; min-width: 0; margin: 12px 0; }
+.field label { color: #d6d6d6; font-size: 12px; font-weight: 600; }
+.field input, .field textarea, .field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 1px solid #414141;
+  border-radius: 12px;
+  outline: none;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.field textarea { min-height: 86px; line-height: 1.45; resize: vertical; }
+.field input[type=file] { padding: 10px; font-size: 11px; }
+.field input:focus, .field textarea:focus, .field select:focus { border-color: #aaa; }
+.primary-button, .secondary-button, .danger-button {
+  min-height: 42px;
+  padding: 9px 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 22px;
+  font-size: 13px;
+  font-weight: 650;
+  transition: background .16s ease, transform .16s var(--ease);
+}
+.primary-button { background: #f1f1f1; color: #171717; }
+.primary-button:hover { background: #fff; }
+.secondary-button { background: #303030; color: #f1f1f1; }
+.secondary-button:hover { background: #3a3a3a; }
+.danger-button { background: #492b2d; color: #ffc7c7; }
+.danger-button:hover { background: #593235; }
+.primary-button:active, .secondary-button:active, .danger-button:active { transform: scale(.97); }
+.form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+.split { display: grid; grid-template-columns: 1fr; gap: 0; }
+.actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.actions button { min-height: 30px; padding: 5px 9px; border-radius: 18px; font-size: 10.5px; }
+.message { min-height: 18px; margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.notice { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.image-preview { display: block; max-width: 100%; max-height: 220px; margin: 8px 0 14px; border: 1px solid #414141; border-radius: 12px; object-fit: contain; }
+a { color: #76cfc2; text-decoration: none; }
+a:hover { text-decoration: underline; }
+.empty-state { padding: 22px; color: var(--muted); font-size: 13px; text-align: center; }
+.login { width: auto; margin: 4cqw 3.8cqw 0; padding: 4.3cqw; }
+.login h1 { margin: 0 0 6px; color: #f1f1f1; font-size: clamp(19px, 4cqw, 24px); font-weight: 700; letter-spacing: -.3px; }
+.login > p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.login .primary-button { width: 100%; margin-top: 5px; }
+
+/* YouTube Studio-like fixed bottom navigation. Solar-style icons are 24px. */
+.bottom-nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 7px 10px max(7px, env(safe-area-inset-bottom));
+  background: rgba(15,15,15,.98);
+  border-top: 1px solid #333333;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.bottom-nav-inner { width: 100%; margin: 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 2px; }
+.nav-item {
+  min-width: 0;
+  min-height: 59px;
+  padding: 4px 2px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #aaaaaa;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .16s ease, transform .16s var(--ease);
+}
+.nav-item svg { width: 24px; height: 24px; flex: 0 0 24px; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nav-item span { max-width: 100%; overflow: hidden; color: inherit; font-size: 10px; line-height: 1.15; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item.active { color: var(--nav-active); background: transparent; }
+.nav-item:active { transform: scale(.93); }
+.nav-item:focus-visible, .icon-button:focus-visible, .back-button:focus-visible { outline: 2px solid #f1f1f1; outline-offset: 2px; }
+
+@media (min-width: 560px) {
+  .chart-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1.8cqw; margin: 0 3.8cqw 2.7cqw; }
+  .chart-grid .panel { margin: 0; }
+  .layout { grid-template-columns: 1.2fr .8fr; gap: 1.8cqw; margin: 0 3.8cqw 2.7cqw; }
+  .layout .panel { margin: 0; }
+  .split { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+}
+@media (min-width: 712px) {
+  .app-shell { border-left: 1px solid #181818; border-right: 1px solid #181818; }
+}
+@media (max-width: 430px) {
+  .app-header { column-gap: 7px; padding: 0 3.5cqw; }
+  .app-title { font-size: 19px; }
+  .header-actions { gap: 0; }
+  .icon-button { width: 39px; height: 39px; }
+  .main-scroll { padding-top: 4cqw; }
+  .metric-grid { gap: 1.8cqw; }
+  .metric { padding: 3.3cqw; }
+  .panel { padding: 4cqw; }
+  .table th, .table td { padding: 10px 8px; }
+  .bottom-nav { padding-left: 6px; padding-right: 6px; }
+  .nav-item { min-height: 57px; }
+  .nav-item span { font-size: 9.5px; }
+}
+@media (max-width: 360px) {
+  .app-title { font-size: 18px; }
+  .back-button { width: 39px; }
+  .metric-value { font-size: 20px; }
+  .nav-item span { font-size: 8.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+<header class="app-header" aria-label="Navegação do painel">
+  <button class="back-button" type="button" aria-label="Voltar" onclick="if (history.length > 1) history.back()">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg>
+  </button>
+  <h1 class="app-title">BrowseIt Control</h1>
+  <div id="headerActions" class="header-actions hidden">
+    <button class="icon-button" id="refreshBtn" aria-label="Atualizar painel" title="Atualizar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M19 12a7.5 7.5 0 0 0-13.2-4.9L4 9"/><path d="M4 17v-5h5"/><path d="M5 12a7.5 7.5 0 0 0 13.2 4.9L20 15"/></svg>
+    </button>
+    <button class="icon-button" id="logoutBtn" aria-label="Terminar sessão" title="Terminar sessão">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6.5A2.5 2.5 0 0 0 4 7.5v9A2.5 2.5 0 0 0 6.5 19H10"/><path d="M14 8l4 4-4 4M18 12H9"/></svg>
+    </button>
+  </div>
+</header>
+<main id="mainScroll" class="main-scroll body-area">
+  <div class="content">
+    <section id="loginPanel" class="panel login">
+      <h1>Acesso administrativo</h1>
+      <p>Área restrita da comunidade BrowseIt.</p>
+      <div class="field"><label for="workerUrl">Endereço do serviço</label><input id="workerUrl" value="https://browseit-community.browseit-community.workers.dev" autocomplete="url" inputmode="url"></div>
+      <div class="field"><label for="adminKey">Chave de acesso</label><input id="adminKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Introduz a chave"></div>
+      <button id="loginBtn" class="primary-button" style="width:100%">Entrar</button>
+      <div id="loginMessage" class="message" role="status" aria-live="polite"></div>
+      <p class="notice">A sessão administrativa termina automaticamente após oito horas.</p>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <section id="overviewTab">
+        <div class="page-heading"><div><h1>Visão geral</h1><p>Resumo da atividade da comunidade BrowseIt.</p></div></div>
+        <div class="metric-grid">
+          <div class="metric"><span class="metric-label">Utilizadores</span><b class="metric-value" id="metricUsers">—</b><span class="metric-foot">Contas registadas</span></div>
+          <div class="metric"><span class="metric-label">Publicações</span><b class="metric-value" id="metricPosts">—</b><span class="metric-foot">Posts publicados</span></div>
+          <div class="metric"><span class="metric-label">Ativos hoje</span><b class="metric-value" id="metricDau">—</b><span class="metric-foot">Utilizadores ativos</span></div>
+          <div class="metric"><span class="metric-label">Estado do serviço</span><b class="metric-value online">Online</b><span class="metric-foot">Worker Community</span></div>
+        </div>
+        <div class="panel chart-panel">
+          <div class="panel-title-row"><div><h2 class="section-title">Utilizadores ativos por dia</h2><div class="section-subtitle">Atividade registada · últimos 30 dias</div></div><span class="status active"><i class="status-dot"></i> Atividade</span></div>
+          <canvas id="activityChart" class="chart" aria-label="Gráfico de utilizadores ativos por dia"></canvas>
+          <div class="chart-legend"><span class="legend-dot"></span> Utilizadores ativos</div>
+        </div>
+      </section>
+
+      <section id="reportsTab" class="hidden">
+        <div class="page-heading"><div><h1>Relatórios</h1><p>Alcance, interação e atividade da comunidade.</p></div></div>
+        <div class="metric-grid">
+          <div class="metric"><span class="metric-label">Visualizações · 30 dias</span><b class="metric-value" id="reportViews">—</b><span class="metric-foot">Visualizações recentes</span></div>
+          <div class="metric"><span class="metric-label">Gostos</span><b class="metric-value" id="reportLikes">—</b><span class="metric-foot">Interações recebidas</span></div>
+          <div class="metric"><span class="metric-label">Comentários</span><b class="metric-value" id="reportComments">—</b><span class="metric-foot">Conversas iniciadas</span></div>
+          <div class="metric"><span class="metric-label">Visualizações acumuladas</span><b class="metric-value" id="reportLifetimeViews">—</b><span class="metric-foot">Total registado</span></div>
+        </div>
+        <div class="chart-grid">
+          <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Autores com maior alcance</h2><div class="section-subtitle">Por visualizações</div></div></div><canvas id="topAuthorsChart" class="chart chart-small" aria-label="Gráfico de autores com maior alcance"></canvas></div>
+          <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Publicações por categoria</h2><div class="section-subtitle">Distribuição por categoria</div></div></div><canvas id="categoriesChart" class="chart chart-small" aria-label="Gráfico de publicações por categoria"></canvas></div>
+        </div>
+        <div class="layout">
+          <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Autores com maior alcance</h2><div class="section-subtitle">Desempenho das publicações</div></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Autor</th><th>Posts</th><th>Visualizações</th><th>Gostos</th></tr></thead><tbody id="topAuthorsRows"><tr><td colspan="4" class="muted">Sem dados.</td></tr></tbody></table></div></div>
+          <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Categorias publicadas</h2><div class="section-subtitle">Volume de conteúdo</div></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Categoria</th><th>Publicações</th></tr></thead><tbody id="categoriesRows"><tr><td colspan="2" class="muted">Sem dados.</td></tr></tbody></table></div></div>
+        </div>
+        <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Registo de recompensas</h2><div class="section-subtitle">Valores agrupados por registo</div></div></div><canvas id="rewardsChart" class="chart chart-small" aria-label="Gráfico de valores registados em recompensas"></canvas><p class="notice">Valores registados para controlo interno. Não representam pagamentos efetuados.</p><div class="table-wrap" style="margin-top:12px"><table class="table"><thead><tr><th>Moeda</th><th>Estado</th><th>Registos</th><th>Valor</th></tr></thead><tbody id="rewardRows"><tr><td colspan="4" class="muted">Sem registos de recompensas.</td></tr></tbody></table></div></div>
+        <div id="reportsMessage" class="message"></div>
+      </section>
+
+      <section id="usersTab" class="hidden">
+        <div class="page-heading"><div><h1>Utilizadores</h1><p>Pesquisa, verificação e gestão de contas.</p></div></div>
+        <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Gestão de utilizadores</h2><div class="section-subtitle">Estado, verificação e monetização</div></div></div><div class="toolbar"><input id="userSearch" class="search" placeholder="Pesquisar email ou nome"><button id="searchUsersBtn" class="primary-button">Pesquisar</button></div><div class="table-wrap"><table class="table"><thead><tr><th>Conta</th><th>Função</th><th>Publicações</th><th>Seguidores</th><th>Estado</th><th>Verificação</th><th>Monetização</th><th>Ações</th></tr></thead><tbody id="usersRows"><tr><td colspan="8" class="muted">Carrega os utilizadores.</td></tr></tbody></table></div><div id="usersMessage" class="message"></div></div>
+      </section>
+
+      <section id="postsTab" class="hidden">
+        <div class="page-heading"><div><h1>Publicações</h1><p>Cria artigos e adiciona jogos ao catálogo do BrowseIt.</p></div></div>
+        <div class="panel">
+          <div class="panel-title-row"><div><h2 class="section-title">Publicar artigo ou jogo</h2><div class="section-subtitle">O conteúdo fica disponível na comunidade após publicação.</div></div></div>
+          <p class="notice" style="margin:0 0 12px">Os artigos entram no feed de notícias. Os jogos ficam disponíveis no catálogo de Jogos do BrowseIt depois de publicados.</p>
+          <div class="field"><label for="adminPostType">O que vais publicar?</label><select id="adminPostType"><option value="article">Artigo</option><option value="game">Jogo para o catálogo</option></select></div>
+          <div class="field"><label id="adminPostTitleLabel" for="adminPostTitle">Título do artigo</label><input id="adminPostTitle" maxlength="180" placeholder="Título da publicação" required></div>
+          <div id="adminArticleFields"><div class="split"><div class="field"><label for="adminPostCategory">Categoria do artigo</label><select id="adminPostCategory"><option>Geral</option><option>África</option><option>Mundo</option><option>Angola</option><option>Tecnologia</option><option>Ciência</option><option>Negócios</option><option>Economia</option><option>Política</option><option>Sociedade</option><option>Educação</option><option>Saúde</option><option>Desporto</option><option>Futebol</option><option>Cultura</option><option>Entretenimento</option><option>Viagens</option><option>Opinião</option><option>Comunicados</option></select></div><div class="field"><label for="adminPostTags">Hashtags</label><input id="adminPostTags" maxlength="500" placeholder="#BrowseIt, #Tecnologia"></div></div></div>
+          <div id="adminGameFields" class="hidden"><div class="split"><div class="field"><label for="adminGameCategory">Categoria do jogo</label><select id="adminGameCategory"><option value="arcade">Arcade</option><option value="puzzle">Puzzle</option><option value="strategy">Estratégia</option><option value="sports">Desporto</option><option value="word">Palavras</option><option value="adventure">Aventura</option><option value="casual">Casual</option></select></div><div class="field"><label for="adminGameUrl">Link para abrir o jogo (HTTPS)</label><input id="adminGameUrl" type="url" inputmode="url" placeholder="https://exemplo.com/jogo" autocomplete="url"></div></div><p class="notice" style="margin:0 0 12px">O link deve abrir diretamente o jogo numa página HTTPS. O BrowseIt apresenta o título, a imagem e a descrição no catálogo e abre este endereço quando o utilizador toca em “Jogar online”.</p></div>
+          <div class="field"><label for="adminPostSummary">Resumo curto</label><textarea id="adminPostSummary" rows="2" maxlength="500" placeholder="Resumo apresentado no cartão"></textarea></div>
+          <div class="field"><label id="adminPostContentLabel" for="adminPostContent">Conteúdo do artigo</label><textarea id="adminPostContent" rows="8" maxlength="30000" placeholder="Escreve o artigo. Markdown simples é aceite." required></textarea></div>
+          <div class="field"><label for="adminPostImageUrl">Imagem de capa por link (HTTPS)</label><input id="adminPostImageUrl" type="url" inputmode="url" placeholder="https://exemplo.com/capa.jpg" autocomplete="url"></div>
+          <div class="field"><label for="adminPostImageFile">Ou carregar a imagem de capa</label><input id="adminPostImageFile" type="file" accept="image/jpeg,image/png,image/webp"><span class="notice">JPEG, PNG ou WebP · máximo 1 MB. Quando selecionares um ficheiro, ele substitui o link da imagem.</span></div>
+          <img id="adminPostImagePreview" class="hidden image-preview" alt="Pré-visualização da imagem de capa">
+          <div class="form-actions"><button id="createAdminPostBtn" class="primary-button">Publicar artigo</button></div><div id="createPostMessage" class="message" role="status" aria-live="polite"></div>
+        </div>
+        <div class="panel" style="margin-top:14px"><div class="panel-title-row"><div><h2 class="section-title">Artigos e jogos publicados</h2><div class="section-subtitle">Conteúdo disponível na comunidade</div></div></div><div class="toolbar"><input id="postSearch" class="search" placeholder="Pesquisar título ou autor"><button id="searchPostsBtn" class="primary-button">Pesquisar</button></div><div class="table-wrap"><table class="table"><thead><tr><th>Publicação</th><th>Autor</th><th>Estado</th><th>Visualizações</th><th>Gostos</th><th>Ação</th></tr></thead><tbody id="postsRows"><tr><td colspan="6" class="muted">Carrega as publicações.</td></tr></tbody></table></div><div id="postsMessage" class="message"></div></div>
+      </section>
+
+      <section id="notificationsTab" class="hidden">
+        <div class="page-heading"><div><h1>Notificações</h1><p>Envia uma mensagem aos utilizadores do BrowseIt.</p></div></div>
+        <div class="panel"><div class="panel-title-row"><div><h2 class="section-title">Enviar notificação</h2><div class="section-subtitle">Escolhe o destinatário e prepara a mensagem.</div></div></div><div class="field"><label for="noticeTarget">Destinatário</label><select id="noticeTarget"><option value="">Todos os utilizadores ativos</option></select></div><div class="field"><label for="noticeCategory">Categoria</label><select id="noticeCategory"><option value="general">Geral</option><option value="security">Segurança</option><option value="account">Conta</option><option value="community">Comunidade</option><option value="monetization">Monetização</option></select></div><div class="field"><label for="noticeTitle">Título</label><input id="noticeTitle" maxlength="100" placeholder="Título da notificação"></div><div class="field"><label for="noticeBody">Mensagem</label><textarea id="noticeBody" rows="4" maxlength="2000" placeholder="Escreve a mensagem"></textarea></div><div class="form-actions"><button id="sendNoticeBtn" class="primary-button">Enviar notificação</button></div><div id="noticeMessage" class="message"></div></div>
+      </section>
+    </section>
+  </div>
+</main>
+
+<nav id="bottomNav" class="bottom-nav hidden" aria-label="Navegação administrativa">
+  <div class="bottom-nav-inner">
+    <button class="nav-item active" data-tab="overview" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 10.5 8.5-7 8.5 7"/><path d="M5.5 9.5v9.7A1.8 1.8 0 0 0 7.3 21h9.4a1.8 1.8 0 0 0 1.8-1.8V9.5"/><path d="M9.2 21v-6.3h5.6V21"/></svg>
+      <span>Dashboard</span>
+    </button>
+    <button class="nav-item" data-tab="reports">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5V20"/><path d="M8 16v-3M12 16V8M16 16v-5M3 20h18"/></svg>
+      <span>Relatórios</span>
+    </button>
+    <button class="nav-item" data-tab="users">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.5-3.1 2.3-4.7 5.5-4.7s5 1.6 5.5 4.7"/><path d="M16 5.2a3 3 0 0 1 0 5.8M17 14.5c2.1.4 3.3 1.9 3.6 4.5"/></svg>
+      <span>Utilizadores</span>
+    </button>
+    <button class="nav-item" data-tab="posts">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l5 5v12H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z"/><path d="M14 3.8v5h5M9 13h6M9 16.5h6"/></svg>
+      <span>Publicações</span>
+    </button>
+    <button class="nav-item" data-tab="notifications">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-2.5 7.5-2.5 9h17C20.5 16.5 18 16 18 9Z"/><path d="M10 21h4"/></svg>
+      <span>Notificações</span>
+    </button>
+  </div>
+</nav>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let base = 'https://browseit-community.browseit-community.workers.dev';
+  const SESSION_KEY = 'browseit_admin_token';
+  function readSessionToken() { try { return window.sessionStorage.getItem(SESSION_KEY) || ''; } catch (_) { return ''; } }
+  function writeSessionToken(value) { try { window.sessionStorage.setItem(SESSION_KEY, value); } catch (_) {} }
+  function clearSessionToken() { try { window.sessionStorage.removeItem(SESSION_KEY); } catch (_) {} }
+  let token = readSessionToken();
+  let overviewDaily = [];
+  let reportsCache = null;
+  let activeTab = 'overview';
+  const fmt = (n) => Number(n || 0).toLocaleString('pt-PT');
+
+  async function api(path, options={}) {
+    const response = await fetch(base + path, {
+      ...options,
+      headers: {
+        'Accept':'application/json',
+        ...(token ? {'Authorization':'Bearer '+token} : {}),
+        ...(options.headers || {})
+      }
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || 'Pedido recusado (' + response.status + ').');
+    return body;
+  }
+
+  function showDashboard() {
+    $('loginPanel').classList.add('hidden');
+    $('dashboard').classList.remove('hidden');
+    $('headerActions').classList.remove('hidden');
+    $('bottomNav').classList.remove('hidden');
+  }
+  function showLogin(message='') {
+    $('loginPanel').classList.remove('hidden');
+    $('dashboard').classList.add('hidden');
+    $('headerActions').classList.add('hidden');
+    $('bottomNav').classList.add('hidden');
+    $('loginMessage').textContent = message;
+    $('adminKey').value = '';
+  }
+
+  async function login() {
+    base = $('workerUrl').value.trim().replace(/\/$/,'');
+    const accessKey = $('adminKey').value;
+    $('adminKey').value = '';
+    if (!base || !/^https:\/\//i.test(base)) {
+      $('loginMessage').textContent = 'Introduz um endereço HTTPS válido para o serviço.';
+      return;
+    }
+    if (!accessKey) {
+      $('loginMessage').textContent = 'Introduz a chave de acesso.';
+      return;
+    }
+    $('loginBtn').disabled = true;
+    $('loginMessage').textContent = 'A validar acesso…';
+    try {
+      const result = await fetch(base + '/api/v1/admin/login', {
+        method:'POST',
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body:JSON.stringify({key:accessKey})
+      });
+      const body = await result.json().catch(() => ({}));
+      if (!result.ok) throw new Error(body.error || 'Falha no acesso administrativo.');
+      token = body.adminToken || '';
+      if (!token) throw new Error('O serviço não devolveu uma sessão administrativa.');
+      writeSessionToken(token);
+      showDashboard();
+      await refreshAll();
+    } catch (error) {
+      showLogin(error.message);
+    } finally {
+      $('loginBtn').disabled = false;
+    }
+  }
+
+  function canvasSetup(canvas) {
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(280, rect.width || canvas.clientWidth || 280);
+    const height = Math.max(170, rect.height || canvas.clientHeight || 170);
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    return {ctx,width,height};
+  }
+
+  function drawActivityChart(rows) {
+    const canvas = $('activityChart');
+    const setup = canvasSetup(canvas);
+    if (!setup) return;
+    const {ctx,width,height} = setup;
+    const values = (Array.isArray(rows) ? rows : []).map(row => Math.max(0, Number(row.active) || 0));
+    const left = 42, right = 12, top = 14, bottom = 30;
+    const plotW = width - left - right;
+    const plotH = height - top - bottom;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = '#a7a7a7';
+    ctx.strokeStyle = '#3a3a3a';
+    ctx.lineWidth = 1;
+    if (values.length < 2) {
+      ctx.textAlign = 'center';
+      ctx.fillText('Ainda não existem dados suficientes para apresentar a atividade.', width / 2, height / 2);
+      return;
+    }
+    const maxValue = Math.max(1, ...values);
+    const ceiling = Math.ceil(maxValue / 4) * 4 || 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = top + plotH * i / 4;
+      const tick = Math.round(ceiling * (1 - i / 4));
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(width - right, y);
+      ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(fmt(tick), left - 9, y + 4);
+    }
+    const points = values.map((value, index) => ({
+      x: left + plotW * index / (values.length - 1),
+      y: top + plotH - (value / ceiling) * plotH
+    }));
+    ctx.beginPath();
+    points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+    ctx.strokeStyle = '#26b6a6';
+    ctx.lineWidth = 2.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    const lastPoint = points[points.length - 1];
+    ctx.beginPath();
+    ctx.arc(lastPoint.x, lastPoint.y, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#26b6a6';
+    ctx.fill();
+    ctx.fillStyle = '#a7a7a7';
+    ctx.textAlign = 'left';
+    ctx.fillText('30 dias atrás', left, height - 7);
+    ctx.textAlign = 'right';
+    ctx.fillText('Mais recente', width - right, height - 7);
+  }
+
+  function drawHorizontalBarChart(canvasId, rows, labelFn, valueFn, emptyText='Sem dados disponíveis.') {
+    const setup = canvasSetup($(canvasId));
+    if (!setup) return;
+    const {ctx,width,height} = setup;
+    const entries = (Array.isArray(rows) ? rows : []).slice(0, 6).map(row => ({
+      label: String(labelFn(row) || '—'),
+      value: Math.max(0, Number(valueFn(row)) || 0)
+    }));
+    if (!entries.length) {
+      ctx.fillStyle = '#a7a7a7';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(emptyText, width / 2, height / 2);
+      return;
+    }
+    const labelWidth = Math.min(112, Math.max(78, width * .28));
+    const valueWidth = 42;
+    const barLeft = labelWidth + 10;
+    const barRight = width - valueWidth - 9;
+    const barWidth = Math.max(30, barRight - barLeft);
+    const max = Math.max(1, ...entries.map(entry => entry.value));
+    const rowHeight = (height - 12) / entries.length;
+    ctx.font = '11px system-ui, sans-serif';
+    entries.forEach((entry, index) => {
+      const y = 6 + index * rowHeight;
+      const barY = y + rowHeight * .34;
+      const barH = Math.min(13, rowHeight * .34);
+      const label = entry.label.length > 15 ? entry.label.slice(0, 14) + '…' : entry.label;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#c9c9c9';
+      ctx.fillText(label, 0, y + rowHeight * .28 + 3);
+      ctx.fillStyle = '#353535';
+      ctx.beginPath();
+      ctx.roundRect(barLeft, barY, barWidth, barH, 6);
+      ctx.fill();
+      const fillW = Math.max(entry.value > 0 ? 3 : 0, barWidth * entry.value / max);
+      ctx.fillStyle = '#26b6a6';
+      ctx.beginPath();
+      ctx.roundRect(barLeft, barY, fillW, barH, 6);
+      ctx.fill();
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#d6d6d6';
+      ctx.fillText(fmt(entry.value), width, y + rowHeight * .28 + 3);
+    });
+  }
+
+  function drawReportsCharts(reports) {
+    const data = reports || {};
+    drawHorizontalBarChart(
+      'topAuthorsChart', data.topAuthors,
+      row => row.display_name || 'Utilizador',
+      row => row.views,
+      'Ainda não existem autores com dados.'
+    );
+    drawHorizontalBarChart(
+      'categoriesChart', data.categories,
+      row => row.category || 'Geral',
+      row => row.posts,
+      'Ainda não existem categorias.'
+    );
+    drawHorizontalBarChart(
+      'rewardsChart', data.rewardLedger,
+      row => `${row.currency || '—'} · ${row.status || '—'}`,
+      row => Number(row.amount_minor || 0) / 100,
+      'Ainda não existem registos de recompensas.'
+    );
+  }
+
+  async function loadOverview() {
+    const result = await api('/api/v1/admin/overview');
+    const data = result.overview || {};
+    $('metricUsers').textContent = fmt(data.users);
+    $('metricPosts').textContent = fmt(data.posts);
+    $('metricDau').textContent = fmt(data.dau);
+    overviewDaily = Array.isArray(data.daily) ? data.daily : [];
+    drawActivityChart(overviewDaily);
+  }
+
+  async function loadReports() {
+    const result = await api('/api/v1/admin/reports');
+    const reports = result.reports || {};
+    reportsCache = reports;
+    $('reportViews').textContent = fmt(reports.viewsLast30Days);
+    $('reportLikes').textContent = fmt(reports.likes);
+    $('reportComments').textContent = fmt(reports.comments);
+    $('reportLifetimeViews').textContent = fmt(reports.lifetimeViews);
+    $('topAuthorsRows').innerHTML = (reports.topAuthors || []).map(row =>
+      `<tr><td><span class="table-name">${escapeHtml(row.display_name || 'Utilizador')}</span></td><td>${fmt(row.posts)}</td><td>${fmt(row.views)}</td><td>${fmt(row.likes)}</td></tr>`
+    ).join('') || '<tr><td colspan="4" class="muted">Ainda sem publicações.</td></tr>';
+    $('categoriesRows').innerHTML = (reports.categories || []).map(row =>
+      `<tr><td>${escapeHtml(row.category || 'Geral')}</td><td>${fmt(row.posts)}</td></tr>`
+    ).join('') || '<tr><td colspan="2" class="muted">Sem categorias.</td></tr>';
+    $('rewardRows').innerHTML = (reports.rewardLedger || []).map(row => {
+      const amount = (Number(row.amount_minor || 0) / 100).toLocaleString('pt-PT', {minimumFractionDigits:2, maximumFractionDigits:2});
+      return `<tr><td>${escapeHtml(row.currency || '—')}</td><td>${escapeHtml(row.status || '—')}</td><td>${fmt(row.entries)}</td><td>${amount}</td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="muted">Nenhum valor registado.</td></tr>';
+    drawReportsCharts(reports);
+  }
+
+  async function loadUsers() {
+    const query = encodeURIComponent($('userSearch').value.trim());
+    const data = await api('/api/v1/admin/users?q=' + query);
+    const rows = data.users || [];
+    $('usersRows').innerHTML = rows.map(user => {
+      const disabled = user.status === 'disabled';
+      const eligible = Number(user.monetization_enabled || user.monetizationEnabled || 0) === 1;
+      const verification = user.verification_status || 'incomplete';
+      const verificationLabel = verification === 'verified' ? 'Verificada' : verification === 'submitted' ? 'Em análise' : verification === 'rejected' ? 'Recusada' : 'Incompleta';
+      return `<tr>
+        <td><span class="table-name">${escapeHtml(user.display_name || '')}</span><div class="table-sub">${escapeHtml(user.email || '')}</div></td>
+        <td>${escapeHtml(user.role || '')}</td>
+        <td>${fmt(user.posts)}</td>
+        <td>${fmt(user.followers)}</td>
+        <td><span class="status ${disabled ? 'disabled' : 'active'}"><i class="status-dot"></i>${disabled ? 'Bloqueado' : 'Ativo'}</span></td>
+        <td><span class="status ${verification === 'verified' ? 'active' : 'disabled'}">${verificationLabel}</span>${user.legal_name ? `<div class="table-sub">${escapeHtml(user.legal_name)} · ${escapeHtml(user.date_of_birth || '')}</div>` : ''}${verification === 'submitted' ? `<div class="actions" style="margin-top:7px"><button class="secondary-button" data-verify="${escapeHtml(user.id)}" data-verification="verified">Aprovar</button><button class="danger-button" data-verify="${escapeHtml(user.id)}" data-verification="rejected">Rejeitar</button></div>` : ''}</td>
+        <td><button class="${eligible ? 'secondary-button' : 'danger-button'}" data-monetize="${escapeHtml(user.id)}" data-enabled="${eligible ? '0' : '1'}">${eligible ? 'Desativar' : 'Ativar'}</button></td>
+        <td><button class="${disabled ? 'secondary-button' : 'danger-button'}" data-user="${escapeHtml(user.id)}" data-status="${disabled ? 'active' : 'disabled'}">${disabled ? 'Desbloquear' : 'Bloquear'}</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" class="muted">Nenhum utilizador encontrado.</td></tr>';
+
+    document.querySelectorAll('[data-user]').forEach(button => button.addEventListener('click', () => changeStatus(button.dataset.user, button.dataset.status, button)));
+    document.querySelectorAll('[data-monetize]').forEach(button => button.addEventListener('click', () => changeMonetization(button.dataset.monetize, button.dataset.enabled === '1', button)));
+    document.querySelectorAll('[data-verify]').forEach(button => button.addEventListener('click', () => verifyUser(button.dataset.verify, button.dataset.verification, button)));
+
+    const select = $('noticeTarget');
+    const previous = select.value;
+    select.innerHTML = '<option value="">Todos os utilizadores ativos</option>' + rows
+      .filter(user => user.status === 'active')
+      .map(user => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.display_name || user.email)}</option>`)
+      .join('');
+    select.value = previous;
+  }
+
+  async function changeStatus(userId, status, button) {
+    button.disabled = true;
+    try {
+      await api('/api/v1/admin/users', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({userId,status})});
+      $('usersMessage').textContent = 'Estado atualizado.';
+      await Promise.all([loadUsers(), loadOverview()]);
+    } catch (error) {
+      $('usersMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function verifyUser(userId, status, button) {
+    button.disabled = true;
+    try {
+      await api('/api/v1/admin/users/' + encodeURIComponent(userId) + '/verification', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status})});
+      $('usersMessage').textContent = status === 'verified' ? 'Identidade aprovada.' : 'Verificação rejeitada.';
+      await loadUsers();
+    } catch (error) {
+      $('usersMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function changeMonetization(userId, enabled, button) {
+    button.disabled = true;
+    try {
+      await api('/api/v1/admin/users/' + encodeURIComponent(userId) + '/monetization', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled})});
+      $('usersMessage').textContent = enabled ? 'Acesso à monetização ativado.' : 'Acesso à monetização desativado.';
+      await loadUsers();
+    } catch (error) {
+      $('usersMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function isHttpsUrl(value) {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function fileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Não foi possível ler a imagem selecionada.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function updatePostTypeFields() {
+    const isGame = $('adminPostType').value === 'game';
+    $('adminGameFields').classList.toggle('hidden', !isGame);
+    $('adminArticleFields').classList.toggle('hidden', isGame);
+    $('adminPostTitleLabel').textContent = isGame ? 'Nome do jogo' : 'Título do artigo';
+    $('adminPostTitle').placeholder = isGame ? 'Nome apresentado no catálogo de jogos' : 'Título da publicação';
+    $('adminPostContentLabel').textContent = isGame ? 'Descrição completa do jogo' : 'Conteúdo do artigo';
+    $('adminPostContent').placeholder = isGame ? 'Explica o objetivo, os controlos e como jogar.' : 'Escreve o artigo. Markdown simples é aceite.';
+    $('createAdminPostBtn').textContent = isGame ? 'Publicar jogo no catálogo' : 'Publicar artigo';
+  }
+
+  function clearPostImage() {
+    $('adminPostImageFile').value = '';
+    $('adminPostImageUrl').value = '';
+    $('adminPostImagePreview').removeAttribute('src');
+    $('adminPostImagePreview').classList.add('hidden');
+  }
+
+  async function createAdminPost() {
+    const button = $('createAdminPostBtn');
+    button.disabled = true;
+    $('createPostMessage').textContent = 'A preparar publicação…';
+    try {
+      const postType = $('adminPostType').value === 'game' ? 'game' : 'article';
+      const title = $('adminPostTitle').value.trim();
+      const content = $('adminPostContent').value.trim();
+      const summary = $('adminPostSummary').value.trim();
+      if (!title) throw new Error('Indica o título.');
+      if (!content) throw new Error(postType === 'game' ? 'Escreve a descrição do jogo.' : 'Escreve o conteúdo do artigo.');
+      const gameUrl = $('adminGameUrl').value.trim();
+      if (postType === 'game' && !isHttpsUrl(gameUrl)) throw new Error('O jogo precisa de um link HTTPS válido.');
+      const imageUrl = $('adminPostImageUrl').value.trim();
+      if (imageUrl && !isHttpsUrl(imageUrl)) throw new Error('O link da imagem tem de ser HTTPS.');
+      const imageFile = $('adminPostImageFile').files[0];
+      let uploadedImage = '';
+      if (imageFile) {
+        if (!['image/jpeg','image/png','image/webp'].includes(imageFile.type)) throw new Error('Formato inválido. Usa JPEG, PNG ou WebP.');
+        if (imageFile.size <= 0 || imageFile.size > 1024 * 1024) throw new Error('A imagem tem de ter até 1 MB.');
+        uploadedImage = await fileAsDataUrl(imageFile);
+      }
+      const tags = $('adminPostTags').value.split(/[ ,;]+/).map(value => value.trim().replace(/^#/, '')).filter(Boolean).slice(0, 12);
+      const body = {
+        postType, title, summary, content, tags,
+        category:$('adminPostCategory').value,
+        gameCategory:$('adminGameCategory').value,
+        imageUrl:uploadedImage ? '' : imageUrl,
+        uploadedImage,
+        gameUrl:postType === 'game' ? gameUrl : ''
+      };
+      $('createPostMessage').textContent = 'A enviar para o BrowseIt…';
+      await api('/api/v1/admin/posts', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      $('createPostMessage').textContent = postType === 'game' ? 'Jogo publicado. Já está disponível no catálogo do BrowseIt.' : 'Artigo publicado no feed.';
+      $('adminPostTitle').value = '';
+      $('adminPostSummary').value = '';
+      $('adminPostContent').value = '';
+      $('adminPostTags').value = '';
+      $('adminGameUrl').value = '';
+      clearPostImage();
+      $('postSearch').value = '';
+      await Promise.all([loadPosts(), loadOverview(), loadReports()]);
+    } catch (error) {
+      $('createPostMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function loadPosts() {
+    const query = encodeURIComponent($('postSearch').value.trim());
+    const data = await api('/api/v1/admin/posts?q=' + query);
+    const rows = data.posts || [];
+    $('postsRows').innerHTML = rows.map(post => {
+      const type = post.post_type === 'game' ? 'Jogo' : 'Artigo';
+      const cover = isHttpsUrl(post.image_url) ? `<br><img src="${escapeHtml(post.image_url)}" alt="" loading="lazy" style="width:56px;height:40px;object-fit:cover;border-radius:7px;margin-top:5px">` : '';
+      const game = isHttpsUrl(post.game_url) ? `<br><a href="${escapeHtml(post.game_url)}" target="_blank" rel="noopener noreferrer">Abrir jogo</a>` : '';
+      return `<tr><td><span class="table-name">${escapeHtml(post.title || 'Sem título')}</span><div class="table-sub">${type} · ${escapeHtml(post.category || 'Geral')} · ${escapeHtml(post.visibility || 'public')}</div>${cover}${game}</td><td>${escapeHtml(post.author_name || 'Utilizador')}</td><td><span class="status ${post.status === 'published' ? 'active' : 'disabled'}">${escapeHtml(post.status || '')}</span></td><td>${fmt(post.view_count)}</td><td>${fmt(post.like_count)}</td><td><button class="danger-button" data-delete-post="${escapeHtml(post.id)}">Eliminar</button></td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="muted">Nenhuma publicação encontrada.</td></tr>';
+    document.querySelectorAll('[data-delete-post]').forEach(button => button.addEventListener('click', () => deletePost(button.dataset.deletePost, button)));
+  }
+
+  async function deletePost(postId, button) {
+    if (!confirm('Eliminar esta publicação? Ela deixará de aparecer no feed.')) return;
+    button.disabled = true;
+    try {
+      await api('/api/v1/admin/posts/' + encodeURIComponent(postId), {method:'DELETE'});
+      $('postsMessage').textContent = 'Publicação eliminada.';
+      await Promise.all([loadPosts(), loadOverview()]);
+    } catch (error) {
+      $('postsMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function sendNotice() {
+    const button = $('sendNoticeBtn');
+    button.disabled = true;
+    $('noticeMessage').textContent = 'A enviar…';
+    try {
+      const result = await api('/api/v1/admin/notifications', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          userId:$('noticeTarget').value || undefined,
+          title:$('noticeTitle').value,
+          body:$('noticeBody').value,
+          category:$('noticeCategory').value
+        })
+      });
+      $('noticeMessage').textContent = `Notificação enviada para ${fmt(result.sent)} conta(s).`;
+      $('noticeTitle').value = '';
+      $('noticeBody').value = '';
+    } catch (error) {
+      $('noticeMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    })[char]);
+  }
+
+  function setActiveTab(name) {
+    if (!['overview','reports','users','posts','notifications'].includes(name)) return;
+    if (name === activeTab) return;
+    activeTab = name;
+    const mainScroll = $('mainScroll');
+    if (mainScroll) mainScroll.scrollTop = 0;
+    document.querySelectorAll('[data-tab]').forEach(button => {
+      const active = button.dataset.tab === name;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    ['overview','reports','users','posts','notifications'].forEach(tab => {
+      $(tab + 'Tab').classList.toggle('hidden', tab !== name);
+    });
+    if (name === 'overview') loadOverview().catch(error => $('loginMessage').textContent = error.message);
+    if (name === 'users') loadUsers().catch(error => $('usersMessage').textContent = error.message);
+    if (name === 'posts') loadPosts().catch(error => $('postsMessage').textContent = error.message);
+    if (name === 'reports') loadReports().catch(error => $('reportsMessage').textContent = error.message);
+  }
+
+  async function refreshAll() {
+    try {
+      await Promise.all([loadOverview(), loadUsers(), loadReports()]);
+      if (activeTab === 'posts') await loadPosts();
+    } catch (error) {
+      if (/401|403|sessão|administrador/i.test(error.message)) {
+        token = '';
+        clearSessionToken();
+        showLogin(error.message);
+      } else {
+        const target = activeTab === 'reports' ? $('reportsMessage') : activeTab === 'users' ? $('usersMessage') : $('loginMessage');
+        target.textContent = error.message;
+      }
+    }
+  }
+
+  function redrawCachedCharts() {
+    if ($('dashboard').classList.contains('hidden')) return;
+    if (!$('overviewTab').classList.contains('hidden')) drawActivityChart(overviewDaily);
+    if (reportsCache && !$('reportsTab').classList.contains('hidden')) drawReportsCharts(reportsCache);
+  }
+
+  $('loginBtn').addEventListener('click', login);
+  $('adminKey').addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
+  $('refreshBtn').addEventListener('click', refreshAll);
+  $('logoutBtn').addEventListener('click', async () => {
+    try { await api('/api/v1/admin/logout', {method:'POST'}); } catch (_) {}
+    token = '';
+    clearSessionToken();
+    showLogin();
+  });
+  $('searchUsersBtn').addEventListener('click', () => loadUsers().catch(error => $('usersMessage').textContent = error.message));
+  $('userSearch').addEventListener('keydown', event => { if (event.key === 'Enter') loadUsers().catch(error => $('usersMessage').textContent = error.message); });
+  $('sendNoticeBtn').addEventListener('click', sendNotice);
+  $('createAdminPostBtn').addEventListener('click', createAdminPost);
+  $('adminPostType').addEventListener('change', updatePostTypeFields);
+
+  $('adminPostImageFile').addEventListener('change', async () => {
+    const file = $('adminPostImageFile').files[0];
+    const preview = $('adminPostImagePreview');
+    if (!file) {
+      preview.removeAttribute('src');
+      preview.classList.add('hidden');
+      return;
+    }
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size <= 0 || file.size > 1024 * 1024) {
+      $('createPostMessage').textContent = 'Imagem inválida: usa JPEG, PNG ou WebP até 1 MB.';
+      $('adminPostImageFile').value = '';
+      preview.classList.add('hidden');
+      return;
+    }
+    try {
+      preview.src = await fileAsDataUrl(file);
+      preview.classList.remove('hidden');
+      $('adminPostImageUrl').value = '';
+      $('createPostMessage').textContent = '';
+    } catch (error) {
+      $('createPostMessage').textContent = error.message;
+    }
+  });
+
+  $('adminPostImageUrl').addEventListener('input', () => {
+    const value = $('adminPostImageUrl').value.trim();
+    const preview = $('adminPostImagePreview');
+    if (value) {
+      $('adminPostImageFile').value = '';
+      if (isHttpsUrl(value)) {
+        preview.src = value;
+        preview.classList.remove('hidden');
+      } else {
+        preview.removeAttribute('src');
+        preview.classList.add('hidden');
+      }
+    } else if ($('adminPostImageFile').files.length === 0) {
+      preview.removeAttribute('src');
+      preview.classList.add('hidden');
+    }
+  });
+
+  $('searchPostsBtn').addEventListener('click', () => loadPosts().catch(error => $('postsMessage').textContent = error.message));
+  $('postSearch').addEventListener('keydown', event => { if (event.key === 'Enter') loadPosts().catch(error => $('postsMessage').textContent = error.message); });
+  document.querySelectorAll('.nav-item[data-tab]').forEach(button => button.addEventListener('click', () => setActiveTab(button.dataset.tab)));
+
+  updatePostTypeFields();
+  if (token) {
+    base = $('workerUrl').value.trim().replace(/\/$/, '');
+    showDashboard();
+    refreshAll();
+  } else {
+    showLogin();
+  }
+
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    if (resizeFrame) cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      redrawCachedCharts();
+    });
+  }, {passive:true});
+})();
+</script>
+</body>
+</html>

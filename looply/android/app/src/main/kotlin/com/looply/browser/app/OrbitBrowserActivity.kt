@@ -2285,7 +2285,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 attributes = attributes.apply { y = 0 }
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             }
-            applyModalNavigationBar(dialog, surface)
+            applyModalNavigationBar(dialog, browserModalSurface())
             applyLooplyDialogDim(dialog)
         }
     }
