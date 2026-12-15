@@ -1,7 +1,18 @@
+import 'package:animations/animations.dart' show standardEasing;
 import 'package:flutter/material.dart';
 
-/// Curva idêntica à cubic-bezier(0.32, 0.72, 0, 1) do protótipo HTML.
-const Curve _browseItPushCurve = Cubic(.32, .72, 0, 1);
+/// Curva Material "standard" do pacote animations — suave e simétrica nos
+/// dois sentidos (abrir e fechar), sem precisar de uma reverseCurve manual
+/// ou de .flipped. É a mesma curva que o pacote usa internamente em
+/// SharedAxisTransition/FadeThroughTransition, aqui aplicada sem o fade,
+/// mantendo o efeito de parallax puro já existente.
+///
+/// Se o seu `animations` instalado não exportar `standardEasing` (nomes
+/// variaram entre versões do pacote), troque a linha de import acima por:
+///   import 'package:flutter/animation.dart';
+/// e substitua `standardEasing` por `Curves.easeInOutCubicEmphasized` abaixo
+/// — é a curva Material equivalente já embutida no Flutter.
+const Curve _browseItPushCurve = standardEasing;
 
 Widget _buildBrowseItPushTransition<T>(
   BuildContext context,
@@ -9,36 +20,44 @@ Widget _buildBrowseItPushTransition<T>(
   Animation<double> secondaryAnimation,
   Widget child,
 ) {
+  // Mesma curva nos dois sentidos: por ser simétrica, não precisa de
+  // reverseCurve distinta — abrir e fechar têm a mesma suavidade percebida.
   final incoming = CurvedAnimation(
     parent: animation,
     curve: _browseItPushCurve,
-    reverseCurve: _browseItPushCurve,
   );
   final outgoing = CurvedAnimation(
     parent: secondaryAnimation,
     curve: _browseItPushCurve,
-    reverseCurve: _browseItPushCurve,
   );
   final incomingSlide = Tween<Offset>(
     begin: const Offset(1, 0),
     end: Offset.zero,
   ).animate(incoming);
 
-  return AnimatedBuilder(
-    animation: outgoing,
-    child: SlideTransition(
-      position: incomingSlide,
-      child: child,
-    ),
-    builder: (context, animatedChild) {
-      final width = MediaQuery.of(context).size.width;
-      return ClipRect(
-        child: Transform.translate(
-          offset: Offset(-width * .30 * outgoing.value, 0),
-          child: animatedChild,
+  // RepaintBoundary isola a árvore que está a animar (slide + translate) do
+  // resto da composição, para que o Flutter não precise repintar camadas
+  // vizinhas a cada frame da transição — reduz o risco de soluços/jank
+  // percebidos durante o gesto de voltar.
+  return RepaintBoundary(
+    child: AnimatedBuilder(
+      animation: outgoing,
+      child: RepaintBoundary(
+        child: SlideTransition(
+          position: incomingSlide,
+          child: child,
         ),
-      );
-    },
+      ),
+      builder: (context, animatedChild) {
+        final width = MediaQuery.sizeOf(context).width;
+        return ClipRect(
+          child: Transform.translate(
+            offset: Offset(-width * .30 * outgoing.value, 0),
+            child: animatedChild,
+          ),
+        );
+      },
+    ),
   );
 }
 

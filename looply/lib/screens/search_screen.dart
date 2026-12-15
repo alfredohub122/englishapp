@@ -50,7 +50,6 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
   final Map<String, Future<String?>> _entityPhotoRequests = <String, Future<String?>>{};
   int _requestSequence = 0;
   bool _aiMode = false;
-  bool _aiInternetSearch = false;
   late final AnimationController _searchEntranceController;
   late final Animation<double> _searchEntranceScale;
   late final Animation<double> _searchEntranceFade;
@@ -187,10 +186,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     if (value.isEmpty) return;
     if (_aiMode && !widget.isIncognito) {
       FocusScope.of(context).unfocus();
-      final searchWeb = _aiInternetSearch;
-      setState(() => _aiInternetSearch = false);
       Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(
-        builder: (_) => BrowseItAiScreen(initialQuery: value, initialSearchWeb: searchWeb),
+        builder: (_) => BrowseItAiScreen(initialQuery: value),
       ));
       return;
     }
@@ -209,35 +206,11 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           onSelected: (index) {
             setState(() {
               _aiMode = index == 1;
-              if (!_aiMode) _aiInternetSearch = false;
             });
             _focusNode.requestFocus();
           },
         ),
       ),
-      if (_aiMode) ...[
-        const SizedBox(width: 8),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _aiInternetSearch = !_aiInternetSearch),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeInOutCubic,
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              color: _aiInternetSearch ? accentColor(context).withOpacity(.13) : settingsCardColor(context),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _aiInternetSearch ? accentColor(context).withOpacity(.35) : Colors.transparent),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AppSvgIcon('global', size: 16, color: _aiInternetSearch ? accentColor(context) : muted),
-              const SizedBox(width: 5),
-              Text('Internet', style: TextStyle(color: _aiInternetSearch ? accentColor(context) : text, fontSize: 12, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-        ),
-      ],
     ]),
   );
 
@@ -588,7 +561,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
             child: SizedBox(
               width: 36,
               height: 36,
-              child: Center(child: AppMaterialIcon(AppIcons.x, size: 18, color: muted)),
+              child: Center(child: AppSvgIcon('close-circle', size: 18, color: muted)),
             ),
           ),
         ),
@@ -691,25 +664,33 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
             style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
           ),
         ),
-        M3ESegmentedColumn(
-          color: settingsCardColor(context),
-          outerRadius: 22,
-          innerRadius: 8,
-          gap: 2,
-          padding: EdgeInsets.zero,
-          onTap: (index) => _submitSelectedSearch(queries[index]),
-          children: [
-            for (final query in queries)
-              M3EListItem(
-                leading: AppMaterialIcon(AppIcons.clockCounterClockwise, color: muted, size: 20),
-                headline: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
-                trailing: IconButton(
-                  tooltip: appText('fill_search'),
-                  icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
-                  onPressed: () => _fillText(query),
+        ClipRRect(
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(28),
+            topRight: Radius.circular(28),
+            bottomLeft: Radius.circular(8),
+            bottomRight: Radius.circular(8),
+          ),
+          child: M3ESegmentedColumn(
+            color: settingsCardColor(context),
+            outerRadius: 8,
+            innerRadius: 8,
+            gap: 2,
+            padding: EdgeInsets.zero,
+            onTap: (index) => _submitSelectedSearch(queries[index]),
+            children: [
+              for (final query in queries)
+                M3EListItem(
+                  leading: AppMaterialIcon(AppIcons.clockCounterClockwise, color: muted, size: 20),
+                  headline: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
+                  trailing: IconButton(
+                    tooltip: appText('fill_search'),
+                    icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
+                    onPressed: () => _fillText(query),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -717,25 +698,33 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _suggestionList(Color text, Color muted) {
     if (_suggestions.isEmpty) return const SizedBox.shrink();
-    return M3ESegmentedColumn(
-      color: settingsCardColor(context),
-      outerRadius: 22,
-      innerRadius: 8,
-      gap: 2,
-      padding: EdgeInsets.zero,
-      onTap: (index) => _submitSelectedSearch(_suggestions[index]),
-      children: [
-        for (final suggestion in _suggestions)
-          M3EListItem(
-            leading: _suggestionLeading(suggestion, muted),
-            headline: Text(suggestion, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
-            trailing: _suggestionTrailingPhoto(suggestion) ?? IconButton(
-              tooltip: appText('fill_search'),
-              icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
-              onPressed: () => _fillText(suggestion),
+    return ClipRRect(
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(8),
+        topRight: Radius.circular(8),
+        bottomLeft: Radius.circular(28),
+        bottomRight: Radius.circular(28),
+      ),
+      child: M3ESegmentedColumn(
+        color: settingsCardColor(context),
+        outerRadius: 8,
+        innerRadius: 8,
+        gap: 2,
+        padding: EdgeInsets.zero,
+        onTap: (index) => _submitSelectedSearch(_suggestions[index]),
+        children: [
+          for (final suggestion in _suggestions)
+            M3EListItem(
+              leading: _suggestionLeading(suggestion, muted),
+              headline: Text(suggestion, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
+              trailing: _suggestionTrailingPhoto(suggestion) ?? IconButton(
+                tooltip: appText('fill_search'),
+                icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
+                onPressed: () => _fillText(suggestion),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 

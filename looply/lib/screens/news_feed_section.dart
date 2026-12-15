@@ -143,22 +143,30 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     }
 
     if (_failed) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final reloadButtonBg = isDark ? const Color(0xFFF2F2F2) : const Color(0xFF2A2A2A);
+      final reloadButtonFg = isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF5F5F5);
       return SliverToBoxAdapter(
         child: Container(
           width: double.infinity,
           color: surface,
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
           child: Column(children: [
-            AppSvgIcon('search-engine', size: 25, color: muted),
-            const SizedBox(height: 9),
             Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text('Verifica a ligação ou tenta atualizar o feed.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
             const SizedBox(height: 12),
-            TextButton.icon(
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: reloadButtonBg,
+                foregroundColor: reloadButtonFg,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               onPressed: () { setState(() { _loading = true; _failed = false; }); refresh(); },
-              icon: AppSvgIcon('refresh', size: 22, color: muted),
-              label: Text('Tentar novamente', style: TextStyle(color: text, fontWeight: FontWeight.w500)),
+              child: const Text('Recarregar', style: TextStyle(fontWeight: FontWeight.w500)),
             ),
           ]),
         ),

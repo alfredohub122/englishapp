@@ -34,6 +34,7 @@ class ToolsScreen extends StatefulWidget {
 class _ToolsScreenState extends State<ToolsScreen> {
   bool _searchOpen = false;
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   String _query = '';
   bool _loadingMusic = true;
   List<MediaFileEntry> _music = const <MediaFileEntry>[];
@@ -41,11 +42,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
   bool _filesExpanded = false;
 
   // Mostra uma linha de quatro atalhos antes de expandir a grelha.
-  static const int _filesCollapsedRowSize = 5;
+  static const int _filesCollapsedRowSize = 4;
 
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -98,6 +100,28 @@ class _ToolsScreenState extends State<ToolsScreen> {
     }
   }
 
+  void _openSearch() {
+    setState(() => _searchOpen = true);
+    _searchFocusNode.requestFocus();
+  }
+
+  void _closeSearch() {
+    _searchFocusNode.unfocus();
+    _searchController.clear();
+    setState(() {
+      _searchOpen = false;
+      _query = '';
+    });
+  }
+
+  void _handleBack() {
+    if (_searchOpen) {
+      _closeSearch();
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final bg = pageBg(context);
@@ -105,66 +129,80 @@ class _ToolsScreenState extends State<ToolsScreen> {
     final muted = mutedText(context);
     final q = _query.trim().toLowerCase();
     bool show(String value) => q.isEmpty || value.toLowerCase().contains(q);
-    return Scaffold(
-      backgroundColor: bg,
-      body: SafeArea(child: Column(children: [
-        StaggeredTabItem(
-          active: widget.isActive,
-          index: 0,
-          child: Padding(padding: const EdgeInsets.fromLTRB(19, 14, 15, 12), child: Row(children: [
-            Expanded(child: Text('Explorar', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
-            if (!_searchOpen) GestureDetector(onTap: () { _searchController.clear(); setState(() { _searchOpen = true; _query = ''; }); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
-          ])),
-        ),
-        if (_searchOpen) StaggeredTabItem(
-          active: widget.isActive,
-          index: 1,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-            child: LibrarySearchField(
-              controller: _searchController,
-              hintText: 'Pesquisar em explorar',
-              height: 40,
-              onChanged: (value) => setState(() => _query = value),
-              onBack: () {
-                _searchController.clear();
-                FocusScope.of(context).unfocus();
-                setState(() { _searchOpen = false; _query = ''; });
-              },
+
+    return PopScope<void>(
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: bg,
+        body: SafeArea(child: Column(children: [
+          StaggeredTabItem(
+            active: widget.isActive,
+            index: 0,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(19, 14, 15, 12),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SizeTransition(
+                    sizeFactor: animation,
+                    axis: Axis.horizontal,
+                    axisAlignment: -1,
+                    child: child,
+                  ),
+                ),
+                child: _searchOpen
+                    ? LibrarySearchField(
+                        key: const ValueKey<String>('search-field'),
+                        controller: _searchController,
+                        focusNode: _searchFocusNode,
+                        hintText: 'Pesquisar em explorar',
+                        onChanged: (value) => setState(() => _query = value),
+                        onBack: _closeSearch,
+                      )
+                    : Row(
+                        key: const ValueKey<String>('title'),
+                        children: [
+                          Expanded(child: Text('Explorar', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+                          GestureDetector(onTap: _openSearch, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
+                        ],
+                      ),
+              ),
             ),
           ),
-        ),
-        Expanded(
-          child: ColoredBox(
-              color: softColor(context),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
-                children: [
-              if (show('Recentes')) ...[
-                StaggeredTabItem(active: widget.isActive, index: 2, child: RecentTabPreviewsCard(previewKeys: widget.previewKeys)),
-                const SizedBox(height: 16),
-              ],
-              if (show('Música')) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
-              if (show('Ficheiros Downloads Música Vídeos Documentos Galeria IA Inteligência artificial Status Saver Calculadora Conversor Cronómetro')) ...[
-                const SizedBox(height: 16),
-                StaggeredTabItem(active: widget.isActive, index: 4, child: _filesCard(context)),
-              ],
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
+              children: [
+                if (show('Recentes')) ...[
+                  StaggeredTabItem(active: widget.isActive, index: 2, child: RecentTabPreviewsCard(previewKeys: widget.previewKeys)),
+                  const SizedBox(height: 16),
                 ],
-              ),
+                if (show('Música')) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
+                if (show('Ficheiros Downloads Música Vídeos Documentos Galeria IA Inteligência artificial Status Saver Calculadora Conversor Cronómetro')) ...[
+                  const SizedBox(height: 16),
+                  StaggeredTabItem(active: widget.isActive, index: 4, child: _filesCard(context)),
+                ],
+              ],
+            ),
           ),
-        ),
-      ])),
+        ])),
+      ),
     );
   }
 
   Widget _filesCard(BuildContext context) {
     final muted = mutedText(context);
     final allShortcuts = <_ToolShortcutData>[
+      _ToolShortcutData(title: 'IA', icon: 'ai-models', color: const Color(0xFF397D99), onTap: () => _open(const BrowseItAiScreen())),
       _ToolShortcutData(title: 'Downloads', icon: 'downloads', color: const Color(0xFF4A79A8), onTap: () => _open(const DownloadsScreen())),
       _ToolShortcutData(title: 'Música', icon: 'music', color: const Color(0xFFB2586F), onTap: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
       _ToolShortcutData(title: 'Vídeos', icon: 'video', color: const Color(0xFF7C6392), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
       _ToolShortcutData(title: 'Documentos', icon: 'document-text', color: const Color(0xFFA68A3B), onTap: () => _open(const DocumentsScreen())),
-      _ToolShortcutData(title: 'IA', icon: 'ai-models', color: const Color(0xFF397D99), onTap: () => _open(const BrowseItAiScreen())),
       _ToolShortcutData(title: 'Galeria', icon: 'photo', color: const Color(0xFF3F8572), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
       _ToolShortcutData(title: 'Status Saver', icon: 'status-saver', color: const Color(0xFF358069), onTap: () => _open(const StatusSaverScreen())),
       _ToolShortcutData(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4F6598), onTap: () => _open(const CalculatorScreen())),

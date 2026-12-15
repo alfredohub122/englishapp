@@ -33,7 +33,6 @@ class ProfileScreen extends StatelessWidget {
         StaggeredTabItem(active: isActive, index: 1, child: _AccountCard(user: user, onTap: () => _open(context, user == null ? const AuthScreen() : const AccountScreen()))),
         const SizedBox(height: 13),
         if (user != null) StaggeredTabItem(active: isActive, index: 2, child: _ProfileGroup(children: [
-          _ProfileOption(icon: 'profile-bold', title: 'Conta', onTap: () => _open(context, const AccountScreen())),
           _ProfileOption(icon: 'mail', title: 'Notificações', onTap: () => _open(context, const NotificationsScreen())),
         ])),
         const SizedBox(height: 17),
@@ -60,7 +59,7 @@ class _AccountCard extends StatelessWidget {
   final LooplyUser? user;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)), child: Row(children: [
+  Widget build(BuildContext context) => GestureDetector(onTap: onTap, child: Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(28)), child: Row(children: [
     ClipOval(child: SizedBox(width: 68, height: 68, child: user?.photoUrl != null && user!.photoUrl!.isNotEmpty ? Image.network(user!.photoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback(context)) : _fallback(context))),
     const SizedBox(width: 14),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -78,7 +77,7 @@ class _ProfileGroup extends StatelessWidget {
   const _ProfileGroup({required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Container(decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(22)), clipBehavior: Clip.antiAlias, child: Column(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) Padding(padding: const EdgeInsets.only(left: 58), child: Divider(height: 1, thickness: .6, color: lineColor(context).withOpacity(.45))), children[i]]]));
+  Widget build(BuildContext context) => Container(decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(28)), clipBehavior: Clip.antiAlias, child: Column(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) Padding(padding: const EdgeInsets.only(left: 58), child: Container(height: 3, color: pageBg(context))), children[i]]]));
 }
 
 class _ProfileOption extends StatelessWidget {

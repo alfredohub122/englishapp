@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show ThemeMode;
 
 import '../theme.dart';
@@ -10,76 +11,99 @@ class ThemeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: pageBg(context),
-      appBar: AppBar(
-        backgroundColor: pageBg(context),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).maybePop(),
-          child: Center(child: AppSvgIcon('back', color: mainText(context))),
-        ),
-        title: Text('Tema', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
-      ),
-      body: AnimatedBuilder(
-        animation: themeController,
-        builder: (context, _) => ValueListenableBuilder<bool>(
-          valueListenable: themeController.pureDark,
-          builder: (context, pureBlack, _) => ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: ColoredBox(
-              color: softColor(context),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 30),
-                children: [
-                  Row(
+    return AnimatedBuilder(
+      animation: themeController,
+      builder: (context, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final navBarColor = softColor(context);
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: isDark
+              ? SystemUiOverlayStyle.light.copyWith(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: Brightness.light,
+                  systemNavigationBarColor: navBarColor,
+                  systemNavigationBarIconBrightness: Brightness.light,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                )
+              : SystemUiOverlayStyle.dark.copyWith(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: Brightness.dark,
+                  systemNavigationBarColor: navBarColor,
+                  systemNavigationBarIconBrightness: Brightness.dark,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                ),
+          child: Scaffold(
+            backgroundColor: pageBg(context),
+            appBar: AppBar(
+              backgroundColor: pageBg(context),
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              leading: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Center(child: AppSvgIcon('back', color: mainText(context))),
+              ),
+              title: Text('Tema', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
+            ),
+            body: ValueListenableBuilder<bool>(
+              valueListenable: themeController.pureDark,
+              builder: (context, pureBlack, _) => ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                child: ColoredBox(
+                  color: softColor(context),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 30),
                     children: [
-                      Expanded(child: _ThemeChoiceCard(
-                        mode: material_ui.ThemeMode.light,
-                        selected: themeController.value == material_ui.ThemeMode.light,
-                      )),
-                      const SizedBox(width: 9),
-                      Expanded(child: _ThemeChoiceCard(
-                        mode: material_ui.ThemeMode.dark,
-                        selected: themeController.value == material_ui.ThemeMode.dark && !pureBlack,
-                      )),
-                      const SizedBox(width: 9),
-                      Expanded(child: _ThemeChoiceCard(
-                        mode: material_ui.ThemeMode.system,
-                        selected: themeController.value == material_ui.ThemeMode.system,
-                      )),
+                      Row(
+                        children: [
+                          Expanded(child: _ThemeChoiceCard(
+                            mode: material_ui.ThemeMode.light,
+                            selected: themeController.value == material_ui.ThemeMode.light,
+                          )),
+                          const SizedBox(width: 9),
+                          Expanded(child: _ThemeChoiceCard(
+                            mode: material_ui.ThemeMode.dark,
+                            selected: themeController.value == material_ui.ThemeMode.dark && !pureBlack,
+                          )),
+                          const SizedBox(width: 9),
+                          Expanded(child: _ThemeChoiceCard(
+                            mode: material_ui.ThemeMode.system,
+                            selected: themeController.value == material_ui.ThemeMode.system,
+                          )),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+                        decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999)),
+                        child: Row(children: [
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Preto AMOLED', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600, fontSize: 14)),
+                            const SizedBox(height: 3),
+                            Text('Fundo preto para ecrãs OLED', style: TextStyle(color: mutedText(context), fontSize: 12)),
+                          ])),
+                          const SizedBox(width: 12),
+                          Opacity(
+                            opacity: themeController.value == material_ui.ThemeMode.dark ? 1 : .45,
+                            child: M3ExpressiveSwitch(
+                              value: pureBlack,
+                              onChanged: themeController.value == material_ui.ThemeMode.dark
+                                  ? themeController.setPureDark
+                                  : (_) {},
+                            ),
+                          ),
+                        ]),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 22),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-                    decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
-                    child: Row(children: [
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Preto AMOLED', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600, fontSize: 14)),
-                        const SizedBox(height: 3),
-                        Text('Fundo preto para ecrãs OLED', style: TextStyle(color: mutedText(context), fontSize: 12)),
-                      ])),
-                      const SizedBox(width: 12),
-                      Opacity(
-                        opacity: themeController.value == material_ui.ThemeMode.dark ? 1 : .45,
-                        child: M3ExpressiveSwitch(
-                          value: pureBlack,
-                          onChanged: themeController.value == material_ui.ThemeMode.dark
-                              ? themeController.setPureDark
-                              : (_) {},
-                        ),
-                      ),
-                    ]),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
