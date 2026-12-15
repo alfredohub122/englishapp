@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:http/http.dart' as http;
 
 import '../widgets/browseit_snackbar.dart';
@@ -253,11 +252,37 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                 decoration: const InputDecoration(hintText: 'https://site.com/script.user.js', labelText: 'URL do UserScript'),
                 onSubmitted: (value) => Navigator.of(sheetContext).pop(value.trim()),
               ),
-              const SizedBox(height: 16),
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                TextButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Cancelar')),
-                const SizedBox(width: 8),
-                FilledButton(onPressed: () => Navigator.of(sheetContext).pop(controller.text.trim()), child: const Text('Continuar')),
+              const SizedBox(height: 18),
+              Row(children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: mainText(sheetContext),
+                        side: BorderSide(color: lineColor(sheetContext)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(controller.text.trim()),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: mainText(sheetContext),
+                        foregroundColor: pageBg(sheetContext),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Continuar', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
               ]),
             ]),
           ),
@@ -402,7 +427,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             padding: const EdgeInsets.fromLTRB(21, 2, 21, 24),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Container(width: 48, height: 48, decoration: BoxDecoration(color: extension.color, borderRadius: BorderRadius.circular(16)), child: Center(child: AppSvgIcon(extension.icon, size: 25, color: Colors.white))),
+              Container(width: 48, height: 48, decoration: BoxDecoration(color: extension.color, shape: BoxShape.circle), child: Center(child: AppSvgIcon(extension.icon, size: 25, color: Colors.white))),
               const SizedBox(width: 13),
               Expanded(child: Text(extension.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))),
             ]),
@@ -410,11 +435,54 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             Text(extension.description, style: TextStyle(color: mainText(context), fontSize: 13.5, height: 1.5)),
             const SizedBox(height: 10),
             Text('Compatibilidade: ${extension.siteLabel}', style: TextStyle(color: mutedText(context), fontSize: 11.5)),
-            const SizedBox(height: 18),
-            if (installed)
-              _extensionDangerAction('Remover extensão', () async { Navigator.pop(sheetContext); await _removeInstalled(_installed.firstWhere((item) => item['id']?.toString() == extension.id)); })
-            else
-              _extensionAction('Instalar extensão', 'downloads', () { Navigator.pop(sheetContext); _installBuiltin(extension); }),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: mainText(context),
+                      side: BorderSide(color: lineColor(context)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: installed
+                      ? FilledButton(
+                          onPressed: () async {
+                            Navigator.pop(sheetContext);
+                            await _removeInstalled(_installed.firstWhere((item) => item['id']?.toString() == extension.id));
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFFFDCE5),
+                            foregroundColor: const Color(0xFFB4234D),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Remover', style: TextStyle(fontWeight: FontWeight.w700)),
+                        )
+                      : FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _installBuiltin(extension);
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: mainText(context),
+                            foregroundColor: pageBg(context),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Instalar', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                ),
+              ),
+            ]),
           ]),
           ),
         ),
@@ -422,24 +490,61 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     );
   }
 
-  Widget _extensionDangerAction(String label, VoidCallback onTap) => GestureDetector(
-    onTap: onTap,
-    child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 14), decoration: BoxDecoration(color: const Color(0xFFFFDCE5), borderRadius: BorderRadius.circular(999)), child: Center(child: Text(label, style: const TextStyle(color: Color(0xFFB4234D), fontSize: 13, fontWeight: FontWeight.w700)))),
-  );
-
-  Widget _extensionAction(String label, String icon, VoidCallback onTap) => GestureDetector(
-    onTap: onTap,
-    child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 13), decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppSvgIcon(icon, color: pageBg(context), size: 18), const SizedBox(width: 8), Text(label, style: TextStyle(color: pageBg(context), fontSize: 13, fontWeight: FontWeight.w600))])),
-  );
-
   void _showInstalledDetails(Map<String, dynamic> item) {
-    showModalBottomSheet<void>(context: context, backgroundColor: Colors.transparent, showDragHandle: false, sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)), builder: (sheetContext) => BrowseItModalSheet(child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(20, 2, 20, 22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 10),
-      Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.45)),
-      const SizedBox(height: 18),
-      _extensionDangerAction('Remover extensão', () { Navigator.pop(sheetContext); _removeInstalled(item); }),
-    ])))));
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      showDragHandle: false,
+      sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
+      builder: (sheetContext) => BrowseItModalSheet(
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 22),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.45)),
+              const SizedBox(height: 20),
+              Row(children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: mainText(sheetContext),
+                        side: BorderSide(color: lineColor(sheetContext)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _removeInstalled(item);
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFDCE5),
+                        foregroundColor: const Color(0xFFB4234D),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Remover', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   void _showListingDetails(_UserScriptListing item) {
@@ -461,21 +566,42 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
               Text(item.description.isEmpty ? 'Sem descrição disponível.' : item.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
               const SizedBox(height: 12),
               Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 11)),
-              const SizedBox(height: 17),
-              GestureDetector(
-                onTap: installed || working ? null : () { Navigator.pop(sheetContext); _installListing(item); },
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  decoration: BoxDecoration(color: mainText(context), borderRadius: BorderRadius.circular(12)),
-                  child: Center(
-                    child: Text(
-                      installed ? 'Instalada' : working ? 'A instalar…' : 'Instalar',
-                      style: TextStyle(color: pageBg(context), fontWeight: FontWeight.w600),
+              const SizedBox(height: 20),
+              Row(children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: mainText(context),
+                        side: BorderSide(color: lineColor(context)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: FilledButton(
+                      onPressed: installed || working ? null : () { Navigator.pop(sheetContext); _installListing(item); },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: mainText(context),
+                        foregroundColor: pageBg(context),
+                        disabledBackgroundColor: mutedText(context).withOpacity(.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: Text(
+                        installed ? 'Instalada' : working ? 'A instalar…' : 'Instalar',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
             ]),
           ),
         ),
@@ -572,10 +698,8 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   }
 }
 
-// AppBar igual, elemento a elemento, à da tela de Histórico: título padrão
-// M3 expressive, sem transparência nem elevação, com o campo de pesquisa
-// a substituir o título via AnimatedSwitcher e o próprio botão de voltar
-// embutido na pílula de busca.
+// AppBar 100% idêntica à de downloads_screen.dart / history_screen.dart:
+// mesmo SliverAppBar, mesmo LibrarySearchField, mesmo AnimatedSwitcher.
 class _ExtensionsSliverAppBar extends StatelessWidget {
   const _ExtensionsSliverAppBar({
     required this.searchActive,
@@ -685,9 +809,8 @@ class _ExtensionsIconButton extends StatelessWidget {
       );
 }
 
-// Mesmo padrão visual seccionado usado em Settings e em Modelos de IA:
-// título discreto por cima e os itens agrupados num único cartão com
-// cantos bem arredondados e separadores finos entre linhas.
+// Seção sem M3ESegmentedColumn: Container + Column manuais com divisores
+// de ponta a ponta, no mesmo padrão de settings_screen.dart.
 class _ExtensionsSection extends StatelessWidget {
   const _ExtensionsSection({required this.title, required this.children, this.trailing, this.onTrailing});
 
@@ -713,20 +836,20 @@ class _ExtensionsSection extends StatelessWidget {
               ),
           ]),
         ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(34),
-          child: SizedBox(
-            width: double.infinity,
-            child: ExcludeFocus(
-              child: M3ESegmentedColumn(
-                children: children,
-                color: settingsCardColor(context),
-                outerRadius: 34,
-                innerRadius: 8,
-                gap: 2,
-                padding: EdgeInsets.zero,
-              ),
-            ),
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: settingsCardColor(context),
+            borderRadius: BorderRadius.circular(34),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) Container(height: 2, color: pageBg(context)),
+                children[i],
+              ],
+            ],
           ),
         ),
       ],
@@ -759,6 +882,14 @@ class _InstalledRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             child: Row(children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: AppSvgIcon('extensions', size: 18, color: text),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
@@ -775,9 +906,9 @@ class _InstalledRow extends StatelessWidget {
   }
 }
 
-// Linha de extensão incluída no BrowseIt. O ícone colorido (um por
-// extensão) é mantido; o que foi removido foi o círculo neutro cinza
-// que não combinava com o cartão seccionado.
+// Linha de extensão incluída no BrowseIt. Ícone colorido agora SEMPRE
+// em container circular (shape: BoxShape.circle), em vez do quadrado
+// arredondado anterior.
 class _BuiltinRow extends StatelessWidget {
   const _BuiltinRow({required this.extension, required this.installed, required this.working, required this.onTap, required this.onInstall});
   final _BuiltinExtension extension;
@@ -803,7 +934,7 @@ class _BuiltinRow extends StatelessWidget {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(color: extension.color, borderRadius: BorderRadius.circular(13)),
+                decoration: BoxDecoration(color: extension.color, shape: BoxShape.circle),
                 child: Center(child: AppSvgIcon(extension.icon, color: Colors.white, size: 20)),
               ),
               const SizedBox(width: 12),

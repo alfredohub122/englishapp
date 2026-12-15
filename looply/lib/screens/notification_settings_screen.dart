@@ -69,20 +69,24 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 32, strokeWidth: 3));
           final values = snapshot.data!;
           return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 30), children: [
-            Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(34), child: Column(children: [
-              for (final entry in _keys.entries) ...[
-                if (entry.key != _keys.keys.first) Container(height: 3, margin: const EdgeInsets.symmetric(horizontal: 16), color: pageBg(context)),
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12), child: Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(entry.key, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 3),
-                    Text(_description(entry.value), style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+            Container(
+              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(34)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                for (final entry in _keys.entries) ...[
+                  if (entry.key != _keys.keys.first) Container(height: 3, color: pageBg(context)),
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12), child: Row(children: [
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(entry.key, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 3),
+                      Text(_description(entry.value), style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+                    ])),
+                    const SizedBox(width: 8),
+                    M3ExpressiveSwitch(value: values[entry.value] ?? true, onChanged: (value) => _setEnabled(entry.value, value)),
                   ])),
-                  const SizedBox(width: 8),
-                  M3ExpressiveSwitch(value: values[entry.value] ?? true, onChanged: (value) => _setEnabled(entry.value, value)),
-                ])),
-              ],
-            ])),
+                ],
+              ]),
+            ),
             const SizedBox(height: 16),
             Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(28), child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Permissão do Android', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14)),

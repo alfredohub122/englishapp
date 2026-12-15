@@ -77,7 +77,7 @@ class _ProfileGroup extends StatelessWidget {
   const _ProfileGroup({required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Container(decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(28)), clipBehavior: Clip.antiAlias, child: Column(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) Padding(padding: const EdgeInsets.only(left: 58), child: Container(height: 3, color: pageBg(context))), children[i]]]));
+  Widget build(BuildContext context) => Container(decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(28)), clipBehavior: Clip.antiAlias, child: Column(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) Container(height: 3, color: pageBg(context)), children[i]]]));
 }
 
 class _ProfileOption extends StatelessWidget {

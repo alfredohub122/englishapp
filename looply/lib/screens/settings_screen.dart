@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/browseit_snackbar.dart';
 import '../shell/slide_up_push_route.dart';
 import 'package:flutter/services.dart';
-import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 
 import '../models.dart';
 import '../browser_library.dart';
@@ -434,6 +433,10 @@ class _AccountSummaryCard extends StatelessWidget {
   }
 }
 
+// Secção de Settings: título + card com os itens agrupados e divisores
+// que atravessam o card de ponta a ponta (mesmo padrão do _ProfileGroup
+// em profile_screen.dart). Cantos maiores (30) quando há só um item,
+// menores (22) quando há vários, como no M3ESegmentedColumn anterior.
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({required this.title, required this.children});
 
@@ -442,6 +445,8 @@ class _SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = children.length == 1 ? 30.0 : 22.0;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -457,23 +462,20 @@ class _SettingsSection extends StatelessWidget {
             ),
           ),
         ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(children.length == 1 ? 30 : 22),
-          child: SizedBox(
-            width: double.infinity,
-            // Os itens continuam a ser os cards segmentados M3 Expressive.
-            // Só se desativa o foco de teclado nesta lista táctil para impedir
-            // que o switch deixe um contorno azul persistente no card inteiro.
-            child: ExcludeFocus(
-              child: M3ESegmentedColumn(
-                children: children,
-                color: settingsCardColor(context),
-                outerRadius: children.length == 1 ? 30 : 22,
-                innerRadius: children.length == 1 ? 30 : 8,
-                gap: 2,
-                padding: EdgeInsets.zero,
-              ),
-            ),
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: settingsCardColor(context),
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) Container(height: 2, color: pageBg(context)),
+                children[i],
+              ],
+            ],
           ),
         ),
       ],

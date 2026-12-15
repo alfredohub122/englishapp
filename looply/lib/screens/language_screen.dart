@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart' show M3ERadio, M3ERadioGroup;
-import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 
 import '../localization.dart';
 import '../theme.dart';
@@ -33,12 +32,10 @@ class LanguageScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
           children: [
             // M3ERadioGroup gerencia o estado de seleção do grupo inteiro
-            // (groupValue/onChanged), e cada M3ERadio dentro dos itens do
-            // segmented list é o botão real — não mais um ícone estático
-            // trocando entre checkCircle/circle. O toque no card inteiro
-            // continua funcionando via onTap do M3ESegmentedColumn; o
-            // M3ERadio responde a esse mesmo valor através do groupValue
-            // compartilhado, então ambos ficam sincronizados.
+            // (groupValue/onChanged). O card e os divisores agora são
+            // manuais (Container + Column), no mesmo padrão usado em
+            // profile_screen.dart e settings_screen.dart, cortando de
+            // ponta a ponta em vez de depender do M3ESegmentedColumn.
             M3ERadioGroup<String>(
               groupValue: selected.code,
               groupLabel: appText('select_language'),
@@ -48,54 +45,88 @@ class LanguageScreen extends StatelessWidget {
                 appLanguageController.select(language);
                 Navigator.of(context).maybePop();
               },
-              child: M3ESegmentedColumn(
-                color: settingsCardColor(context),
-                outerRadius: 22,
-                innerRadius: 8,
-                gap: 3,
-                padding: EdgeInsets.zero,
-                onTap: (index) {
-                  final language = supportedAppLanguages[index];
-                  appLanguageController.select(language);
-                  Navigator.of(context).maybePop();
-                },
-                children: [
-                  for (final language in supportedAppLanguages)
-                    M3EListItem(
-                      leading: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: pillColor(context),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: AppMaterialIcon(AppIcons.globe, color: text, size: 19),
-                      ),
-                      headline: Text(
-                        language.nativeName,
-                        style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 14),
-                      ),
-                      supportingText: Text(
-                        language.name,
-                        style: TextStyle(color: muted, fontSize: 12),
-                      ),
-                      trailing: M3ERadio<String>(
-                        value: language.code,
-                        groupValue: selected.code,
-                        onChanged: (code) {
-                          if (code == null) return;
-                          appLanguageController.select(language);
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: settingsCardColor(context),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < supportedAppLanguages.length; i++) ...[
+                      if (i > 0) Container(height: 3, color: pageBg(context)),
+                      _LanguageRow(
+                        language: supportedAppLanguages[i],
+                        selectedCode: selected.code,
+                        onTap: () {
+                          appLanguageController.select(supportedAppLanguages[i]);
                           Navigator.of(context).maybePop();
                         },
                       ),
-                      minHeight: 72,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    ),
-                ],
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LanguageRow extends StatelessWidget {
+  const _LanguageRow({required this.language, required this.selectedCode, required this.onTap});
+  final AppLanguage language;
+  final String selectedCode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+
+    return SizedBox(
+      width: double.infinity,
+      child: InkWell(
+        onTap: onTap,
+        canRequestFocus: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: AppMaterialIcon(AppIcons.globe, color: text, size: 19),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(language.nativeName, style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 14)),
+                    const SizedBox(height: 2),
+                    Text(language.name, style: TextStyle(color: muted, fontSize: 12)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              M3ERadio<String>(
+                value: language.code,
+                groupValue: selectedCode,
+                onChanged: (code) {
+                  if (code == null) return;
+                  onTap();
+                },
+              ),
+            ]),
+          ),
         ),
       ),
     );
