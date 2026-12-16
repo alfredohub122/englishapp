@@ -94,9 +94,9 @@ class SettingsScreen extends StatelessWidget {
                   label: appText('theme', context),
                   trailing: ValueListenableBuilder<ThemeMode>(
                     valueListenable: themeController,
-                    builder: (_, mode, __) => ValueListenableBuilder<bool>(
+                    builder: (context, mode, _) => ValueListenableBuilder<bool>(
                       valueListenable: themeController.pureDark,
-                      builder: (_, pureBlack, __) => _SettingsValue(_themeLabel(mode, pureBlack)),
+                      builder: (context, pureBlack, _) => _SettingsValue(_themeLabel(mode, pureBlack, context)),
                     ),
                   ),
                   onTap: () => Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => const ThemeScreen())),
@@ -359,7 +359,7 @@ class SettingsScreen extends StatelessWidget {
     Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => page));
   }
 
-  String _themeLabel(ThemeMode mode, bool pureBlack) => switch (mode) { ThemeMode.light => appText('light', context), ThemeMode.dark => pureBlack ? appText('deep_dark', context) : appText('dark', context), _ => appText('automatic', context) };
+  String _themeLabel(ThemeMode mode, bool pureBlack, BuildContext context) => switch (mode) { ThemeMode.light => appText('light', context), ThemeMode.dark => pureBlack ? appText('deep_dark', context) : appText('dark', context), _ => appText('automatic', context) };
 
 
 }

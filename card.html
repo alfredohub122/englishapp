@@ -1,185 +1,106 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Material Circular Loaders — autênticos</title>
+<title>Ícone P</title>
 <style>
-  :root {
-    --m3-primary: #6750A4;
-    --m3-surface: #FEF7FF;
-    --m3-on-surface: #1D1B20;
-    --m3-on-surface-variant: #49454F;
-    color-scheme: light dark;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --m3-primary: #D0BCFF;
-      --m3-surface: #141218;
-      --m3-on-surface: #E6E0E9;
-      --m3-on-surface-variant: #CAC4D0;
-    }
-  }
-
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
-
-  body {
-    margin: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 64px;
-    min-height: 100vh;
-    background: var(--m3-surface);
-    font-family: 'Google Sans', 'Segoe UI', Roboto, system-ui, sans-serif;
-    color: var(--m3-on-surface);
-  }
-
-  .block {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 16px;
-  }
-
-  .label {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--m3-on-surface-variant);
-    text-align: center;
-    max-width: 220px;
-  }
-
-  /* ======================================================
-     VARIANTE A — "Spinner clássico" (o mais conhecido)
-     Rotação linear contínua do SVG + o traço (stroke) respira:
-     encolhe quase a zero e depois expande, com ease-in-out.
-     É essa respiração que dá a sensação de "abranda / avança".
-     ====================================================== */
-
-  .spinner-a {
-    width: 48px;
-    height: 48px;
-    animation: rotator-a 1.4s linear infinite;
-  }
-
-  .path-a {
-    fill: none;
-    stroke: var(--m3-primary);
-    stroke-width: 6;
-    stroke-linecap: round;
-    stroke-dasharray: 187;
-    stroke-dashoffset: 0;
-    transform-origin: center;
-    animation: dash-a 1.4s ease-in-out infinite;
-  }
-
-  @keyframes rotator-a {
-    0%   { transform: rotate(0deg); }
-    100% { transform: rotate(270deg); }
-  }
-
-  @keyframes dash-a {
-    0% {
-      stroke-dashoffset: 187;
-    }
-    50% {
-      stroke-dashoffset: 46.75;
-      transform: rotate(135deg);
-    }
-    100% {
-      stroke-dashoffset: 187;
-      transform: rotate(450deg);
-    }
-  }
-
-  /* ======================================================
-     VARIANTE B — Spinner "MDC / Material atual"
-     (o que o Chrome DevTools usa, com os tokens --sys-*)
-     Aqui NÃO é o grupo inteiro que roda sozinho: o container
-     roda devagar E o próprio arco também roda e muda de
-     comprimento (dasharray) num ciclo próprio — duas rotações
-     sobrepostas com easing cubic-bezier, por isso parece
-     avançar, abrandar e voltar a avançar, nunca uniforme.
-     ====================================================== */
-
-  .spinner-b-container {
-    width: 48px;
-    height: 48px;
-    animation: spinner-container-animation 1.5s linear infinite;
-  }
-
-  .spinner-b {
-    height: 100%;
+  html, body {
     width: 100%;
-    animation: indeterminate-spinner-animation 5332ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+    min-height: 100%;
+    margin: 0;
   }
-
-  .spinner-b circle {
-    fill: transparent;
-    stroke: var(--m3-primary);
-    stroke-width: 6;
-    stroke-dasharray: 100, 100;
-    stroke-dashoffset: 0;
-    transform-origin: 50% 50%;
-    transform: rotate(-90deg);
-    animation: indeterminate-spinner-circle-animation 1333ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+  body {
+    display: grid;
+    place-items: center;
+    background: #fff;
   }
-
-  @keyframes spinner-container-animation {
-    100% { transform: rotate(360deg); }
+  .icon {
+    width: min(100vw, 100vh, 512px);
+    aspect-ratio: 1;
+    display: block;
   }
-
-  @keyframes indeterminate-spinner-animation {
-    12.5% { transform: rotate(135deg); }
-    25%   { transform: rotate(270deg); }
-    37.5% { transform: rotate(405deg); }
-    50%   { transform: rotate(540deg); }
-    62.5% { transform: rotate(675deg); }
-    75%   { transform: rotate(810deg); }
-    87.5% { transform: rotate(945deg); }
-    100%  { transform: rotate(1080deg); }
-  }
-
-  @keyframes indeterminate-spinner-circle-animation {
-    0% {
-      stroke-dasharray: 5, 100;
-      stroke-dashoffset: 0;
-      transform: rotate(-90deg);
-    }
-    50% {
-      stroke-dasharray: 75, 100;
-      stroke-dashoffset: 0;
-      transform: rotate(-225deg);
-    }
-    100% {
-      stroke-dasharray: 5, 100;
-      stroke-dashoffset: 0;
-      transform: rotate(-90deg);
-    }
-  }
+  svg { display: block; width: 100%; height: 100%; }
 </style>
 </head>
 <body>
+  <main class="icon" role="img" aria-label="Ícone com símbolo estilizado em azul, vermelho e roxo">
+    <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+      <defs>
+        <linearGradient id="blue" x1="0" y1="0" x2="0.22" y2="1">
+          <stop offset="0" stop-color="#4138ed"/>
+          <stop offset="0.52" stop-color="#2149f0"/>
+          <stop offset="1" stop-color="#1168f3"/>
+        </linearGradient>
+        <path id="frontShape" d="
+          M 107 75
+          C 166 75, 207 98, 207 154
+          L 207 214
+          C 207 246, 229 270, 263 270
+          C 297 270, 319 245, 319 214
+          C 334 184, 346 146, 355 110
+          C 379 132, 395 161, 402 192
+          C 414 252, 394 317, 337 332
+          C 266 351, 189 318, 145 267
+          C 128 246, 118 226, 118 214
+          C 118 168, 120 115, 107 75
+          Z"/>
+        <clipPath id="frontClip">
+          <use xlink:href="#frontShape"/>
+        </clipPath>
+        <filter id="softShadow" x="-12%" y="-12%" width="130%" height="135%" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur"/>
+          <feOffset in="blur" dx="0" dy="4" result="offset"/>
+          <feComponentTransfer in="offset" result="shadow">
+            <feFuncA type="linear" slope="0.20"/>
+          </feComponentTransfer>
+          <feMerge>
+            <feMergeNode in="shadow"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
 
-  <div class="block">
-    <svg class="spinner-a" viewBox="0 0 66 66" xmlns="http://www.w3.org/2000/svg">
-      <circle class="path-a" cx="33" cy="33" r="30"></circle>
+      <!-- Fundo branco e contorno subtil do quadrado arredondado -->
+      <rect x="0.8" y="0.8" width="510.4" height="510.4" rx="132" fill="#fff" stroke="#dedede" stroke-width="1.35"/>
+
+      <!-- Estrutura azul por trás da fita colorida -->
+      <path d="
+        M 118 442
+        L 118 214
+        C 118 134, 183 70, 263 70
+        C 343 70, 407 134, 407 214
+        C 407 294, 343 358, 263 358
+        L 207 358
+        L 207 390
+        C 207 419, 188 442, 159 442
+        Z" fill="url(#blue)"/>
+
+      <!-- Sombra ligeira sob a fita frontal -->
+      <use xlink:href="#frontShape" fill="#a51e86" opacity="0.01" filter="url(#softShadow)"/>
+
+      <!-- Gradiente cónico recortado pela silhueta: vermelho, rosa, roxo e azul -->
+      <g clip-path="url(#frontClip)">
+        <foreignObject x="0" y="0" width="512" height="512">
+          <div xmlns="http://www.w3.org/1999/xhtml" style="width:512px;height:512px;background:conic-gradient(from 0deg at 263px 214px,
+            #4638ef 0deg,
+            #5736e9 38deg,
+            #7931d8 75deg,
+            #a42dc0 112deg,
+            #c32aa4 148deg,
+            #d52a94 180deg,
+            #e43678 222deg,
+            #ee4656 258deg,
+            #f04d3e 292deg,
+            #f04d3e 310deg,
+            #4638ef 360deg);"></div>
+        </foreignObject>
+      </g>
+
+      <!-- Abertura circular central -->
+      <circle cx="263" cy="214" r="56.5" fill="#fff"/>
     </svg>
-    <div class="label">Variante A — spinner clássico (o mais usado/conhecido)</div>
-  </div>
-
-  <div class="block">
-    <div class="spinner-b-container">
-      <svg class="spinner-b" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="24" cy="24" r="18"></circle>
-      </svg>
-    </div>
-    <div class="label">Variante B — spinner atual do Material/MDC (usado no próprio Chrome DevTools)</div>
-  </div>
-
+  </main>
 </body>
 </html>

@@ -773,7 +773,7 @@ class _DownloadCard extends StatelessWidget {
   final VoidCallback onLongPress;
   final BorderRadius borderRadius;
 
-  String _statusLabel() {
+  String _statusLabel(BuildContext context) {
     switch (entry.status) {
       case DownloadStatus.pending:
         return appText('download_pending', context);
@@ -866,7 +866,7 @@ class _DownloadCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${_statusLabel()} · ${_date(entry.createdAt)}',
+                          '${_statusLabel(context)} · ${_date(entry.createdAt)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: isFailed ? const Color(0xFFFF453A) : muted, fontSize: 11),
