@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,13 +15,24 @@ import '../shell/browser_navigation.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
-import '../widgets/looply_dialog.dart';
 import '../widgets/quality_network_image.dart';
 import '../widgets/looply_popup.dart';
 
-import 'package:flutter/material.dart' as flutter_material show SnackBar;
-/// Leitor de notícias do BrowseIt. O desenho é intencionalmente editorial:
-/// título e origem no topo, fotografia larga, texto corrido e ações fixas em baixo.
+import 'package:flutter/material.dart' as flutter_material show
+    HeroFlightDirection,
+    MaterialRectArcTween,
+    SnackBar;
+
+String _stableHash(String value) {
+  var hash = 0x811c9dc5;
+  for (final code in value.codeUnits) {
+    hash = ((hash ^ code) * 0x01000193) & 0xffffffff;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
+}
+
+/// Leitor editorial do BrowseIt. A estrutura segue a versão HTML:
+/// título, rich text, imagem, metadados, reações, comentários e compositor fixo.
 class NewsArticleScreen extends StatefulWidget {
   const NewsArticleScreen({super.key, required this.article, this.openComments = false});
 
@@ -33,11 +46,12 @@ class NewsArticleScreen extends StatefulWidget {
 class _NewsArticleScreenState extends State<NewsArticleScreen> {
   late final TextEditingController _commentController;
   final FocusNode _commentFocusNode = FocusNode();
-  bool _commentFocused = false;
-  bool _summaryExpanded = false;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _commentsKey = GlobalKey();
   final List<_LocalArticleComment> _comments = <_LocalArticleComment>[];
+
+  bool _commentFocused = false;
+  bool _summaryExpanded = false;
   bool _loadingComments = true;
   bool _savingComment = false;
   bool _liked = false;
@@ -50,13 +64,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   String get _safeId => _encodedId.replaceAll('=', '');
   String get _cloudNamespace => 'news_${_stableHash(widget.article.id)}';
 
-  static String _stableHash(String value) {
-    var hash = 0x811c9dc5;
-    for (final code in value.codeUnits) {
-      hash = ((hash ^ code) * 0x01000193) & 0xffffffff;
-    }
-    return hash.toRadixString(16).padLeft(8, '0');
-  }
   String get _storageKey => 'browseit_news_comments_$_encodedId';
   String get _reactionKey => 'browseit_news_like_$_safeId';
   String get _legacyReactionKey => 'browseit_news_reaction_$_encodedId';
@@ -65,9 +72,11 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   void initState() {
     super.initState();
     _commentController = TextEditingController();
-    _commentFocusNode.addListener(() {
-      if (mounted) setState(() => _commentFocused = _commentFocusNode.hasFocus);
-    });
+    _commentFocusNode.addListener(_handleCommentFocus);
+
+    // Esta página corresponde ao HTML sem as barras nativas do Android.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
     _loadLocalState();
     if (widget.openComments) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToComments());
@@ -75,11 +84,20 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     if (widget.article.content.trim().length < 240) _loadPublisherBody();
   }
 
+  void _handleCommentFocus() {
+    if (!mounted) return;
+    setState(() => _commentFocused = _commentFocusNode.hasFocus);
+  }
+
   @override
   void dispose() {
     _commentController.dispose();
-    _commentFocusNode.dispose();
+    _commentFocusNode
+      ..removeListener(_handleCommentFocus)
+      ..dispose();
     _scrollController.dispose();
+    // Devolve as barras ao restante BrowseIt quando esta página é fechada.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -96,10 +114,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
         }
       }
       _liked = preferences.getBool(_reactionKey) ?? preferences.getBool('$_legacyReactionKey-liked') ?? false;
-      _likes = preferences.getInt('browseit_news_like_count_$_safeId') ?? preferences.getInt('$_legacyReactionKey-count') ?? (_liked ? 1 : 0);
+      _likes = preferences.getInt('browseit_news_like_count_$_safeId') ??
+          preferences.getInt('$_legacyReactionKey-count') ?? (_liked ? 1 : 0);
     } catch (_) {
-      // A falha nas preferências nunca deve impedir a leitura da notícia.
+      // Uma falha nas preferências nunca impede a leitura da notícia.
     }
+
     if (widget.article.isCommunityPost) {
       try {
         final remoteComments = await NewsService.communityComments(widget.article);
@@ -107,9 +127,13 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           ..clear()
           ..addAll(remoteComments.map(_LocalArticleComment.fromCommunityMap));
       } catch (_) {}
-      try { _liked = await NewsService.communityLikeState(widget.article); } catch (_) {}
+      try {
+        _liked = await NewsService.communityLikeState(widget.article);
+      } catch (_) {}
       _likes = widget.article.likeCount;
-      _views = await NewsService.articleViews(widget.article);
+      try {
+        _views = await NewsService.articleViews(widget.article);
+      } catch (_) {}
       if (mounted) setState(() => _loadingComments = false);
       return;
     }
@@ -131,8 +155,9 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
         await preferences.setInt('browseit_news_like_count_$_safeId', _likes);
       }
     } catch (_) {
-      // A sincronização é opcional; os comentários locais continuam acessíveis.
+      // A sincronização é opcional; os comentários locais continuam disponíveis.
     }
+
     try {
       _views = await NewsService.articleViews(widget.article);
     } catch (_) {}
@@ -145,12 +170,11 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     _loadingBody = true;
     if (mounted) setState(() {});
 
-    // The first choice is the article body previously saved on this device.
-    // History/bookmarks can therefore reopen the complete story offline.
+    // Primeiro tenta recuperar a versão completa guardada localmente.
     final offline = await NewsService.findOpenedArticle(widget.article.url);
     if (!mounted) return;
     final offlineBody = offline?.content.trim() ?? '';
-    if (offlineBody.length >= 240) {
+    if (offlineBody.length >= 240 || _looksLikeHtml(offlineBody)) {
       setState(() {
         _fetchedBody = offlineBody;
         _loadingBody = false;
@@ -193,7 +217,12 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       }
       _commentController.clear();
     } catch (error) {
-      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      if (mounted) {
+        showBrowseItSnackbar(
+          context,
+          flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _savingComment = false);
     }
@@ -209,13 +238,22 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           _likes = (_likes + (liked ? 1 : -1)).clamp(0, 1 << 30).toInt();
         });
       } catch (error) {
-        if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+        if (mounted) {
+          showBrowseItSnackbar(
+            context,
+            flutter_material.SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))),
+          );
+        }
       }
       return;
     }
+
     final next = !_liked;
     final nextCount = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30).toInt();
-    setState(() { _liked = next; _likes = nextCount; });
+    setState(() {
+      _liked = next;
+      _likes = nextCount;
+    });
     try {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setBool(_reactionKey, next);
@@ -227,7 +265,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       });
     } catch (_) {}
   }
-
 
   void _toggleBookmark() {
     final saved = bookmarksController.entries.where((entry) => entry.url == widget.article.url).toList(growable: false);
@@ -245,6 +282,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Ligação copiada.')));
   }
 
+  // Mantido exatamente o popup existente, conforme pedido.
   Widget _moreMenu() => LooplyPopupMenuButton<String>(
         tooltip: 'Mais opções',
         svgIcon: 'more-vertical',
@@ -269,84 +307,77 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
         },
       );
 
-  String get _imageHeroTag => 'browseit-news-image-${_stableHash(widget.article.imageUrl ?? widget.article.id)}';
+  String get _mainImageUrl => widget.article.imageUrl?.trim() ?? '';
+  String get _imageHeroTag => 'browseit-news-image-${_stableHash(_mainImageUrl.isEmpty ? widget.article.id : _mainImageUrl)}';
 
-  void _openFullImage() {
-    final url = widget.article.imageUrl;
-    if (url == null || url.trim().isEmpty) return;
+  void _openFullImage({String? url, String? heroTag}) {
+    final imageUrl = (url ?? _mainImageUrl).trim();
+    if (imageUrl.isEmpty) return;
+    final tag = heroTag ?? _imageHeroTag;
     Navigator.of(context).push<void>(PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.black,
-      transitionDuration: const Duration(milliseconds: 360),
-      reverseTransitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (_, __, ___) => _NewsImageViewer(url: url, heroTag: _imageHeroTag),
-      transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeInOutCubicEmphasized), child: child),
+      transitionDuration: const Duration(milliseconds: 430),
+      reverseTransitionDuration: const Duration(milliseconds: 360),
+      pageBuilder: (_, __, ___) => _NewsImageViewer(url: imageUrl, heroTag: tag),
+      transitionsBuilder: (_, animation, __, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(opacity: curved, child: child);
+      },
     ));
   }
 
-  Widget _imageWidget() {
-    final url = widget.article.imageUrl!;
+  Widget _mainImage() {
+    final url = _mainImageUrl;
     final fallback = ColoredBox(
-      color: settingsCardColor(context),
-      child: Center(child: AppSvgIcon('image-error', color: mutedText(context), size: 34)),
+      color: const Color(0xFF242526),
+      child: Center(child: AppSvgIcon('image-error', color: const Color(0xFFA3A3A3), size: 34)),
     );
-    return Hero(
-      tag: _imageHeroTag,
-      child: QualityNetworkImage(
-        url: url,
-        width: double.infinity,
-        fit: BoxFit.cover,
-        minWidth: 1,
-        minHeight: 1,
-        fallback: fallback,
+    return AspectRatio(
+      aspectRatio: 1.5,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openFullImage(),
+        child: Hero(
+          tag: _imageHeroTag,
+          createRectTween: (begin, end) => flutter_material.MaterialRectArcTween(begin: begin, end: end),
+          flightShuttleBuilder: _newsImageFlight,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: QualityNetworkImage(
+              url: url,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+              minWidth: 1,
+              minHeight: 1,
+              preserveOriginalAspectRatio: false,
+              fallback: fallback,
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _publisherAvatar(BuildContext context) {
-    final uri = Uri.tryParse(widget.article.url);
-    final host = widget.article.isCommunityPost || widget.article.url.startsWith('browseit://') ? null : uri?.host;
-    final favicon = host == null || host.isEmpty
-        ? null
-        : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
-    final initial = widget.article.publisher.trim().isEmpty
-        ? 'B'
-        : widget.article.publisher.trim().substring(0, 1).toUpperCase();
-    final fallback = ColoredBox(
-      color: pillColor(context),
-      child: Center(child: Text(initial, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700))),
-    );
-    return ClipOval(
-      child: SizedBox(
-        width: 38,
-        height: 38,
-        child: favicon == null
-            ? fallback
-            : QualityNetworkImage(
-                url: favicon,
-                width: 38,
-                height: 38,
-                fit: BoxFit.cover,
-                minWidth: 1,
-                minHeight: 1,
-                fallback: fallback,
-              ),
-      ),
-    );
+  void _openRichLink(String rawUrl) {
+    final uri = _resolveWebUri(rawUrl, widget.article.url);
+    if (uri == null) return;
+    openOrbitTab(context, uri.toString(), title: uri.host);
   }
 
   Widget _detailAction({required String icon, required String label, required VoidCallback onTap, bool active = false, Color? color}) {
-    final foreground = color ?? (active ? const Color(0xFFE85D93) : mutedText(context));
+    final foreground = color ?? (active ? const Color(0xFFE7E7E7) : const Color(0xFFA3A3A3));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          AppSvgIcon(icon, size: 22, color: foreground),
+          AppSvgIcon(icon, size: 26, color: foreground),
           if (label.isNotEmpty) ...[
-            const SizedBox(width: 5),
-            Text(label, style: TextStyle(color: foreground, fontSize: 12)),
+            const SizedBox(width: 7),
+            Text(label, style: TextStyle(color: foreground, fontSize: 13)),
           ],
         ]),
       ),
@@ -355,26 +386,59 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
   Widget _commentsSection(BuildContext context, Color text, Color muted, Color surface) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(key: _commentsKey, child: Row(children: [Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w800))), Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600))])),
+      Container(
+        key: _commentsKey,
+        child: Row(children: [
+          Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4))),
+          Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 14, fontWeight: FontWeight.w500)),
+        ]),
+      ),
       const SizedBox(height: 8),
       if (_loadingComments)
-        const Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: BrowseItLoader(size: 22, strokeWidth: 2)))
+        const Padding(padding: EdgeInsets.symmetric(vertical: 28), child: Center(child: BrowseItLoader(size: 22, strokeWidth: 2)))
       else if (_comments.isEmpty)
-        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text('Ainda não existem comentários. Sê o primeiro a comentar.', style: TextStyle(color: muted, fontSize: 13, height: 1.45)))
+        Padding(
+          padding: const EdgeInsets.only(top: 30, bottom: 24),
+          child: Text(
+            'Ainda não existem comentários. Sê o primeiro a comentar.',
+            style: TextStyle(color: muted, fontSize: 14, height: 1.55),
+          ),
+        )
       else
         for (final comment in _comments)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(width: 34, height: 34, decoration: BoxDecoration(color: surface, shape: BoxShape.circle), child: Center(child: AppSvgIcon('profile', color: muted, size: 19))),
-            const SizedBox(width: 11),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [if (comment.authorName.isNotEmpty) Text(comment.authorName, style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w700)), Text(_publishedLabel(comment.createdAt), style: TextStyle(color: muted, fontSize: 11)), const SizedBox(height: 4), Text(comment.text, style: TextStyle(color: text, fontSize: 14, height: 1.45))])),
-          ])),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: surface, shape: BoxShape.circle),
+                child: Center(child: AppSvgIcon('profile', color: muted, size: 19)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (comment.authorName.isNotEmpty)
+                    Text(comment.authorName, style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700)),
+                  Text(_publishedLabel(comment.createdAt), style: TextStyle(color: muted, fontSize: 11.5)),
+                  const SizedBox(height: 5),
+                  Text(comment.text, style: TextStyle(color: text, fontSize: 14.5, height: 1.45)),
+                ]),
+              ),
+            ]),
+          ),
     ]);
   }
 
   Future<void> _scrollToComments() async {
     final target = _commentsKey.currentContext;
     if (target == null) return;
-    await Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic, alignment: .12);
+    await Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+      alignment: .12,
+    );
   }
 
   String _publishedLabel(DateTime? value) {
@@ -389,209 +453,291 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
 
-  List<String> _paragraphs(String raw) {
-    final source = raw
-        .replaceAll(RegExp(r'<!\[CDATA\['), '')
-        .replaceAll(RegExp(r'\]\]>'), ' ')
-        .replaceAll(RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false), ' ');
-    String decode(String value) => value
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&apos;', "'")
-        .replaceAll('&nbsp;', ' ')
-        .replaceAllMapped(RegExp(r'&#(\d+);'), (match) => String.fromCharCode(int.tryParse(match.group(1) ?? '') ?? 32));
-    final cleaned = decode(source.replaceAll(RegExp(r'<[^>]+>'), ' ')).replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (cleaned.isEmpty) return const <String>[];
-    // Usa o corpo RSS completo quando o editor o fornece; caso contrário,
-    // mostra o resumo recebido, sem inventar parágrafos ou frases.
-    final blocks = decode(source
-            .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-            .replaceAll(RegExp(r'</(p|div|h[1-6]|li)\s*>', caseSensitive: false), '\n\n')
-            .replaceAll(RegExp(r'<[^>]+>'), ' '))
-        .split(RegExp(r'\n\s*\n'))
-        .map((value) => value.replaceAll(RegExp(r'\s+'), ' ').trim())
-        .where((value) => value.isNotEmpty)
-        .toList(growable: false);
-    return blocks.isEmpty ? <String>[cleaned] : blocks;
+  String get _articleBodySource {
+    final content = widget.article.content.trim();
+    if (content.isNotEmpty && (content.length >= 240 || _looksLikeHtml(content) || _looksLikeMarkdown(content))) return content;
+    final fetched = _fetchedBody?.trim() ?? '';
+    if (fetched.isNotEmpty && (fetched.length >= 120 || _looksLikeHtml(fetched) || _looksLikeMarkdown(fetched))) return fetched;
+    return widget.article.summary.trim().isNotEmpty ? widget.article.summary.trim() : content;
   }
 
   @override
   Widget build(BuildContext context) {
     final article = widget.article;
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final bg = pageBg(context);
-    final surface = settingsCardColor(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final articleBody = article.isCommunityPost
-        ? article.content
-        : article.content.trim().length >= 240
-            ? article.content
-        : ((_fetchedBody ?? article.content).trim().length >= 240
-            ? (_fetchedBody ?? article.content)
-            : article.summary);
-    final description = _paragraphs(articleBody).join('\n\n').trim();
-    final descriptionText = description.isNotEmpty ? description : article.summary.trim();
-    final hasLongDescription = descriptionText.length > 260;
+    const text = Color(0xFFF1F1F1);
+    const muted = Color(0xFFA3A3A3);
+    const bg = Color(0xFF0F0F0F);
+    final descriptionSource = _articleBodySource;
+    final hasDescription = descriptionSource.trim().isNotEmpty;
+    final hasLongDescription = descriptionSource.length > 260 || _looksLikeHtml(descriptionSource);
     final isBookmarked = bookmarksController.contains(article.url);
     final dateLabel = _publishedLabel(article.publishedAt);
+    final hasMainImage = _mainImageUrl.isNotEmpty;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: bg,
-        statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: bg,
-        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: Scaffold(
+    return Scaffold(
+      backgroundColor: bg,
+      resizeToAvoidBottomInset: true,
+      appBar: AppBar(
+        toolbarHeight: 66,
+        automaticallyImplyLeading: false,
+        primary: false,
         backgroundColor: bg,
-        resizeToAvoidBottomInset: true,
-        appBar: AppBar(
-          toolbarHeight: 58,
-          automaticallyImplyLeading: false,
-          backgroundColor: bg,
-          foregroundColor: text,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leading: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Center(child: AppSvgIcon('back', color: text, size: 24)),
-          ),
-          title: Text('Post', style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w800)),
-          actions: [_moreMenu(), const SizedBox(width: 7)],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Divider(height: 1, thickness: .7, color: lineColor(context).withOpacity(.35)),
-          ),
+        foregroundColor: text,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleSpacing: 22,
+        leadingWidth: 64,
+        leading: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).maybePop(),
+          child: Center(child: AppSvgIcon('back', color: text, size: 24)),
         ),
-        body: ListView(
-          controller: _scrollController,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(17, 20, 17, 26),
-          children: [
+        title: Text('Post', style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -.45)),
+        actions: [_moreMenu(), const SizedBox(width: 7)],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: const Divider(height: 1, thickness: .7, color: Color(0xFF292929)),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+        controller: _scrollController,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(18, 22, 18, 26),
+        children: [
+          Text(
+            article.title,
+            style: TextStyle(color: text, fontSize: 22, height: 1.31, fontWeight: FontWeight.w700, letterSpacing: -.55),
+          ),
+          if (_loadingBody && article.content.trim().length < 240 && !article.url.startsWith('browseit://local-news/')) ...[
+            const SizedBox(height: 12),
             Row(children: [
-              _publisherAvatar(context),
-              const SizedBox(width: 10),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(article.publisher.isEmpty ? 'BrowseIt News' : article.publisher, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(article.url.startsWith('browseit://local-news/') ? '@browseit' : '@${Uri.tryParse(article.url)?.host ?? article.publisher}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12.5)),
-              ])),
-              if (!article.isCommunityPost && !article.url.startsWith('browseit://local-news/'))
-                GestureDetector(
-                  onTap: () => openOrbitTab(context, article.url, title: article.publisher),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                    decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(20)),
-                    child: Text('Abrir', style: TextStyle(color: text, fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
-                ),
+              const BrowseItLoader(size: 15, strokeWidth: 1.8),
+              const SizedBox(width: 8),
+              Text('A carregar a descrição…', style: TextStyle(color: muted, fontSize: 12)),
             ]),
-            const SizedBox(height: 19),
-            Text(article.title, style: TextStyle(color: text, fontSize: 21, height: 1.27, fontWeight: FontWeight.w700, letterSpacing: -.25)),
-            if (_loadingBody && article.content.trim().length < 240 && !article.url.startsWith('browseit://local-news/')) ...[
-              const SizedBox(height: 10),
-              Row(children: [
-                const BrowseItLoader(size: 15, strokeWidth: 1.8),
-                const SizedBox(width: 8),
-                Text('A carregar a descrição…', style: TextStyle(color: muted, fontSize: 11.5)),
-              ]),
-            ],
-            if (descriptionText.isNotEmpty) ...[
-              const SizedBox(height: 13),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeInOutCubic,
-                child: Text(
-                  descriptionText,
-                  maxLines: _summaryExpanded ? null : 6,
-                  overflow: _summaryExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
-                  style: TextStyle(color: text.withOpacity(.94), fontSize: 15.5, height: 1.48),
-                ),
+          ],
+          if (hasDescription) ...[
+            const SizedBox(height: 16),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 360),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: Stack(
+                children: [
+                  ClipRect(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: _summaryExpanded ? double.infinity : 150),
+                      child: _RichArticleBody(
+                        key: ValueKey('${article.id}:${descriptionSource.hashCode}'),
+                        source: descriptionSource,
+                        baseUrl: article.url,
+                        textColor: text.withOpacity(.94),
+                        mutedColor: muted,
+                        accentColor: const Color(0xFF168CF0),
+                        onOpenLink: _openRichLink,
+                        onOpenImage: (url, tag) => _openFullImage(url: url, heroTag: tag),
+                      ),
+                    ),
+                  ),
+                  if (!_summaryExpanded && hasLongDescription)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 42,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [bg.withOpacity(0), bg],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              if (hasLongDescription)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _summaryExpanded = !_summaryExpanded),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 6, bottom: 2, right: 12),
-                      child: Text(_summaryExpanded ? 'Ver menos' : 'Ver mais', style: TextStyle(color: accentColor(context), fontSize: 13.5, fontWeight: FontWeight.w700)),
+            ),
+            if (hasLongDescription)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _summaryExpanded = !_summaryExpanded),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 7, bottom: 1, right: 14),
+                    child: Text(
+                      _summaryExpanded ? 'Ver menos' : 'Ver mais',
+                      style: const TextStyle(color: Color(0xFF168CF0), fontSize: 16, fontWeight: FontWeight.w700, height: 1.3),
                     ),
                   ),
                 ),
-            ],
-            if (article.imageUrl != null && article.imageUrl!.trim().isNotEmpty) ...[
-              const SizedBox(height: 15),
-              GestureDetector(
-                onTap: _openFullImage,
-                child: ClipRRect(borderRadius: BorderRadius.circular(18), child: _imageWidget()),
               ),
+          ],
+          if (hasMainImage) ...[
+            const SizedBox(height: 21),
+            _mainImage(),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 3,
+            children: [
+              Text(article.publisher.trim().isEmpty ? 'BrowseIt News' : article.publisher.trim(),
+                  style: TextStyle(color: muted.withOpacity(.96), fontSize: 13, fontWeight: FontWeight.w400)),
+              Text('·', style: TextStyle(color: muted, fontSize: 13)),
+              Text(dateLabel, style: TextStyle(color: muted, fontSize: 13)),
+              Text('·', style: TextStyle(color: muted, fontSize: 13)),
+              Text('$_views ${_views == 1 ? 'visualização' : 'visualizações'}', style: TextStyle(color: muted, fontSize: 13)),
             ],
-            const SizedBox(height: 13),
-            Text(
-              '$dateLabel  ·  ${_views} visualizações',
-              style: TextStyle(color: muted, fontSize: 12.5),
-            ),
-            Divider(height: 20, color: lineColor(context).withOpacity(.55)),
-            Row(
+          ),
+          Divider(height: 28, thickness: .8, color: const Color(0xFF292929)),
+          SizedBox(
+            height: 68,
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _detailAction(icon: 'comment', label: '${_comments.length}', onTap: _scrollToComments),
-                _detailAction(icon: _liked ? 'heart-filled' : 'heart', label: '$_likes', onTap: _toggleLike, active: _liked),
-                _detailAction(icon: isBookmarked ? 'bookmark-filled' : 'bookmark', label: '', onTap: _toggleBookmark, active: isBookmarked, color: isBookmarked ? accentColor(context) : muted),
+              _detailAction(icon: 'comment', label: '${_comments.length}', onTap: _scrollToComments),
+              _detailAction(icon: _liked ? 'heart-filled' : 'heart', label: '$_likes', onTap: _toggleLike, active: _liked),
+              _detailAction(
+                icon: isBookmarked ? 'bookmark-filled' : 'bookmark',
+                label: '',
+                onTap: _toggleBookmark,
+                active: isBookmarked,
+                color: isBookmarked ? const Color(0xFF168CF0) : muted,
+              ),
               ],
             ),
-            Divider(height: 20, color: lineColor(context).withOpacity(.55)),
-            const SizedBox(height: 3),
-            _commentsSection(context, text, muted, surface),
-          ],
+          ),
+          Divider(height: 28, thickness: .8, color: const Color(0xFF292929)),
+          const SizedBox(height: 3),
+          _commentsSection(context, text, muted, const Color(0xFF242526)),
+        ],
+          ),
         ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
-            decoration: BoxDecoration(color: bg, border: Border(top: BorderSide(color: lineColor(context).withOpacity(.35), width: .7))),
+      ),
+      bottomNavigationBar: _CommentComposer(
+        controller: _commentController,
+        focusNode: _commentFocusNode,
+        focused: _commentFocused,
+        saving: _savingComment,
+        onChanged: () => setState(() {}),
+        onSubmit: _postComment,
+      ),
+    );
+  }
+}
+
+/// Campo inferior igual ao HTML: 86%/48px em repouso, 93%/52px focado.
+/// O Scaffold desloca o bottomNavigationBar para cima do teclado automaticamente.
+class _CommentComposer extends StatelessWidget {
+  const _CommentComposer({
+    required this.controller,
+    required this.focusNode,
+    required this.focused,
+    required this.saving,
+    required this.onChanged,
+    required this.onSubmit,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool focused;
+  final bool saving;
+  final VoidCallback onChanged;
+  final VoidCallback onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    const muted = Color(0xFFA3A3A3);
+    final layoutWidth = MediaQuery.sizeOf(context).width.clamp(0.0, 720.0).toDouble();
+    final width = layoutWidth * (focused ? .93 : .86);
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
+    return Align(
+      alignment: Alignment.center,
+      child: SizedBox(
+        width: layoutWidth,
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 240),
               curve: Curves.easeInOutCubic,
-              constraints: BoxConstraints(minHeight: 46, maxHeight: _commentFocused ? 118 : 54),
-              padding: const EdgeInsets.fromLTRB(15, 6, 6, 6),
-              decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(24)),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                Expanded(child: TextField(
-                  controller: _commentController,
-                  focusNode: _commentFocusNode,
-                  minLines: 1,
-                  maxLines: _commentFocused ? 3 : 1,
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _postComment(),
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyle(color: text, fontSize: 14),
-                  decoration: InputDecoration(hintText: 'Escrever um comentário…', hintStyle: TextStyle(color: muted, fontSize: 13), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, contentPadding: EdgeInsets.zero),
-                )),
-                const SizedBox(width: 7),
-                GestureDetector(
-                  onTap: _commentController.text.trim().isEmpty || _savingComment ? null : _postComment,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(color: _commentController.text.trim().isEmpty ? muted.withOpacity(.15) : accentColor(context), shape: BoxShape.circle),
-                    child: Center(child: AppSvgIcon('send', size: 18, color: _commentController.text.trim().isEmpty ? muted : Colors.white)),
-                  ),
+              height: focused ? 78 : 72,
+              width: double.infinity,
+              padding: EdgeInsets.only(top: 7, bottom: bottomInset > 0 ? 7 + bottomInset : 7),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0, .20, .56, 1],
+                  colors: [Color(0x000F0F0F), Color(0x570F0F0F), Color(0xC70F0F0F), Color(0xFF0F0F0F)],
                 ),
-              ]),
+              ),
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeInOutCubic,
+                  width: width,
+                  height: focused ? 52 : 48,
+                  padding: const EdgeInsets.only(left: 17, right: 5),
+                  decoration: BoxDecoration(
+                    color: focused ? const Color(0xFF292A2B) : const Color(0xFF242526),
+                    borderRadius: BorderRadius.circular(999),
+                    border: focused ? Border.all(color: const Color(0xFF3A3B3D), width: .8) : null,
+                  ),
+                  child: Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        minLines: 1,
+                        maxLines: 1,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => onSubmit(),
+                        onChanged: (_) => onChanged(),
+                        style: const TextStyle(color: Color(0xFFF0F0F0), fontSize: 15.5, height: 1.15),
+                        cursorColor: const Color(0xFF168CF0),
+                        decoration: InputDecoration(
+                          hintText: 'Escrever um comentário…',
+                          hintStyle: TextStyle(color: muted.withOpacity(.98), fontSize: 14, height: 1.15),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: controller.text.trim().isEmpty || saving ? null : onSubmit,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(color: Color(0xFF353638), shape: BoxShape.circle),
+                        child: Center(
+                          child: saving
+                              ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 1.8, color: muted))
+                              : AppSvgIcon('send', size: 23, color: controller.text.trim().isEmpty ? muted : const Color(0xFFE7E7E7)),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
             ),
           ),
         ),
@@ -600,88 +746,879 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   }
 }
 
+/// Leitor de rich text para HTML de feeds internacionais/RSS e Markdown simples.
+/// Não exige pacote adicional: suporta blocos, inline styles, listas, links,
+/// citações, imagens/legendas, tabelas e texto Unicode/RTL.
+class _RichArticleBody extends StatefulWidget {
+  const _RichArticleBody({
+    super.key,
+    required this.source,
+    required this.baseUrl,
+    required this.textColor,
+    required this.mutedColor,
+    required this.accentColor,
+    required this.onOpenLink,
+    required this.onOpenImage,
+  });
+
+  final String source;
+  final String baseUrl;
+  final Color textColor;
+  final Color mutedColor;
+  final Color accentColor;
+  final ValueChanged<String> onOpenLink;
+  final void Function(String url, String heroTag) onOpenImage;
+
+  @override
+  State<_RichArticleBody> createState() => _RichArticleBodyState();
+}
+
+class _RichArticleBodyState extends State<_RichArticleBody> {
+  final Map<String, TapGestureRecognizer> _linkRecognizers = <String, TapGestureRecognizer>{};
+
+  @override
+  void didUpdateWidget(covariant _RichArticleBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source != widget.source || oldWidget.baseUrl != widget.baseUrl) {
+      _disposeRecognizers();
+    }
+  }
+
+  void _disposeRecognizers() {
+    for (final recognizer in _linkRecognizers.values) {
+      recognizer.dispose();
+    }
+    _linkRecognizers.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  TextStyle get _baseStyle => TextStyle(
+        color: widget.textColor,
+        fontSize: 17.0,
+        height: 1.43,
+        fontWeight: FontWeight.w400,
+        letterSpacing: .01,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final source = !_looksLikeHtml(widget.source) && _looksLikeMarkdown(widget.source)
+        ? _markdownToHtml(widget.source)
+        : widget.source;
+    final nodes = _HtmlFragmentParser.parse(source);
+    final blocks = _buildBlocks(nodes);
+    if (blocks.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: blocks);
+  }
+
+  List<Widget> _buildBlocks(List<_HtmlNode> nodes) {
+    final result = <Widget>[];
+    for (final node in nodes) {
+      if (node.tag == '#text') {
+        final raw = node.text ?? '';
+        if (raw.trim().isEmpty) continue;
+        final parts = raw.trim().split(RegExp(r'\n\s*\n+'));
+        for (final part in parts) {
+          final value = part.replaceAll(RegExp(r'[\t\r\n]+'), ' ').trim();
+          if (value.isNotEmpty) result.add(_paragraph(<_HtmlNode>[_HtmlNode.textNode(value)]));
+        }
+        continue;
+      }
+
+      switch (node.tag) {
+        case 'p':
+          if (_containsBlockChildren(node.children)) {
+            result.addAll(_buildBlocks(node.children));
+          } else {
+            result.add(_paragraph(node.children, node: node));
+          }
+          break;
+        case 'h1':
+        case 'h2':
+        case 'h3':
+        case 'h4':
+        case 'h5':
+        case 'h6':
+          final size = switch (node.tag) {
+            'h1' => 23.0,
+            'h2' => 20.5,
+            'h3' => 18.5,
+            'h4' => 17.5,
+            _ => 16.8,
+          };
+          result.add(Padding(
+            padding: EdgeInsets.only(top: node.tag == 'h1' ? 8 : 17, bottom: 8),
+            child: RichText(
+              textDirection: _direction(node, node.children),
+              text: TextSpan(children: _inlineSpans(node.children, _baseStyle.copyWith(fontSize: size, fontWeight: FontWeight.w800, height: 1.28, letterSpacing: -.25))),
+            ),
+          ));
+          break;
+        case 'div':
+        case 'section':
+        case 'article':
+        case 'main':
+        case 'html':
+        case 'body':
+        case 'head':
+        case 'header':
+        case 'footer':
+        case 'content:encoded':
+        case 'description':
+          if (_containsBlockChildren(node.children)) {
+            result.addAll(_buildBlocks(node.children));
+          } else if (_inlineText(node.children).trim().isNotEmpty) {
+            result.add(_paragraph(node.children, node: node));
+          }
+          break;
+        case 'ul':
+        case 'ol':
+          result.add(_buildList(node));
+          break;
+        case 'blockquote':
+          result.add(Container(
+            margin: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.fromLTRB(14, 11, 13, 11),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A1B1C),
+              border: Border(left: BorderSide(color: widget.accentColor, width: 3)),
+              borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _buildBlocks(node.children)),
+          ));
+          break;
+        case 'figure':
+          result.add(_buildFigure(node));
+          break;
+        case 'img':
+          final image = _buildImageNode(node);
+          if (image != null) result.add(image);
+          break;
+        case 'hr':
+          result.add(Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Divider(height: 1, thickness: .8, color: const Color(0xFF333333)),
+          ));
+          break;
+        case 'table':
+          result.add(_buildTable(node));
+          break;
+        case 'pre':
+          result.add(Container(
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(color: const Color(0xFF1B1C1D), borderRadius: BorderRadius.circular(9)),
+            child: SelectableText(_plainText(node), style: _baseStyle.copyWith(fontFamily: 'monospace', fontSize: 13, height: 1.5)),
+          ));
+          break;
+        case 'br':
+          result.add(const SizedBox(height: 8));
+          break;
+        case 'script':
+        case 'style':
+        case 'noscript':
+        case 'iframe':
+        case 'object':
+        case 'embed':
+        case 'svg':
+          break;
+        default:
+          if (_containsBlockChildren(node.children)) {
+            result.addAll(_buildBlocks(node.children));
+          } else if (_inlineText(node.children).trim().isNotEmpty) {
+            result.add(_paragraph(<_HtmlNode>[node]));
+          }
+      }
+    }
+    return result;
+  }
+
+  Widget _paragraph(List<_HtmlNode> children, {_HtmlNode? node}) {
+    final style = node == null ? _baseStyle : _applyInlineCss(_baseStyle, node.attributes['style']);
+    final align = _textAlign(node?.attributes['style']);
+    final direction = _direction(node, children);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: RichText(
+        textDirection: direction,
+        textAlign: align,
+        text: TextSpan(style: style, children: _inlineSpans(children, style)),
+      ),
+    );
+  }
+
+  Widget _buildList(_HtmlNode list) {
+    final items = list.children.where((child) => child.tag == 'li').toList(growable: false);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final ordered = list.tag == 'ol';
+    final start = int.tryParse(list.attributes['start'] ?? '') ?? 1;
+    return Padding(
+      padding: const EdgeInsets.only(top: 3, bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < items.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 7),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: ordered ? 25 : 17,
+                child: Text(
+                  ordered ? '${start + i}.' : '•',
+                  style: _baseStyle.copyWith(fontWeight: FontWeight.w600, color: widget.textColor),
+                ),
+              ),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (items[i].children.where((child) => child.tag != 'ul' && child.tag != 'ol').isNotEmpty)
+                    RichText(
+                      textDirection: _direction(items[i], items[i].children),
+                      text: TextSpan(style: _baseStyle, children: _inlineSpans(
+                        items[i].children.where((child) => child.tag != 'ul' && child.tag != 'ol').toList(growable: false),
+                        _baseStyle,
+                      )),
+                    ),
+                  for (final nested in items[i].children.where((child) => child.tag == 'ul' || child.tag == 'ol'))
+                    _buildList(nested),
+                ]),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  Widget _buildFigure(_HtmlNode figure) {
+    final result = <Widget>[];
+    for (final child in figure.children) {
+      if (child.tag == 'img') {
+        final image = _buildImageNode(child);
+        if (image != null) result.add(image);
+      } else if (child.tag == 'figcaption') {
+        result.add(Padding(
+          padding: const EdgeInsets.only(top: 7, bottom: 3),
+          child: RichText(
+            text: TextSpan(
+              style: _baseStyle.copyWith(color: widget.mutedColor, fontSize: 13, height: 1.4),
+              children: _inlineSpans(child.children, _baseStyle.copyWith(color: widget.mutedColor, fontSize: 13, height: 1.4)),
+            ),
+          ),
+        ));
+      } else {
+        result.addAll(_buildBlocks(<_HtmlNode>[child]));
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: result),
+    );
+  }
+
+  Widget? _buildImageNode(_HtmlNode node) {
+    final url = _resolveWebUri(
+      node.attributes['src'] ?? node.attributes['data-src'] ?? node.attributes['data-original'] ?? node.attributes['srcset']?.split(',').first.trim().split(' ').first,
+      widget.baseUrl,
+    );
+    if (url == null) return null;
+    final heroTag = 'browseit-news-rich-image-${_stableHash(url.toString())}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onOpenImage(url.toString(), heroTag),
+          child: Hero(
+            tag: heroTag,
+            createRectTween: (begin, end) => flutter_material.MaterialRectArcTween(begin: begin, end: end),
+            flightShuttleBuilder: _newsImageFlight,
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: QualityNetworkImage(
+                url: url.toString(),
+                width: double.infinity,
+                fit: BoxFit.cover,
+                minWidth: 1,
+                minHeight: 1,
+                fallback: ColoredBox(
+                  color: const Color(0xFF242526),
+                  child: Center(child: AppSvgIcon('image-error', color: widget.mutedColor, size: 28)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTable(_HtmlNode table) {
+    final rows = _findDescendants(table, 'tr');
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var rowIndex = 0; rowIndex < rows.length; rowIndex++)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final cell in rows[rowIndex].children.where((child) => child.tag == 'td' || child.tag == 'th'))
+                Container(
+                  width: 144,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: cell.tag == 'th' || rowIndex == 0 ? const Color(0xFF252627) : const Color(0xFF191A1B),
+                    border: Border.all(color: const Color(0xFF38393A), width: .6),
+                  ),
+                  child: RichText(
+                    text: TextSpan(
+                      style: _baseStyle.copyWith(fontSize: 13.5, fontWeight: cell.tag == 'th' ? FontWeight.w700 : FontWeight.w400),
+                      children: _inlineSpans(cell.children, _baseStyle.copyWith(fontSize: 13)),
+                    ),
+                  ),
+                ),
+            ]),
+        ]),
+      ),
+    );
+  }
+
+  List<InlineSpan> _inlineSpans(List<_HtmlNode> nodes, TextStyle inherited) {
+    final spans = <InlineSpan>[];
+    for (final node in nodes) {
+      if (node.tag == '#text') {
+        final value = node.text ?? '';
+        if (value.isNotEmpty) spans.add(TextSpan(text: value));
+        continue;
+      }
+      if (node.tag == 'br') {
+        spans.add(const TextSpan(text: '\n'));
+        continue;
+      }
+      if (node.tag == 'img') {
+        final url = _resolveWebUri(node.attributes['src'] ?? node.attributes['data-src'], widget.baseUrl);
+        if (url != null) {
+          spans.add(WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: SizedBox(
+                width: 112,
+                height: 76,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: QualityNetworkImage(
+                    url: url.toString(),
+                    width: 112,
+                    height: 76,
+                    fit: BoxFit.cover,
+                    minWidth: 1,
+                    minHeight: 1,
+                    fallback: const ColoredBox(color: Color(0xFF242526)),
+                  ),
+                ),
+              ),
+            ),
+          ));
+        }
+        continue;
+      }
+
+      var style = _applyInlineCss(inherited, node.attributes['style']);
+      switch (node.tag) {
+        case 'strong':
+        case 'b':
+          style = style.copyWith(fontWeight: FontWeight.w800);
+          break;
+        case 'em':
+        case 'i':
+        case 'cite':
+          style = style.copyWith(fontStyle: FontStyle.italic);
+          break;
+        case 'u':
+          style = style.copyWith(decoration: TextDecoration.underline);
+          break;
+        case 's':
+        case 'del':
+        case 'strike':
+          style = style.copyWith(decoration: TextDecoration.lineThrough);
+          break;
+        case 'small':
+          style = style.copyWith(fontSize: (style.fontSize ?? 16.5) * .86);
+          break;
+        case 'big':
+          style = style.copyWith(fontSize: (style.fontSize ?? 16.5) * 1.12);
+          break;
+        case 'code':
+        case 'kbd':
+          style = style.copyWith(fontFamily: 'monospace', fontSize: (style.fontSize ?? 16.5) * .9, backgroundColor: const Color(0xFF252729));
+          break;
+        case 'mark':
+          style = style.copyWith(backgroundColor: const Color(0xFF62521B), color: Colors.white);
+          break;
+        case 'sub':
+        case 'sup':
+          style = style.copyWith(fontSize: (style.fontSize ?? 16.5) * .76);
+          break;
+        case 'a':
+          style = style.copyWith(color: widget.accentColor, decoration: TextDecoration.none, fontWeight: FontWeight.w500);
+          final href = _resolveWebUri(node.attributes['href'], widget.baseUrl);
+          if (href != null) {
+            final recognizer = _linkRecognizers.putIfAbsent(href.toString(), () {
+              return TapGestureRecognizer()..onTap = () => widget.onOpenLink(href.toString());
+            });
+            spans.add(TextSpan(children: _inlineSpans(node.children, style), style: style, recognizer: recognizer));
+            continue;
+          }
+          break;
+        case 'font':
+          final color = _parseCssColor(node.attributes['color']);
+          if (color != null) style = style.copyWith(color: color);
+          break;
+      }
+      spans.add(TextSpan(style: style, children: _inlineSpans(node.children, style)));
+    }
+    return spans;
+  }
+
+  bool _containsBlockChildren(List<_HtmlNode> nodes) => nodes.any((node) => const <String>{
+        'p', 'div', 'section', 'article', 'html', 'body', 'head', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'figure', 'img', 'hr', 'table', 'pre',
+      }.contains(node.tag));
+
+  String _inlineText(List<_HtmlNode> nodes) => nodes.map(_plainText).join();
+
+  String _plainText(_HtmlNode node) {
+    if (node.tag == '#text') return node.text ?? '';
+    if (node.tag == 'br') return '\n';
+    return node.children.map(_plainText).join();
+  }
+
+  TextDirection _direction(_HtmlNode? node, [List<_HtmlNode>? content]) {
+    final dir = (node?.attributes['dir'] ?? _cssDeclarations(node?.attributes['style'])['direction'])?.toLowerCase();
+    if (dir == 'rtl') return TextDirection.rtl;
+    if (dir == 'ltr') return TextDirection.ltr;
+    final sample = content?.map(_plainText).join() ?? (node == null ? '' : _plainText(node));
+    final rtlCharacters = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]').allMatches(sample).length;
+    final letterCharacters = RegExp(r'[A-Za-z\u00C0-\u024F\u0370-\u052F\u0590-\u08FF]').allMatches(sample).length;
+    return rtlCharacters > 0 && rtlCharacters >= (letterCharacters * .18) ? TextDirection.rtl : TextDirection.ltr;
+  }
+
+  TextAlign _textAlign(String? css) {
+    final align = _cssDeclarations(css)['text-align']?.toLowerCase();
+    return switch (align) {
+      'center' => TextAlign.center,
+      'right' => TextAlign.right,
+      'justify' => TextAlign.justify,
+      _ => TextAlign.start,
+    };
+  }
+
+  TextStyle _applyInlineCss(TextStyle base, String? css) {
+    final styles = _cssDeclarations(css);
+    var result = base;
+    final color = _parseCssColor(styles['color']);
+    final background = _parseCssColor(styles['background-color']);
+    if (color != null) result = result.copyWith(color: color);
+    if (background != null) result = result.copyWith(backgroundColor: background);
+    final weight = styles['font-weight']?.toLowerCase();
+    if (weight == 'bold' || weight == 'bolder' || (int.tryParse(weight ?? '') ?? 0) >= 600) {
+      result = result.copyWith(fontWeight: FontWeight.w700);
+    }
+    if (styles['font-style']?.toLowerCase() == 'italic') result = result.copyWith(fontStyle: FontStyle.italic);
+    final decoration = styles['text-decoration']?.toLowerCase() ?? '';
+    if (decoration.contains('underline')) result = result.copyWith(decoration: TextDecoration.underline);
+    if (decoration.contains('line-through')) result = result.copyWith(decoration: TextDecoration.lineThrough);
+    final size = styles['font-size'];
+    if (size != null) {
+      final match = RegExp(r'([0-9.]+)\s*(px|pt|em|rem|%)?').firstMatch(size);
+      if (match != null) {
+        final value = double.tryParse(match.group(1) ?? '');
+        if (value != null && value > 0) {
+          final unit = match.group(2);
+          final px = switch (unit) {
+            'pt' => value * 1.333,
+            'em' || 'rem' => value * (base.fontSize ?? 16.5),
+            '%' => value * (base.fontSize ?? 16.5) / 100,
+            _ => value,
+          };
+          result = result.copyWith(fontSize: px.clamp(9.0, 38.0).toDouble());
+        }
+      }
+    }
+    return result;
+  }
+
+  Map<String, String> _cssDeclarations(String? source) {
+    final result = <String, String>{};
+    if (source == null) return result;
+    for (final declaration in source.split(';')) {
+      final index = declaration.indexOf(':');
+      if (index <= 0) continue;
+      result[declaration.substring(0, index).trim().toLowerCase()] = declaration.substring(index + 1).trim();
+    }
+    return result;
+  }
+
+  Color? _parseCssColor(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final raw = value.trim().toLowerCase();
+    const names = <String, int>{
+      'black': 0xFF000000, 'white': 0xFFFFFFFF, 'red': 0xFFF44336,
+      'blue': 0xFF2196F3, 'green': 0xFF4CAF50, 'yellow': 0xFFFFEB3B,
+      'gray': 0xFF9E9E9E, 'grey': 0xFF9E9E9E, 'orange': 0xFFFF9800,
+      'purple': 0xFF9C27B0, 'transparent': 0x00000000,
+    };
+    if (names.containsKey(raw)) return Color(names[raw]!);
+    if (raw.startsWith('#')) {
+      var hex = raw.substring(1);
+      if (hex.length == 3) hex = hex.split('').map((c) => '$c$c').join();
+      if (hex.length == 6) hex = 'FF$hex';
+      if (hex.length == 8) {
+        final value = int.tryParse(hex, radix: 16);
+        if (value != null) return Color(value);
+      }
+    }
+    final rgb = RegExp(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)').firstMatch(raw);
+    if (rgb != null) {
+      final r = int.tryParse(rgb.group(1) ?? '') ?? 0;
+      final g = int.tryParse(rgb.group(2) ?? '') ?? 0;
+      final b = int.tryParse(rgb.group(3) ?? '') ?? 0;
+      return Color.fromARGB(255, r.clamp(0, 255).toInt(), g.clamp(0, 255).toInt(), b.clamp(0, 255).toInt());
+    }
+    return null;
+  }
+
+  List<_HtmlNode> _findDescendants(_HtmlNode node, String tag) {
+    final result = <_HtmlNode>[];
+    void visit(_HtmlNode current) {
+      for (final child in current.children) {
+        if (child.tag == tag) result.add(child);
+        visit(child);
+      }
+    }
+    visit(node);
+    return result;
+  }
+}
+
+/// Hero shuttle com arco de movimento e arredondamento que desaparece ao abrir.
+Widget _newsImageFlight(
+  BuildContext flightContext,
+  Animation<double> animation,
+  flutter_material.HeroFlightDirection direction,
+  BuildContext fromHeroContext,
+  BuildContext toHeroContext,
+) {
+  final fromHero = fromHeroContext.widget as Hero;
+  final toHero = toHeroContext.widget as Hero;
+  final isPush = direction == flutter_material.HeroFlightDirection.push;
+  final radius = Tween<double>(begin: isPush ? 18 : 0, end: isPush ? 0 : 18).animate(
+    CurvedAnimation(parent: animation, curve: Curves.easeInOutCubicEmphasized),
+  );
+  final shuttle = isPush ? toHero.child : fromHero.child;
+  return AnimatedBuilder(
+    animation: radius,
+    child: shuttle,
+    builder: (context, child) => ClipRRect(
+      borderRadius: BorderRadius.circular(radius.value),
+      child: child,
+    ),
+  );
+}
 
 class _NewsImageViewer extends StatefulWidget {
   const _NewsImageViewer({required this.url, required this.heroTag});
   final String url;
   final String heroTag;
+
   @override
   State<_NewsImageViewer> createState() => _NewsImageViewerState();
 }
 
 class _NewsImageViewerState extends State<_NewsImageViewer> {
   double _dragY = 0;
+  bool _closing = false;
+
+  void _finishDrag(DragEndDetails details) {
+    if (_dragY > 110 || (details.primaryVelocity ?? 0) > 900) {
+      if (!_closing) {
+        _closing = true;
+        Navigator.of(context).pop();
+      }
+    } else {
+      setState(() => _dragY = 0);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    body: GestureDetector(
-      onVerticalDragUpdate: (details) => setState(() => _dragY = (_dragY + details.delta.dy).clamp(0, 500).toDouble()),
-      onVerticalDragEnd: (details) {
-        if (_dragY > 110 || (details.primaryVelocity ?? 0) > 900) {
-          Navigator.of(context).pop();
-        } else {
-          setState(() => _dragY = 0);
-        }
-      },
-      child: Stack(children: [
-        Positioned.fill(child: Opacity(opacity: (1 - (_dragY / 420)).clamp(.15, 1).toDouble(), child: const ColoredBox(color: Colors.black))),
-        Transform.translate(
-          offset: Offset(0, _dragY),
-          child: Center(
-            child: Hero(
-              tag: widget.heroTag,
-              child: QualityNetworkImage(
-                url: widget.url,
-                width: double.infinity,
-                height: double.infinity,
-                fit: BoxFit.contain,
-                minWidth: 1,
-                minHeight: 1,
-                fallback: const AppSvgIcon(
-                  'broken-image',
-                  color: Colors.white54,
-                  size: 46,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        onVerticalDragUpdate: (details) => setState(() => _dragY = (_dragY + details.delta.dy).clamp(0, 500).toDouble()),
+        onVerticalDragEnd: _finishDrag,
+        child: Stack(children: [
+          Positioned.fill(
+            child: Opacity(
+              opacity: (1 - (_dragY / 420)).clamp(.15, 1).toDouble(),
+              child: const ColoredBox(color: Colors.black),
+            ),
+          ),
+          Positioned.fill(
+            child: Transform.translate(
+              offset: Offset(0, _dragY),
+              child: Center(
+                child: Hero(
+                  tag: widget.heroTag,
+                  createRectTween: (begin, end) => flutter_material.MaterialRectArcTween(begin: begin, end: end),
+                  flightShuttleBuilder: _newsImageFlight,
+                  child: QualityNetworkImage(
+                    url: widget.url,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.contain,
+                    minWidth: 1,
+                    minHeight: 1,
+                    fallback: const AppSvgIcon('broken-image', color: Colors.white54, size: 46),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 10,
-          right: 12,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).pop(),
-            child: const Padding(
-              padding: EdgeInsets.all(10),
-              child: AppSvgIcon('close', color: Colors.white, size: 24),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 10,
+            right: 12,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).pop(),
+              child: const Padding(padding: EdgeInsets.all(10), child: AppSvgIcon('close', color: Colors.white, size: 24)),
             ),
           ),
-        ),
-      ]),
-    ),
-  );
+        ]),
+      ),
+    );
+  }
 }
 
+class _HtmlNode {
+  _HtmlNode(this.tag, {this.attributes = const <String, String>{}, this.text});
+  factory _HtmlNode.textNode(String value) => _HtmlNode('#text', text: value);
 
-class _BottomAction extends StatelessWidget {
-  const _BottomAction({required this.icon, required this.label, required this.onTap, this.active = false});
-  final String icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool active;
-  @override
-  Widget build(BuildContext context) => InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppSvgIcon(icon, color: active ? accentColor(context) : mainText(context).withOpacity(.85), size: 24),
-            if (label.isNotEmpty) ...[const SizedBox(height: 2), Text(label, style: TextStyle(color: mutedText(context), fontSize: 10, height: 1.1))],
-          ]),
-        ),
-      );
+  final String tag;
+  final Map<String, String> attributes;
+  final List<_HtmlNode> children = <_HtmlNode>[];
+  final String? text;
+}
+
+class _HtmlFragmentParser {
+  static const Set<String> _voidTags = <String>{'br', 'hr', 'img', 'source', 'wbr', 'meta', 'link', 'input'};
+  static const Set<String> _blockedTags = <String>{'script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form'};
+
+  static List<_HtmlNode> parse(String input) {
+    var source = input.trim();
+    if (source.isEmpty) return const <_HtmlNode>[];
+    source = source
+        .replaceAll(RegExp(r'<!\[CDATA\[', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\]\]>', caseSensitive: false), '')
+        .replaceAll(RegExp(r'<!--([\s\S]*?)-->'), ' ');
+
+    // Feeds por vezes entregam o HTML escapado dentro de CDATA/XML.
+    if (!RegExp(r'<\s*[a-z][a-z0-9:_-]*\b', caseSensitive: false).hasMatch(source) && source.contains('&lt;')) {
+      source = _decodeEntities(source);
+    }
+
+    // Remove conteúdo executável e elementos que não devem ser incorporados.
+    for (final tag in _blockedTags) {
+      source = source.replaceAll(RegExp('<$tag\\b[^>]*>[\\s\\S]*?</$tag\\s*>', caseSensitive: false), ' ');
+      source = source.replaceAll(RegExp('<$tag\\b[^>]*/?>', caseSensitive: false), ' ');
+    }
+
+    final root = _HtmlNode('root');
+    final stack = <_HtmlNode>[root];
+    final tokens = RegExp(r'<[^>]+>|[^<]+').allMatches(source);
+
+    for (final match in tokens) {
+      final token = match.group(0) ?? '';
+      if (token.isEmpty) continue;
+      if (!token.startsWith('<')) {
+        stack.last.children.add(_HtmlNode.textNode(_decodeEntities(token)));
+        continue;
+      }
+      if (token.startsWith('<!') || token.startsWith('<?')) continue;
+
+      final closing = RegExp(r'^</').hasMatch(token);
+      final nameMatch = RegExp(r'^</?\s*([a-zA-Z][a-zA-Z0-9:_-]*)').firstMatch(token);
+      if (nameMatch == null) continue;
+      final tag = (nameMatch.group(1) ?? '').toLowerCase();
+      if (tag.isEmpty) continue;
+
+      if (closing) {
+        for (var i = stack.length - 1; i > 0; i--) {
+          if (stack[i].tag == tag) {
+            stack.removeRange(i, stack.length);
+            break;
+          }
+        }
+        continue;
+      }
+
+      final attrs = <String, String>{};
+      final attrSource = token.substring(nameMatch.end, token.length - 1);
+      final attrRegex = RegExp(r'''([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))''');
+      for (final attr in attrRegex.allMatches(attrSource)) {
+        final key = (attr.group(1) ?? '').toLowerCase();
+        if (key.startsWith('on') || key == 'srcdoc') continue;
+        final value = attr.group(2) ?? attr.group(3) ?? attr.group(4) ?? '';
+        if (const <String>{'href', 'src', 'srcset', 'data-src', 'data-original', 'alt', 'title', 'style', 'dir', 'start', 'width', 'height', 'color'}.contains(key)) {
+          attrs[key] = _decodeEntities(value);
+        }
+      }
+
+      final node = _HtmlNode(tag, attributes: attrs);
+      stack.last.children.add(node);
+      final selfClosing = token.endsWith('/>') || _voidTags.contains(tag);
+      if (!selfClosing) stack.add(node);
+    }
+    return root.children;
+  }
+}
+
+String _decodeEntities(String value) {
+  const named = <String, String>{
+    'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", '#39': "'",
+    'nbsp': '\u00A0', 'ndash': '–', 'mdash': '—', 'hellip': '…', 'lsquo': '‘',
+    'rsquo': '’', 'ldquo': '“', 'rdquo': '”', 'bull': '•', 'copy': '©', 'reg': '®',
+    'trade': '™', 'euro': '€', 'pound': '£', 'yen': '¥', 'times': '×', 'divide': '÷',
+    'deg': '°', 'plusmn': '±', 'laquo': '«', 'raquo': '»', 'acute': '´', 'middot': '·',
+    'aacute': 'á', 'Aacute': 'Á', 'acirc': 'â', 'Acirc': 'Â', 'agrave': 'à', 'Agrave': 'À',
+    'atilde': 'ã', 'Atilde': 'Ã', 'auml': 'ä', 'Auml': 'Ä', 'aring': 'å', 'Aring': 'Å',
+    'ccedil': 'ç', 'Ccedil': 'Ç', 'eacute': 'é', 'Eacute': 'É', 'ecirc': 'ê', 'Ecirc': 'Ê',
+    'egrave': 'è', 'Egrave': 'È', 'euml': 'ë', 'Euml': 'Ë', 'iacute': 'í', 'Iacute': 'Í',
+    'icirc': 'î', 'Icirc': 'Î', 'igrave': 'ì', 'Igrave': 'Ì', 'iuml': 'ï', 'Iuml': 'Ï',
+    'ntilde': 'ñ', 'Ntilde': 'Ñ', 'oacute': 'ó', 'Oacute': 'Ó', 'ocirc': 'ô', 'Ocirc': 'Ô',
+    'ograve': 'ò', 'Ograve': 'Ò', 'otilde': 'õ', 'Otilde': 'Õ', 'ouml': 'ö', 'Ouml': 'Ö',
+    'uacute': 'ú', 'Uacute': 'Ú', 'ucirc': 'û', 'Ucirc': 'Û', 'ugrave': 'ù', 'Ugrave': 'Ù',
+    'uuml': 'ü', 'Uuml': 'Ü', 'szlig': 'ß', 'aelig': 'æ', 'AElig': 'Æ', 'oelig': 'œ', 'OElig': 'Œ',
+  };
+  return value.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);'), (match) {
+    final entity = match.group(1) ?? '';
+    if (entity.startsWith('#x')) {
+      final code = int.tryParse(entity.substring(2), radix: 16);
+      if (code != null && code >= 0 && code <= 0x10FFFF) return String.fromCharCode(code);
+    } else if (entity.startsWith('#')) {
+      final code = int.tryParse(entity.substring(1));
+      if (code != null && code >= 0 && code <= 0x10FFFF) return String.fromCharCode(code);
+    } else {
+      final replacement = named[entity] ?? named[entity.toLowerCase()];
+      if (replacement != null) return replacement;
+    }
+    return match.group(0) ?? '';
+  });
+}
+
+bool _looksLikeHtml(String source) => RegExp(
+      r'<\s*(p|div|span|font|h[1-6]|strong|b|em|i|u|s|del|code|pre|ul|ol|li|blockquote|figure|figcaption|img|picture|source|a|table|thead|tbody|tr|td|th|br|hr|section|article)\b',
+      caseSensitive: false,
+    ).hasMatch(source);
+
+bool _looksLikeMarkdown(String source) => RegExp(r'(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+\.\s|>\s)|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)', multiLine: true).hasMatch(source);
+
+String _markdownToHtml(String source) {
+  String escape(String value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  String inline(String value) {
+    var text = escape(value);
+    text = text.replaceAllMapped(RegExp(r'!\[([^\]]*)\]\((https?://[^\s)]+)\)'), (m) => '<img alt="${m[1]}" src="${m[2]}" />');
+    text = text.replaceAllMapped(RegExp(r'\[([^\]]+)\]\((https?://[^\s)]+)\)'), (m) => '<a href="${m[2]}">${m[1]}</a>');
+    text = text.replaceAllMapped(RegExp(r'\*\*(.+?)\*\*|__(.+?)__'), (m) => '<strong>${m[1] ?? m[2]}</strong>');
+    text = text.replaceAllMapped(RegExp(r'\*([^*]+)\*|_([^_]+)_'), (m) => '<em>${m[1] ?? m[2]}</em>');
+    text = text.replaceAllMapped(RegExp(r'`([^`]+)`'), (m) => '<code>${m[1]}</code>');
+    return text;
+  }
+
+  final lines = source.replaceAll('\r', '').split('\n');
+  final output = StringBuffer();
+  final paragraph = <String>[];
+  final list = <String>[];
+  String? listTag;
+
+  void flushParagraph() {
+    if (paragraph.isEmpty) return;
+    output.write('<p>${inline(paragraph.join(' '))}</p>');
+    paragraph.clear();
+  }
+
+  void flushList() {
+    if (list.isEmpty || listTag == null) return;
+    output.write('<$listTag>${list.map((item) => '<li>${inline(item)}</li>').join()}</$listTag>');
+    list.clear();
+    listTag = null;
+  }
+
+  for (final raw in lines) {
+    final line = raw.trim();
+    if (line.isEmpty) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+    final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(line);
+    if (heading != null) {
+      flushParagraph();
+      flushList();
+      final level = heading.group(1)!.length;
+      output.write('<h$level>${inline(heading.group(2) ?? '')}</h$level>');
+      continue;
+    }
+    if (RegExp(r'^(-{3,}|\*{3,}|_{3,})$').hasMatch(line)) {
+      flushParagraph();
+      flushList();
+      output.write('<hr/>');
+      continue;
+    }
+    if (line.startsWith('>')) {
+      flushParagraph();
+      flushList();
+      output.write('<blockquote><p>${inline(line.replaceFirst(RegExp(r'^>\s?'), ''))}</p></blockquote>');
+      continue;
+    }
+    final unordered = RegExp(r'^[-*+]\s+(.*)$').firstMatch(line);
+    final ordered = RegExp(r'^\d+[.)]\s+(.*)$').firstMatch(line);
+    if (unordered != null || ordered != null) {
+      flushParagraph();
+      final tag = ordered != null ? 'ol' : 'ul';
+      if (listTag != null && listTag != tag) flushList();
+      listTag = tag;
+      list.add(unordered?.group(1) ?? ordered?.group(1) ?? '');
+      continue;
+    }
+    flushList();
+    paragraph.add(line);
+  }
+  flushParagraph();
+  flushList();
+  return output.toString();
+}
+
+Uri? _resolveWebUri(String? raw, String baseUrl) {
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final value = raw.trim();
+    Uri uri = Uri.parse(value);
+    if (value.startsWith('//')) uri = Uri.parse('https:$value');
+    if (!uri.hasScheme) {
+      final base = Uri.tryParse(baseUrl);
+      if (base != null) uri = base.resolveUri(uri);
+    }
+    if (uri.scheme != 'https' && uri.scheme != 'http') return null;
+    if (uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+    return uri;
+  } catch (_) {
+    return null;
+  }
 }
 
 class _LocalArticleComment {
@@ -691,8 +1628,10 @@ class _LocalArticleComment {
   final String authorName;
 
   Map<String, dynamic> toMap() => <String, dynamic>{
-    'text': text, 'createdAt': createdAt.toIso8601String(), 'authorName': authorName,
-  };
+        'text': text,
+        'createdAt': createdAt.toIso8601String(),
+        'authorName': authorName,
+      };
 
   factory _LocalArticleComment.fromMap(Map<String, dynamic> map) => _LocalArticleComment(
         text: map['text']?.toString() ?? '',

@@ -143,7 +143,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
         automaticallyImplyLeading: false,
         leading: AppBackButton(tooltip: appText('back'), color: text, onPressed: () => Navigator.of(context).maybePop()),
         title: Text(appText('all_sites')),
-        actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site'), color: text, icon: const AppMaterialIcon(AppIcons.pencilSimple, size: 22), onPressed: _openAddSiteModal))],
+        actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site'), color: text, icon: AppMaterialIcon(AppIcons.pencilSimple, size: 22, color: text), onPressed: _openAddSiteModal))],
       ),
       body: Column(children: [
         SizedBox(
@@ -394,6 +394,33 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
     }
   }
 
+  // Decoração de input "não material": fundo preenchido, sem contorno
+  // visível em nenhum estado (normal, focado, erro), cantos arredondados
+  // e o prefixIcon alinhado ao mesmo tamanho dos restantes ícones do
+  // sheet (20), em vez do tamanho default gigante do AppMaterialIcon.
+  InputDecoration _inputDecoration(BuildContext context, {required String label, String? hint, required IconData icon}) {
+    final muted = mutedText(context);
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: AppMaterialIcon(icon, size: 20, color: muted),
+      ),
+      filled: true,
+      fillColor: settingsCardColor(context),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      labelStyle: TextStyle(color: muted, fontSize: 13),
+      hintStyle: TextStyle(color: muted.withOpacity(.6), fontSize: 13),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
@@ -432,11 +459,8 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                 textDirection: TextDirection.ltr,
                 keyboardType: TextInputType.url,
                 textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: appText('site_url'),
-                  hintText: 'https://exemplo.com',
-                  prefixIcon: AppMaterialIcon(AppIcons.link),
-                ),
+                style: TextStyle(color: text, fontSize: 14),
+                decoration: _inputDecoration(context, label: appText('site_url'), hint: 'https://exemplo.com', icon: AppIcons.link),
               ),
               const SizedBox(height: 12),
               Padding(
@@ -455,10 +479,8 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                 TextField(
                   controller: _nameController,
                   textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    labelText: appText('site_name'),
-                    prefixIcon: AppMaterialIcon(AppIcons.pencilSimple),
-                  ),
+                  style: TextStyle(color: text, fontSize: 14),
+                  decoration: _inputDecoration(context, label: appText('site_name'), icon: AppIcons.pencilSimple),
                 ),
               ],
               const SizedBox(height: 12),

@@ -434,9 +434,9 @@ class _AccountSummaryCard extends StatelessWidget {
 }
 
 // Secção de Settings: título + card com os itens agrupados e divisores
-// que atravessam o card de ponta a ponta (mesmo padrão do _ProfileGroup
-// em profile_screen.dart). Cantos maiores (30) quando há só um item,
-// menores (22) quando há vários, como no M3ESegmentedColumn anterior.
+// que atravessam o card de ponta a ponta, na mesma espessura (3) do
+// _ProfileGroup em profile_screen.dart. Cantos maiores (30) quando há
+// só um item, menores (22) quando há vários.
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({required this.title, required this.children});
 
@@ -472,7 +472,7 @@ class _SettingsSection extends StatelessWidget {
           child: Column(
             children: [
               for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) Container(height: 2, color: pageBg(context)),
+                if (i > 0) Container(height: 3, color: pageBg(context)),
                 children[i],
               ],
             ],

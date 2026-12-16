@@ -1,34 +1,44 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../auth_service.dart';
-import '../widgets/browseit_snackbar.dart';
-import '../services/news_service.dart';
-import '../shell/slide_up_push_route.dart';
 import '../browser_library.dart';
 import '../models.dart';
+import '../services/news_service.dart';
+import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
-import '../widgets/app_svg_icon.dart';
+import '../widgets/browseit_snackbar.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/quality_network_image.dart';
-import '../widgets/looply_popup.dart';
 import 'news_article_screen.dart';
 
 class NewsFeedSection extends StatefulWidget {
-  const NewsFeedSection({super.key, this.isScrolled = false, this.category, this.showCategoryBar = true});
+  const NewsFeedSection({
+    super.key,
+    this.isScrolled = false,
+    this.category,
+    this.showCategoryBar = true,
+  });
+
   final bool isScrolled;
   final String? category;
   final bool showCategoryBar;
+
   @override
   State<NewsFeedSection> createState() => NewsFeedSectionState();
 }
 
 class NewsFeedSectionState extends State<NewsFeedSection> {
+  static const Color _feedBackground = Color(0xFF111111);
+  static const Color _feedDivider = Color(0xFF2D2D2D);
+
   List<NewsArticle> _articles = const <NewsArticle>[];
+  final Set<String> _dismissedArticleIds = <String>{};
   bool _loading = true;
   bool _failed = false;
   bool _loadMoreScheduled = false;
@@ -39,47 +49,105 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   List<NewsArticle> _cachedVisibleArticles = const <NewsArticle>[];
 
   static const List<String> _categories = <String>[
-    'Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade',
+    'Para si',
+    'África',
+    'Europa',
+    'Ásia',
+    'Tecnologia',
+    'Futebol',
+    'Política',
+    'Sociedade',
   ];
+
   String get _activeCategory => widget.category ?? _category;
 
   List<NewsArticle> get _visibleArticles {
-    if (!identical(_cachedSourceArticles, _articles) || _cachedCategory != _activeCategory) {
+    if (!identical(_cachedSourceArticles, _articles) ||
+        _cachedCategory != _activeCategory) {
       _cachedSourceArticles = _articles;
       _cachedCategory = _activeCategory;
-      _cachedVisibleArticles = _articles.where(_matchesCategory).toList(growable: false);
+      _cachedVisibleArticles = _articles
+          .where(_matchesCategory)
+          .toList(growable: false);
     }
-    return _cachedVisibleArticles;
+
+    if (_dismissedArticleIds.isEmpty) return _cachedVisibleArticles;
+    return _cachedVisibleArticles
+        .where((article) => !_dismissedArticleIds.contains(article.id))
+        .toList(growable: false);
   }
 
   bool _matchesCategory(NewsArticle article) {
     if (_activeCategory == 'Para si') return true;
-    final text = '${article.title} ${article.summary} ${article.publisher} ${article.content}'.toLowerCase();
+    final text =
+        '${article.title} ${article.summary} ${article.publisher} ${article.content}'
+            .toLowerCase();
     switch (_activeCategory) {
-      case 'África': return RegExp(r'\b(africa|african|africanews|africa report|theafricareport|dailymaverick|afcon|caf|angola|nigeria|kenya|ghana|south africa|moçambique|mozambique|senegal|egito|egypt|tanzania|uganda|rwanda|ethiopia)\b').hasMatch(text);
-      case 'Europa': return RegExp(r'\b(europe|european|europa|european union|eu commission|euronews|france|france24|dw|germany|ukraine|britain|british|spain|italy|portugal|poland|sweden|norway)\b').hasMatch(text);
-      case 'Ásia': return RegExp(r'\b(asia|asian|china|japan|india|korea|taiwan|singapore|channelnewsasia|thehindu|pakistan|bangladesh|scmp|nikkei|indonesia|vietnam|thailand|malaysia)\b').hasMatch(text);
-      case 'Tecnologia': return RegExp(r'\b(technology|tech|artificial intelligence|\bai\b|software|hardware|smartphone|cybersecurity|startup|the verge|theverge|ars technica|arstechnica|technologyreview|wired)\b').hasMatch(text);
-      case 'Futebol': return RegExp(r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf|cafonline|espn|premier league|la liga|bundesliga|serie a|uefa)\b').hasMatch(text);
-      case 'Política': return RegExp(r'\b(política|politica|eleição|eleicoes|presidente|governo|parlamento|partido|election|minister)\b').hasMatch(text);
-      case 'Sociedade': return RegExp(r'\b(sociedade|community|educação|saúde|hospital|crime|justiça|society|school|people)\b').hasMatch(text);
-      default: return true;
+      case 'África':
+        return RegExp(
+          r'\b(africa|african|africanews|africa report|theafricareport|dailymaverick|afcon|caf|angola|nigeria|kenya|ghana|south africa|moçambique|mozambique|senegal|egito|egypt|tanzania|uganda|rwanda|ethiopia)\b',
+        ).hasMatch(text);
+      case 'Europa':
+        return RegExp(
+          r'\b(europe|european|europa|european union|eu commission|euronews|france|france24|dw|germany|ukraine|britain|british|spain|italy|portugal|poland|sweden|norway)\b',
+        ).hasMatch(text);
+      case 'Ásia':
+        return RegExp(
+          r'\b(asia|asian|china|japan|india|korea|taiwan|singapore|channelnewsasia|thehindu|pakistan|bangladesh|scmp|nikkei|indonesia|vietnam|thailand|malaysia)\b',
+        ).hasMatch(text);
+      case 'Tecnologia':
+        return RegExp(
+          r'\b(technology|tech|artificial intelligence|\bai\b|software|hardware|smartphone|cybersecurity|startup|the verge|theverge|ars technica|arstechnica|technologyreview|wired)\b',
+        ).hasMatch(text);
+      case 'Futebol':
+        return RegExp(
+          r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf|cafonline|espn|premier league|la liga|bundesliga|serie a|uefa)\b',
+        ).hasMatch(text);
+      case 'Política':
+        return RegExp(
+          r'\b(política|politica|eleição|eleicoes|presidente|governo|parlamento|partido|election|minister)\b',
+        ).hasMatch(text);
+      case 'Sociedade':
+        return RegExp(
+          r'\b(sociedade|community|educação|saúde|hospital|crime|justiça|society|school|people)\b',
+        ).hasMatch(text);
+      default:
+        return true;
     }
   }
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   Future<void> _load() async {
     try {
       final offline = await NewsService.loadOfflineFeed();
       if (!mounted) return;
-      if (offline.isNotEmpty) setState(() { _articles = offline; _loading = false; _failed = false; });
+      if (offline.isNotEmpty) {
+        setState(() {
+          _articles = offline;
+          _loading = false;
+          _failed = false;
+        });
+      }
+
       final articles = await NewsService.fetchLatest();
       if (!mounted) return;
-      setState(() { _articles = articles; _loading = false; _failed = articles.isEmpty; });
+      setState(() {
+        _articles = articles;
+        _loading = false;
+        _failed = articles.isEmpty;
+      });
     } catch (_) {
-      if (mounted) setState(() { _loading = false; _failed = _articles.isEmpty; });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = _articles.isEmpty;
+        });
+      }
     }
   }
 
@@ -87,18 +155,39 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     try {
       final articles = await NewsService.fetchLatest(forceRefresh: true);
       if (!mounted) return;
-      setState(() { _articles = articles; _loading = false; _failed = articles.isEmpty; _visibleCount = 12; });
-    } catch (_) { if (mounted) setState(() { _loading = false; _failed = _articles.isEmpty; }); }
+      setState(() {
+        _articles = articles;
+        _dismissedArticleIds.clear();
+        _loading = false;
+        _failed = articles.isEmpty;
+        _visibleCount = 12;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = _articles.isEmpty;
+        });
+      }
+    }
   }
 
+  void _dismissArticle(NewsArticle article) {
+    if (!mounted) return;
+    setState(() => _dismissedArticleIds.add(article.id));
+  }
 
   void loadMoreIfNeeded() {
     if (!mounted || _loading || _failed || _loadMoreScheduled) return;
     final total = _visibleArticles.length;
     if (_visibleCount >= total) return;
     _loadMoreScheduled = true;
-    setState(() => _visibleCount = (_visibleCount + 12).clamp(0, total).toInt());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadMoreScheduled = false);
+    setState(() {
+      _visibleCount = (_visibleCount + 12).clamp(0, total).toInt();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMoreScheduled = false;
+    });
   }
 
   String _relativeDate(DateTime? date) {
@@ -112,18 +201,41 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _open(NewsArticle article, {bool comments = false}) async {
+  Future<void> _open(NewsArticle article) async {
     activityController.log(ActivityKind.site, article.title, article.url);
     await NewsService.saveOpenedArticle(article);
     if (!mounted) return;
-    await Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => NewsArticleScreen(article: article, openComments: comments)));
+    await Navigator.of(context).push<void>(
+      BrowseItSlideUpRoute<void>(
+        builder: (_) => NewsArticleScreen(article: article),
+      ),
+    );
+  }
+
+  Future<void> _openComments(NewsArticle article) async {
+    activityController.log(ActivityKind.site, article.title, article.url);
+    await NewsService.saveOpenedArticle(article);
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      BrowseItSlideUpRoute<void>(
+        builder: (_) => NewsArticleScreen(
+          article: article,
+          openComments: true,
+        ),
+      ),
+    );
   }
 
   void _toggleBookmark(NewsArticle article) {
-    final current = bookmarksController.entries.where((entry) => entry.url == article.url).toList(growable: false);
-    if (current.isNotEmpty) { bookmarksController.remove(current.first.id); } else { bookmarksController.add(article.title, article.url); }
+    final current = bookmarksController.entries
+        .where((entry) => entry.url == article.url)
+        .toList(growable: false);
+    if (current.isNotEmpty) {
+      bookmarksController.remove(current.first.id);
+    } else {
+      bookmarksController.add(article.title, article.url);
+    }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -132,156 +244,250 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     final surface = pageBg(context);
 
     if (_loading && _articles.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Container(
-          width: double.infinity,
-          color: surface,
-          padding: const EdgeInsets.symmetric(vertical: 35),
-          child: const Center(child: BrowseItLoader(size: 42, strokeWidth: 3.5)),
+      return const SliverToBoxAdapter(
+        child: ColoredBox(
+          color: _feedBackground,
+          child: SizedBox(
+            width: double.infinity,
+            height: 90,
+            child: Center(
+              child: BrowseItLoader(size: 42, strokeWidth: 3.5),
+            ),
+          ),
         ),
       );
     }
 
     if (_failed) {
-      final isDark = Theme.of(context).brightness == Brightness.dark;
-      final reloadButtonBg = isDark ? const Color(0xFFF2F2F2) : const Color(0xFF2A2A2A);
-      final reloadButtonFg = isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF5F5F5);
       return SliverToBoxAdapter(
         child: Container(
           width: double.infinity,
-          color: surface,
+          color: _feedBackground,
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
-          child: Column(children: [
-            Text('Não foi possível carregar o feed.', style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Text('Verifica a ligação ou tenta atualizar o feed.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
-            const SizedBox(height: 12),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: reloadButtonBg,
-                foregroundColor: reloadButtonFg,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          child: Column(
+            children: [
+              Text(
+                'Não foi possível carregar o feed.',
+                style: TextStyle(
+                  color: text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              onPressed: () { setState(() { _loading = true; _failed = false; }); refresh(); },
-              child: const Text('Recarregar', style: TextStyle(fontWeight: FontWeight.w500)),
-            ),
-          ]),
+              const SizedBox(height: 4),
+              Text(
+                'Verifica a ligação ou tenta atualizar o feed.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 11.5,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFF2F2F2),
+                  foregroundColor: const Color(0xFF1A1A1A),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 8,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {
+                  setState(() {
+                    _loading = true;
+                    _failed = false;
+                  });
+                  refresh();
+                },
+                child: const Text(
+                  'Recarregar',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     final visibleArticles = _visibleArticles;
     final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
-    const horizontal = 0.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final sidePadding = screenWidth > 760
+        ? (screenWidth - 760) / 2 + 12
+        : (screenWidth <= 380 ? 10.0 : 12.0);
     final slivers = <Widget>[];
 
     if (widget.showCategoryBar) {
-      slivers.add(SliverToBoxAdapter(
-        child: Container(
-          color: surface,
-          padding: EdgeInsets.fromLTRB(horizontal, 4, horizontal, 5),
-          child: SizedBox(height: 44, child: Row(children: [
-            Expanded(child: BrowseItUnderlineTabs(
-              categories: _categories,
-              selected: _activeCategory,
-              onSelected: (category) => setState(() { _category = category; _visibleCount = 12; }),
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Container(
+            color: surface,
+            padding: const EdgeInsets.fromLTRB(0, 4, 0, 5),
+            child: SizedBox(
               height: 44,
-              labelPadding: const EdgeInsets.symmetric(horizontal: 10),
-            )),
-          ])),
-        ),
-      ));
-    }
-
-    slivers.add(SliverToBoxAdapter(
-      child: Container(
-        color: surface,
-        padding: EdgeInsets.symmetric(horizontal: horizontal),
-        child: Divider(height: 1, color: lineColor(context)),
-      ),
-    ));
-
-    if (count == 0) {
-      slivers.add(SliverToBoxAdapter(
-        child: Container(
-          color: surface,
-          padding: EdgeInsets.fromLTRB(horizontal + 18, 20, horizontal + 18, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Ainda não há notícias nesta categoria.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12)),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: refresh,
-              icon: AppSvgIcon('refresh', size: 22, color: muted),
-              label: Text('Atualizar notícias', style: TextStyle(color: text, fontWeight: FontWeight.w500)),
-            ),
-          ]),
-        ),
-      ));
-    } else {
-      slivers.add(SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: horizontal),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              if (index.isOdd) {
-                return Divider(height: 1, indent: 1, endIndent: 1, color: lineColor(context));
-              }
-              final articleIndex = index ~/ 2;
-              final article = visibleArticles[articleIndex];
-              return Container(
-                color: surface,
-                child: AnimatedBuilder(
-                  animation: bookmarksController,
-                  builder: (context, _) => _NewsTile(
-                    key: ValueKey(article.id),
-                    article: article,
-                    relativeDate: _relativeDate(article.publishedAt),
-                    isBookmarked: bookmarksController.contains(article.url),
-                    onOpen: () => _open(article),
-                    onComments: () => _open(article, comments: true),
-                    onBookmark: () => _toggleBookmark(article),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: BrowseItUnderlineTabs(
+                      categories: _categories,
+                      selected: _activeCategory,
+                      onSelected: (category) {
+                        setState(() {
+                          _category = category;
+                          _visibleCount = 12;
+                        });
+                      },
+                      height: 44,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
                   ),
-                ),
-              );
-            },
-            childCount: count * 2 - 1,
-            addAutomaticKeepAlives: false,
-            addRepaintBoundaries: true,
+                ],
+              ),
+            ),
           ),
         ),
-      ));
+      );
+    }
+
+    slivers.add(
+      SliverToBoxAdapter(
+        child: Container(
+          color: surface,
+          padding: EdgeInsets.symmetric(horizontal: sidePadding),
+          child: const Divider(
+            height: 1,
+            thickness: 1,
+            color: _feedDivider,
+          ),
+        ),
+      ),
+    );
+
+    if (count == 0) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Container(
+            color: _feedBackground,
+            padding: EdgeInsets.fromLTRB(
+              sidePadding + 18,
+              20,
+              sidePadding + 18,
+              20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Ainda não há notícias nesta categoria.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: refresh,
+                  child: Text(
+                    'Atualizar notícias',
+                    style: TextStyle(
+                      color: text,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else {
+      slivers.add(
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(sidePadding, 12, sidePadding, 24),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                if (index.isOdd) {
+                  return const SizedBox(
+                    height: 1,
+                    child: ColoredBox(color: _feedDivider),
+                  );
+                }
+
+                final articleIndex = index ~/ 2;
+                final article = visibleArticles[articleIndex];
+                return ColoredBox(
+                  color: _feedBackground,
+                  child: AnimatedBuilder(
+                    animation: bookmarksController,
+                    builder: (context, _) => _NewsTile(
+                      key: ValueKey(article.id),
+                      article: article,
+                      relativeDate: _relativeDate(article.publishedAt),
+                      isBookmarked: bookmarksController.contains(article.url),
+                      onOpen: () => _open(article),
+                      onComments: () => _openComments(article),
+                      onBookmark: () => _toggleBookmark(article),
+                      onDismiss: () => _dismissArticle(article),
+                    ),
+                  ),
+                );
+              },
+              childCount: count * 2,
+              addAutomaticKeepAlives: false,
+              addRepaintBoundaries: true,
+            ),
+          ),
+        ),
+      );
     }
 
     return SliverMainAxisGroup(slivers: slivers);
   }
-
-
 }
 
 class _NewsTile extends StatefulWidget {
-  const _NewsTile({super.key, required this.article, required this.relativeDate, required this.isBookmarked, required this.onOpen, required this.onComments, required this.onBookmark});
+  const _NewsTile({
+    super.key,
+    required this.article,
+    required this.relativeDate,
+    required this.isBookmarked,
+    required this.onOpen,
+    required this.onComments,
+    required this.onBookmark,
+    required this.onDismiss,
+  });
+
   final NewsArticle article;
   final String relativeDate;
   final bool isBookmarked;
   final Future<void> Function() onOpen;
   final Future<void> Function() onComments;
   final VoidCallback onBookmark;
+  final VoidCallback onDismiss;
+
   @override
   State<_NewsTile> createState() => _NewsTileState();
 }
 
 class _NewsTileState extends State<_NewsTile> {
-  bool _liked = false;
-  bool _bookmarked = false;
-  bool _faviconFailed = false;
-  int _likes = 0;
-  int _views = 0;
-  int _comments = 0;
+  static const Color _textColor = Color(0xFFF2F2F2);
+  static const Color _mutedColor = Color(0xFF9A9A9A);
+  static const Color _imagePlaceholder = Color(0xFF292929);
 
-  String get _key => base64Url.encode(utf8.encode(widget.article.id)).replaceAll('=', '');
+  bool _bookmarked = false;
+  bool _liked = false;
+  int _likes = 0;
+
+  String get _key =>
+      base64Url.encode(utf8.encode(widget.article.id)).replaceAll('=', '');
+
   @override
   void initState() {
     super.initState();
@@ -292,33 +498,63 @@ class _NewsTileState extends State<_NewsTile> {
   @override
   void didUpdateWidget(covariant _NewsTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.article.url != widget.article.url) {
-      _faviconFailed = false;
-      _bookmarked = widget.isBookmarked;
-    } else if (oldWidget.isBookmarked != widget.isBookmarked) {
+    if (oldWidget.isBookmarked != widget.isBookmarked) {
       _bookmarked = widget.isBookmarked;
     }
   }
 
-  void _toggleBookmark() {
-    setState(() => _bookmarked = !_bookmarked);
-    widget.onBookmark();
+  String get _publisher {
+    final value = widget.article.publisher.trim();
+    return value.isEmpty ? 'BrowseIt News' : value;
+  }
+
+  List<String> get _images => _resolveArticleImages(widget.article);
+
+  bool get _isVideo {
+    if (_readArticleFlag(widget.article, const [
+      'isVideo',
+      'is_video',
+      'hasVideo',
+      'has_video',
+    ])) {
+      return true;
+    }
+    final mediaType = _readArticleString(widget.article, const [
+      'mediaType',
+      'media_type',
+      'type',
+    ]).toLowerCase();
+    final title = widget.article.title.toLowerCase();
+    return mediaType.contains('video') ||
+        mediaType.contains('vídeo') ||
+        title.contains('vídeo') ||
+        title.contains('video');
+  }
+
+  bool get _isSensitive {
+    if (_readArticleFlag(widget.article, const [
+      'isSensitive',
+      'is_sensitive',
+      'blurImage',
+      'blur_image',
+    ])) {
+      return true;
+    }
+    final title = widget.article.title.toLowerCase();
+    return title.contains('íntimo') ||
+        title.contains('intimo') ||
+        title.contains('intimidade') ||
+        title.contains('explícito') ||
+        title.contains('explicito');
   }
 
   Future<void> _restore() async {
     final prefs = await SharedPreferences.getInstance();
-    final rawComments = prefs.getString('browseit_news_comments_${_key}');
-    final viewCount = await NewsService.articleViews(widget.article);
-    var commentCount = 0;
-    if (rawComments != null) {
-      try {
-        final decoded = jsonDecode(rawComments);
-        if (decoded is List) commentCount = decoded.length;
-      } catch (_) {}
-    }
     var liked = prefs.getBool('browseit_news_like_$_key') ?? false;
     if (widget.article.isCommunityPost) {
-      try { liked = await NewsService.communityLikeState(widget.article); } catch (_) {}
+      try {
+        liked = await NewsService.communityLikeState(widget.article);
+      } catch (_) {}
     }
     if (!mounted) return;
     setState(() {
@@ -326,8 +562,6 @@ class _NewsTileState extends State<_NewsTile> {
       _likes = widget.article.isCommunityPost
           ? widget.article.likeCount
           : (prefs.getInt('browseit_news_like_count_$_key') ?? 0);
-      _views = widget.article.isCommunityPost ? widget.article.viewCount : viewCount;
-      _comments = widget.article.isCommunityPost ? widget.article.commentCount : commentCount;
     });
   }
 
@@ -341,225 +575,656 @@ class _NewsTileState extends State<_NewsTile> {
           _likes = (_likes + (liked ? 1 : -1)).clamp(0, 1 << 30).toInt();
         });
       } catch (error) {
-        if (mounted) showBrowseItSnackbar(context, SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+        if (mounted) {
+          showBrowseItSnackbar(
+            context,
+            SnackBar(
+              content: Text(
+                error.toString().replaceFirst('Bad state: ', ''),
+              ),
+            ),
+          );
+        }
       }
       return;
     }
+
     final next = !_liked;
     final count = (_likes + (next ? 1 : -1)).clamp(0, 1 << 30).toInt();
-    setState(() { _liked = next; _likes = count; });
+    setState(() {
+      _liked = next;
+      _likes = count;
+    });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('browseit_news_like_$_key', next);
     await prefs.setInt('browseit_news_like_count_$_key', count);
   }
 
   Future<void> _open() async {
-    final count = await NewsService.recordArticleView(widget.article);
-    if (mounted) setState(() => _views = count);
+    await NewsService.recordArticleView(widget.article);
+    if (!mounted) return;
     await widget.onOpen();
     if (mounted) await _restore();
   }
 
   Future<void> _openComments() async {
-    final count = await NewsService.recordArticleView(widget.article);
-    if (mounted) setState(() => _views = count);
+    await NewsService.recordArticleView(widget.article);
+    if (!mounted) return;
     await widget.onComments();
     if (mounted) await _restore();
   }
 
+  Future<void> _showBookmarkMenu() async {
+    final renderObject = context.findRenderObject();
+    final overlayObject = Overlay.of(context).context.findRenderObject();
+    if (renderObject is! RenderBox || overlayObject is! RenderBox) return;
 
-  String? _faviconUrl(String rawUrl) {
-    final uri = Uri.tryParse(rawUrl);
-    final host = uri?.host.toLowerCase();
-    if (host == null || host.isEmpty || rawUrl.startsWith('browseit://')) return null;
-    return 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128';
+    final topLeft = renderObject.localToGlobal(
+      Offset.zero,
+      ancestor: overlayObject,
+    );
+    final rect = Rect.fromLTWH(
+      topLeft.dx,
+      topLeft.dy,
+      renderObject.size.width,
+      renderObject.size.height,
+    );
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(rect, Offset.zero & overlayObject.size),
+      color: const Color(0xFF252525),
+      elevation: 8,
+      items: [
+        PopupMenuItem<String>(
+          value: 'bookmark',
+          child: Text(
+            _bookmarked ? 'Remover dos favoritos' : 'Guardar notícia',
+            style: const TextStyle(
+              color: _textColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'like',
+          child: Text(
+            _liked ? 'Remover gosto' : 'Gostar da notícia',
+            style: const TextStyle(
+              color: _textColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'comments',
+          child: Text(
+            'Ver comentários',
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case 'bookmark':
+        setState(() => _bookmarked = !_bookmarked);
+        widget.onBookmark();
+        break;
+      case 'like':
+        await _toggleLike();
+        break;
+      case 'comments':
+        await _openComments();
+        break;
+    }
   }
 
-  Widget? _publisherAvatar(double size) {
-    final ownPhoto = widget.article.isMine ? authController.value?.photoUrl : null;
-    final avatarUrl = widget.article.isCommunityPost
-        ? (widget.article.authorAvatarUrl ?? ownPhoto)
-        : _faviconUrl(widget.article.url);
-    final favicon = avatarUrl;
-    if (favicon == null || favicon.isEmpty || _faviconFailed) return null;
-    return ClipOval(
+  TextStyle get _titleStyle => const TextStyle(
+        color: _textColor,
+        fontFamily: 'Roboto',
+        fontSize: 16,
+        height: 1.42,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.12,
+      );
+
+  TextStyle get _metaStyle => const TextStyle(
+        color: _mutedColor,
+        fontFamily: 'Roboto',
+        fontSize: 13,
+        height: 1.3,
+        fontWeight: FontWeight.w400,
+      );
+
+  double _measureTitleHeight(
+    BuildContext context,
+    String title,
+    double maxWidth,
+    int maxLines,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: _titleStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: maxLines,
+      ellipsis: '…',
+    )..layout(maxWidth: maxWidth);
+    return painter.height;
+  }
+
+  Widget _metadata(double availableWidth) {
+    final maxSourceWidth = availableWidth * .58;
+    return SizedBox(
+      height: 17,
+      child: Row(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxSourceWidth),
+            child: Text(
+              _publisher,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _metaStyle,
+              softWrap: false,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              widget.relativeDate,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _metaStyle,
+              softWrap: false,
+            ),
+          ),
+          const SizedBox(width: 2),
+          Semantics(
+            button: true,
+            label: 'Remover notícia',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onDismiss,
+              child: const SizedBox(
+                width: 20,
+                height: 20,
+                child: Center(
+                  child: CustomPaint(
+                    size: Size(18, 18),
+                    painter: _DismissIconPainter(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _image(String url, {required double width, required double height, bool first = false}) {
+    final image = ClipRRect(
+      borderRadius: BorderRadius.circular(4),
       child: SizedBox(
-        width: size,
-        height: size,
+        width: width,
+        height: height,
         child: QualityNetworkImage(
-          url: favicon,
-          width: size,
-          height: size,
+          url: url,
+          width: width,
+          height: height,
           fit: BoxFit.cover,
           minWidth: 1,
           minHeight: 1,
-          fallback: ColoredBox(
-            color: pillColor(context),
-            child: Center(child: AppSvgIcon('article', size: size * .42, color: mutedText(context))),
-          ),
-          onError: () {
-            if (mounted && !_faviconFailed) setState(() => _faviconFailed = true);
-          },
+          fallback: const ColoredBox(color: _imagePlaceholder),
         ),
+      ),
+    );
+
+    Widget displayed = image;
+    if (first && _isSensitive) {
+      displayed = ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: Transform.scale(
+          scale: 1.12,
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: image,
+          ),
+        ),
+      );
+    }
+
+    if (first && _isVideo) {
+      displayed = Stack(
+        fit: StackFit.expand,
+        children: [
+          displayed,
+          Center(
+            child: Container(
+              width: 25,
+              height: 25,
+              decoration: const BoxDecoration(
+                color: Color(0x94000000),
+                shape: BoxShape.circle,
+              ),
+              child: const CustomPaint(painter: _PlayTrianglePainter()),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(_open()),
+      onDoubleTap: () => unawaited(_toggleLike()),
+      child: Hero(
+        tag: 'browseit-news-image-${widget.article.id}',
+        child: displayed,
       ),
     );
   }
 
-  String _compact(int value) => value >= 1000000
-      ? '${(value / 1000000).toStringAsFixed(1)}M'
-      : value >= 1000
-          ? '${(value / 1000).toStringAsFixed(1)} mil'
-          : '$value';
+  Widget _singleImageCard(
+    BuildContext context,
+    double availableWidth,
+    String title,
+    String imageUrl,
+  ) {
+    final imageWidth = availableWidth * .318;
+    final imageHeight = imageWidth / 1.38;
+    final textWidth = math.max(0.0, availableWidth - imageWidth - 10).toDouble();
+    final titleHeight = _measureTitleHeight(context, title, textWidth, 3);
+    const metaHeight = 17.0;
+    final rowHeight = math.max(imageHeight, titleHeight + 8 + metaHeight).toDouble();
+
+    return SizedBox(
+      height: rowHeight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => unawaited(_open()),
+                  onDoubleTap: () => unawaited(_toggleLike()),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Text(
+                      title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: _titleStyle,
+                    ),
+                  ),
+                ),
+                _metadata(textWidth),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          _image(
+            imageUrl,
+            width: imageWidth,
+            height: imageHeight,
+            first: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _collageCard(
+    BuildContext context,
+    double availableWidth,
+    String title,
+    List<String> images,
+  ) {
+    final collageHeight = availableWidth <= 356 ? 82.0 : 100.0;
+    final imageWidth = (availableWidth - 6) / 3;
+    final shownImages = images.take(3).toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(_open()),
+          onDoubleTap: () => unawaited(_toggleLike()),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _titleStyle,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            height: collageHeight,
+            child: Row(
+              children: [
+                for (var index = 0; index < 3; index++) ...[
+                  if (index > 0) const SizedBox(width: 3),
+                  SizedBox(
+                    width: imageWidth,
+                    height: collageHeight,
+                    child: index < shownImages.length
+                        ? GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => unawaited(_open()),
+                            onDoubleTap: () => unawaited(_toggleLike()),
+                            child: index == 0
+                                ? Hero(
+                                    tag: 'browseit-news-image-${widget.article.id}',
+                                    child: QualityNetworkImage(
+                                      url: shownImages[index],
+                                      width: imageWidth,
+                                      height: collageHeight,
+                                      fit: BoxFit.cover,
+                                      minWidth: 1,
+                                      minHeight: 1,
+                                      fallback: const ColoredBox(
+                                        color: _imagePlaceholder,
+                                      ),
+                                    ),
+                                  )
+                                : QualityNetworkImage(
+                                    url: shownImages[index],
+                                    width: imageWidth,
+                                    height: collageHeight,
+                                    fit: BoxFit.cover,
+                                    minWidth: 1,
+                                    minHeight: 1,
+                                    fallback: const ColoredBox(
+                                      color: _imagePlaceholder,
+                                    ),
+                                  ),
+                          )
+                        : const ColoredBox(color: _imagePlaceholder),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _metadata(availableWidth),
+      ],
+    );
+  }
+
+  Widget _textOnlyCard(
+    BuildContext context,
+    double availableWidth,
+    String title,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(_open()),
+          onDoubleTap: () => unawaited(_toggleLike()),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Text(
+              title,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: _titleStyle,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _metadata(availableWidth),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width.clamp(280.0, 720.0).toDouble();
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final publisher = widget.article.publisher.trim().isEmpty
-        ? 'BrowseIt News'
-        : widget.article.publisher.trim();
-    final avatarSize = (width * .092).clamp(34.0, 48.0).toDouble();
     final title = widget.article.title.trim();
-    final summary = widget.article.summary.trim();
-    final postCopy = summary.isEmpty ? title : '$title\n$summary';
-    final imageUrl = widget.article.imageUrl?.trim();
-    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
-    final publisherAvatar = _publisherAvatar(avatarSize);
+    final images = _images;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 6, 10),
-              child: Row(
-                children: [
-                  Container(
-                    width: avatarSize,
-                    height: avatarSize,
-                    decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
-                    clipBehavior: Clip.antiAlias,
-                    child: publisherAvatar ?? Center(
-                      child: AppSvgIcon('article', size: avatarSize * .48, color: muted),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          publisher,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: text, fontSize: 14.8, fontWeight: FontWeight.w700, letterSpacing: -.2),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(widget.relativeDate, style: TextStyle(color: muted, fontSize: 13.2, fontWeight: FontWeight.w400)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  LooplyPopupMenuButton<String>(
-                    tooltip: 'Mais opções',
-                    menuWidth: 190,
-                    svgIcon: 'more-vertical',
-                    actions: <LooplyPopupAction<String>>[
-                      LooplyPopupAction(value: 'bookmark', label: _bookmarked ? 'Remover favorito' : 'Guardar favorito', svgIcon: _bookmarked ? 'bookmark-filled' : 'bookmark'),
-                    ],
-                    onSelected: (value) {
-                      if (value == 'bookmark') _toggleBookmark();
-                    },
-                  ),
-                ],
-              ),
-            ),
-            GestureDetector(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = math.min(constraints.maxWidth, 760.0).toDouble();
+        Widget cardContent;
+        if (images.length >= 2) {
+          cardContent = _collageCard(context, availableWidth, title, images);
+        } else if (images.isNotEmpty) {
+          cardContent = _singleImageCard(
+            context,
+            availableWidth,
+            title,
+            images.first,
+          );
+        } else {
+          cardContent = _textOnlyCard(context, availableWidth, title);
+        }
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(_open()),
+              onLongPress: _showBookmarkMenu,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: postCopy, style: TextStyle(color: text, fontSize: 15.6, fontWeight: FontWeight.w400, height: 1.34, letterSpacing: -.12)),
-                    TextSpan(text: ' Ler mais', style: TextStyle(color: muted, fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.34)),
-                  ]),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: cardContent,
               ),
             ),
-            if (hasImage)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => unawaited(_open()),
-                child: Hero(
-                  tag: 'browseit-news-image-${widget.article.id}',
-                  child: QualityNetworkImage(
-                    url: imageUrl!,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    minWidth: 1,
-                    minHeight: 1,
-                    preserveOriginalAspectRatio: true,
-                    fallback: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: ColoredBox(color: pillColor(context)),
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _FeedAction(
-                    icon: _liked ? 'thumbs-up-filled' : 'thumbs-up',
-                    label: _compact(_likes),
-                    color: _liked ? accentColor(context) : text,
-                    size: 24,
-                    labelSize: 13.2,
-                    onTap: _toggleLike,
-                  ),
-                  _FeedAction(icon: 'comment', label: _compact(_comments), color: text, size: 24, labelSize: 13.2, onTap: () => unawaited(_openComments())),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-class _FeedAction extends StatelessWidget {
-  const _FeedAction({required this.icon, required this.label, required this.color, required this.size, required this.labelSize, required this.onTap});
-  final String icon;
-  final String label;
-  final Color color;
-  final double size;
-  final double labelSize;
-  final VoidCallback? onTap;
+List<String> _resolveArticleImages(NewsArticle article) {
+  final result = <String>[];
+
+  void addUrl(dynamic value) {
+    if (value is String) {
+      final url = value.trim();
+      final uri = Uri.tryParse(url);
+      if (uri != null &&
+          (uri.scheme == 'https' || uri.scheme == 'http') &&
+          uri.host.isNotEmpty &&
+          !result.contains(url)) {
+        result.add(url);
+      }
+      return;
+    }
+
+    if (value is Map) {
+      for (final key in const [
+        'url',
+        'src',
+        'imageUrl',
+        'image_url',
+        'srcUrl',
+      ]) {
+        if (value[key] is String) addUrl(value[key]);
+      }
+      return;
+    }
+
+    if (value is Iterable) {
+      for (final item in value) {
+        addUrl(item);
+      }
+    }
+  }
+
+  addUrl(article.imageUrl);
+
+  // Accept optional gallery fields without requiring changes to NewsArticle.
+  // Older feed objects that expose only imageUrl continue to work unchanged.
+  final dynamic rawArticle = article;
+  final List<dynamic Function()> optionalImageGetters = [
+    () => rawArticle.imageUrls,
+    () => rawArticle.images,
+    () => rawArticle.galleryImages,
+    () => rawArticle.gallery_images,
+    () => rawArticle.mediaUrls,
+    () => rawArticle.media_urls,
+    () => rawArticle.image_url,
+  ];
+  for (final getter in optionalImageGetters) {
+    try {
+      addUrl(getter());
+    } catch (_) {
+      // This field is optional in the current NewsArticle model.
+    }
+  }
+
+  // Also recognize image links embedded in article HTML or Markdown content.
+  final imagePattern = RegExp(
+    r'''(?:src\s*=\s*["']([^"']+)["']|!?\[[^\]]*\]\((https?://[^)\s]+)\))''',
+    caseSensitive: false,
+  );
+  for (final source in [article.summary, article.content]) {
+    for (final match in imagePattern.allMatches(source)) {
+      addUrl(match.group(1) ?? match.group(2));
+    }
+  }
+
+  return result.take(3).toList(growable: false);
+}
+
+bool _readArticleFlag(NewsArticle article, List<String> properties) {
+  final dynamic rawArticle = article;
+  for (final property in properties) {
+    try {
+      dynamic value;
+      switch (property) {
+        case 'isVideo':
+          value = rawArticle.isVideo;
+          break;
+        case 'is_video':
+          value = rawArticle.is_video;
+          break;
+        case 'hasVideo':
+          value = rawArticle.hasVideo;
+          break;
+        case 'has_video':
+          value = rawArticle.has_video;
+          break;
+        case 'isSensitive':
+          value = rawArticle.isSensitive;
+          break;
+        case 'is_sensitive':
+          value = rawArticle.is_sensitive;
+          break;
+        case 'blurImage':
+          value = rawArticle.blurImage;
+          break;
+        case 'blur_image':
+          value = rawArticle.blur_image;
+          break;
+      }
+      if (value == true || value == 1 || value == 'true') return true;
+    } catch (_) {
+      // Optional property not present on this model version.
+    }
+  }
+  return false;
+}
+
+String _readArticleString(NewsArticle article, List<String> properties) {
+  final dynamic rawArticle = article;
+  for (final property in properties) {
+    try {
+      dynamic value;
+      switch (property) {
+        case 'mediaType':
+          value = rawArticle.mediaType;
+          break;
+        case 'media_type':
+          value = rawArticle.media_type;
+          break;
+        case 'type':
+          value = rawArticle.type;
+          break;
+      }
+      if (value is String && value.trim().isNotEmpty) return value.trim();
+    } catch (_) {
+      // Optional property not present on this model version.
+    }
+  }
+  return '';
+}
+
+class _DismissIconPainter extends CustomPainter {
+  const _DismissIconPainter();
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AppSvgIcon(icon, size: size, color: color),
-            if (label.isNotEmpty) ...[
-              const SizedBox(width: 5),
-              Text(label, style: TextStyle(color: color, fontSize: labelSize, height: 1)),
-            ],
-          ]),
-        ),
-      );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF666666)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final rect = Rect.fromLTWH(
+      size.width * 3.5 / 24,
+      size.height * 3.5 / 24,
+      size.width * 17 / 24,
+      size.height * 17 / 24,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect,
+        Radius.circular(size.width * 5 / 24),
+      ),
+      paint,
+    );
+
+    final start = size.width * 9 / 24;
+    final end = size.width * 15 / 24;
+    canvas.drawLine(Offset(start, start), Offset(end, end), paint);
+    canvas.drawLine(Offset(end, start), Offset(start, end), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DismissIconPainter oldDelegate) => false;
 }
+
+class _PlayTrianglePainter extends CustomPainter {
+  const _PlayTrianglePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+    final path = Path()
+      ..moveTo(size.width * .42, size.height * .27)
+      ..lineTo(size.width * .42, size.height * .73)
+      ..lineTo(size.width * .72, size.height * .5)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayTrianglePainter oldDelegate) => false;
+}
+

@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Post · BrowseIt</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f0f0f;
+      --surface: #242526;
+      --line: #292929;
+      --text: #f1f1f1;
+      --muted: #a3a3a3;
+      --blue: #168cf0;
+      --motion: cubic-bezier(.2,.8,.2,1);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    body {
+      color: var(--text);
+      font-family: Roboto, "Arial", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    .hidden { display: none !important; }
+
+    .app {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 720px;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 480px;
+      margin: 0 auto;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* App bar */
+    .appbar {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex: 0 0 clamp(66px, 17.2vw, 118px);
+      align-items: center;
+      height: clamp(66px, 17.2vw, 118px);
+      padding: 0 clamp(16px, 4.2vw, 30px);
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .icon-button {
+      display: grid;
+      flex: 0 0 clamp(42px, 7.5vw, 52px);
+      place-items: center;
+      width: clamp(42px, 7.5vw, 52px);
+      height: clamp(42px, 8.4vw, 58px);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .icon-button svg {
+      width: 26px;
+      height: 26px;
+    }
+    .appbar-title {
+      margin-left: clamp(28px, 8.2vw, 56px);
+      color: #f2f2f2;
+      font-size: clamp(22px, 5.3vw, 37px);
+      font-weight: 700;
+      letter-spacing: -.045em;
+      line-height: 1;
+    }
+    .appbar-spacer { flex: 1; }
+    .more-button { margin-right: -4px; }
+    .more-button svg { width: 27px; height: 27px; }
+
+    /* Scrollable post content */
+    .content {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      background: var(--bg);
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .content::-webkit-scrollbar { display: none; }
+    .article {
+      width: 100%;
+      padding: clamp(22px, 5.8vw, 40px) clamp(18px, 4.65vw, 34px) 26px;
+    }
+    .post-heading { margin: 0; }
+    .post-title {
+      margin: 0 0 clamp(17px, 4.25vw, 29px);
+      color: #f2f2f2;
+      font-size: clamp(21px, 5.65vw, 39px);
+      font-weight: 700;
+      letter-spacing: -.035em;
+      line-height: 1.31;
+      overflow-wrap: anywhere;
+    }
+    .post-description { margin: 0; }
+    .post-copy {
+      position: relative;
+      margin: 0;
+      color: #e4e4e4;
+      font-size: clamp(16.5px, 4.46vw, 31px);
+      font-weight: 400;
+      letter-spacing: .002em;
+      line-height: 1.43;
+      overflow-wrap: anywhere;
+      transition: max-height .36s var(--motion);
+    }
+    .post-copy.collapsed {
+      max-height: 8.58em;
+      overflow: hidden;
+    }
+    .post-copy.collapsed::after {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: 2.4em;
+      background: linear-gradient(to bottom, rgba(15,15,15,0), var(--bg) 88%);
+      content: "";
+      pointer-events: none;
+    }
+    .post-copy.expanded { max-height: 6000px; overflow: visible; }
+    .post-copy p { margin: 0 0 1em; }
+    .post-copy p:last-child { margin-bottom: 0; }
+    .post-copy h2 {
+      margin: 1.25em 0 .58em;
+      color: #f3f3f3;
+      font-size: 1.2em;
+      font-weight: 700;
+      letter-spacing: -.025em;
+      line-height: 1.28;
+    }
+    .post-copy h3 {
+      margin: 1.15em 0 .5em;
+      color: #f0f0f0;
+      font-size: 1.08em;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .post-copy strong, .post-copy b { color: #f5f5f5; font-weight: 700; }
+    .post-copy em, .post-copy i { color: #e8e8e8; }
+    .post-copy a { color: #2196f3; text-decoration: none; }
+    .post-copy ul, .post-copy ol { margin: .45em 0 1.05em; padding-left: 1.35em; }
+    .post-copy li { margin: .35em 0; padding-left: .18em; }
+    .post-copy blockquote {
+      margin: 1.05em 0;
+      padding: .75em .95em;
+      border-left: 3px solid var(--blue);
+      border-radius: 0 8px 8px 0;
+      background: #1a1b1c;
+      color: #d8d8d8;
+    }
+    .post-copy hr { height: 1px; margin: 1.25em 0; border: 0; background: var(--line); }
+    .post-copy figure { margin: 1.15em 0; }
+    .post-copy figure img, .post-copy > img {
+      display: block;
+      width: 100%;
+      max-height: 520px;
+      border-radius: 12px;
+      object-fit: cover;
+    }
+    .post-copy figcaption { margin-top: .45em; color: var(--muted); font-size: .82em; line-height: 1.4; }
+    .read-more {
+      display: inline-block;
+      margin-top: clamp(5px, 1.3vw, 9px);
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--blue);
+      font-size: clamp(15.5px, 4.05vw, 28px);
+      font-weight: 700;
+      line-height: 1.3;
+      cursor: pointer;
+    }
+
+    /* Main publication image */
+    .post-media {
+      display: block;
+      width: 100%;
+      margin: clamp(20px, 5vw, 34px) 0 0;
+      overflow: hidden;
+      aspect-ratio: 1.5 / 1;
+      border-radius: clamp(16px, 4.7vw, 32px);
+      background: #242424;
+    }
+    .post-image {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 42%;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* Publisher and activity metadata share one compact row */
+    .post-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 8px;
+      row-gap: 3px;
+      margin-top: clamp(13px, 3.5vw, 24px);
+      color: var(--muted);
+      font-size: clamp(13px, 3.25vw, 22px);
+      font-weight: 400;
+      line-height: 1.35;
+    }
+    .meta-publisher {
+      color: #a7a7a7;
+      font-size: .94em;
+      font-weight: 400;
+    }
+    .meta-dot { color: #777; }
+    .separator { width: 100%; height: 1px; background: var(--line); }
+    .meta-separator { margin-top: clamp(13px, 3.1vw, 21px); }
+
+    /* Reactions */
+    .engagement {
+      display: grid;
+      min-height: clamp(68px, 16.7vw, 114px);
+      grid-template-columns: 1fr 1fr 1fr;
+      align-items: center;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .engage-action {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      justify-self: start;
+      gap: 8px;
+      padding: 12px 8px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: clamp(14px, 3.25vw, 22px);
+      cursor: pointer;
+    }
+    .engage-action:nth-child(2) { justify-self: center; }
+    .engage-action:nth-child(3) { justify-self: end; }
+    .engage-action svg {
+      width: 26px;
+      height: 26px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .engage-action.active { color: #e7e7e7; }
+
+    /* Comments */
+    .comments { padding: clamp(22px, 4.2vw, 29px) 0 52px; }
+    .comments-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .comments-heading strong {
+      color: #f2f2f2;
+      font-size: clamp(20px, 4.75vw, 33px);
+      font-weight: 700;
+      letter-spacing: -.035em;
+    }
+    .comments-count {
+      color: #c5c5c5;
+      font-size: clamp(14px, 3.3vw, 23px);
+      font-weight: 500;
+    }
+    .empty-comments {
+      margin: clamp(28px, 8.3vw, 57px) 0 0;
+      color: var(--muted);
+      font-size: clamp(14px, 3.55vw, 24px);
+      line-height: 1.55;
+    }
+    .comment-list { display: grid; gap: 18px; margin-top: 24px; }
+    .comment-item {
+      color: #ddd;
+      font-size: clamp(14px, 3.4vw, 23px);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    /* Compact bottom composer: transparent above, solid at the bottom */
+    .comment-composer {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      flex: 0 0 72px;
+      align-items: center;
+      justify-content: center;
+      height: 72px;
+      padding: 7px 0 max(7px, env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(
+        to bottom,
+        rgba(15, 15, 15, 0) 0%,
+        rgba(15, 15, 15, .34) 20%,
+        rgba(15, 15, 15, .78) 56%,
+        #0f0f0f 100%
+      );
+      -webkit-backdrop-filter: blur(7px);
+      backdrop-filter: blur(7px);
+      transition: flex-basis .24s var(--motion), height .24s var(--motion);
+    }
+    .comment-composer:focus-within {
+      flex-basis: 78px;
+      height: 78px;
+    }
+    .composer-pill {
+      display: flex;
+      flex: 0 0 86%;
+      align-items: center;
+      width: 86%;
+      height: 48px;
+      min-height: 48px;
+      gap: 7px;
+      padding: 0 5px 0 clamp(16px, 4vw, 27px);
+      border-radius: 999px;
+      background: #242526;
+      transition:
+        width .24s var(--motion),
+        flex-basis .24s var(--motion),
+        height .24s var(--motion),
+        background .2s ease,
+        box-shadow .2s ease;
+    }
+    .comment-composer:focus-within .composer-pill {
+      flex-basis: 93%;
+      width: 93%;
+      height: 52px;
+      background: #292a2b;
+      box-shadow: 0 0 0 1px #3a3b3d;
+    }
+    .composer-input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      outline: 0;
+      border: 0;
+      background: transparent;
+      color: #f0f0f0;
+      font-size: clamp(13px, 3.35vw, 22px);
+      letter-spacing: .012em;
+    }
+    .composer-input::placeholder { color: #a7a7a7; opacity: 1; }
+    .send-button {
+      display: grid;
+      flex: 0 0 38px;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: #353638;
+      color: #9b9b9b;
+      cursor: pointer;
+      transition: background .2s ease, transform .2s var(--motion);
+    }
+    .comment-composer:focus-within .send-button { background: #414346; }
+    .send-button:active { transform: scale(.93); }
+    .send-button svg {
+      width: 23px;
+      height: 23px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Flat option list; no popup card, shadow or rounded container */
+    .popup {
+      position: absolute;
+      z-index: 10;
+      top: clamp(66px, 17.2vw, 118px);
+      right: clamp(16px, 4vw, 28px);
+      display: none;
+      min-width: 185px;
+      padding: 2px 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    .popup.show { display: block; }
+    .popup button {
+      display: block;
+      width: 100%;
+      padding: 13px 14px;
+      border: 0;
+      border-bottom: 1px solid rgba(255,255,255,.09);
+      border-radius: 0;
+      background: rgba(24,24,24,.86);
+      color: #eee;
+      font-size: 14px;
+      text-align: left;
+      text-shadow: 0 1px 3px #000;
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+    .popup button:first-child { border-top: 1px solid rgba(255,255,255,.09); }
+    .popup button:active { background: rgba(58,58,58,.92); }
+
+    .toast {
+      position: absolute;
+      z-index: 12;
+      bottom: 82px;
+      left: 50%;
+      max-width: calc(100% - 32px);
+      padding: 10px 16px;
+      transform: translateX(-50%);
+      border-radius: 24px;
+      background: #303030;
+      color: #eee;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      text-align: center;
+      transition: opacity .18s ease;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (min-width: 721px) {
+      body { background: #080808; }
+      .app { box-shadow: 0 0 0 1px #222; }
+    }
+    @media (max-width: 360px) {
+      .article { padding-right: 16px; padding-left: 16px; }
+      .appbar-title { margin-left: 24px; }
+      .composer-pill { flex-basis: 88%; width: 88%; padding-left: 15px; }
+      .comment-composer:focus-within .composer-pill { flex-basis: 94%; width: 94%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="appbar">
+      <button class="icon-button" id="backButton" type="button" aria-label="Voltar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="appbar-title">Post</div>
+      <div class="appbar-spacer"></div>
+      <button class="icon-button more-button" id="moreButton" type="button" aria-label="Mais opções" aria-expanded="false" aria-controls="postMenu">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+      </button>
+    </header>
+
+    <div class="popup" id="postMenu" role="menu" aria-label="Opções da publicação">
+      <button type="button" id="copyLink" role="menuitem">Copiar ligação</button>
+      <button type="button" id="sharePost" role="menuitem">Partilhar publicação</button>
+      <button type="button" id="reportPost" role="menuitem">Denunciar publicação</button>
+    </div>
+
+    <main class="content" id="content">
+      <article class="article" aria-labelledby="postTitle">
+        <header class="post-heading">
+          <h1 class="post-title" id="postTitle">Campeonato Asiático Juvenil de Tiro com Arco reúne 191 atletas</h1>
+          <div class="post-description">
+            <div class="post-copy collapsed" id="postCopy" aria-live="polite"></div>
+            <button class="read-more" id="readMore" type="button" aria-expanded="false" aria-controls="postCopy">Ver mais</button>
+          </div>
+        </header>
+
+        <figure class="post-media">
+          <img
+            class="post-image"
+            src="https://www.worldarchery.sport/sites/default/files/styles/full_desktop/public/2025-04/DA6_5072.jpg.webp?itok=0lfF6Asz"
+            alt="Atleta a preparar um disparo com arco recurvo durante uma competição internacional de tiro com arco"
+            width="1440"
+            height="960"
+            loading="eager"
+            decoding="async"
+            draggable="false"
+          >
+        </figure>
+
+        <div class="post-meta" aria-label="Fonte e atividade da publicação">
+          <span class="meta-publisher">World Archery</span>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <time>Há 5 min</time>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <span id="viewCount">1 visualização</span>
+        </div>
+        <div class="separator meta-separator" aria-hidden="true"></div>
+
+        <section class="engagement" aria-label="Interações da publicação">
+          <button class="engage-action" id="commentJump" type="button" aria-label="Ir para comentários">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4.2c-7 0-12.5 4.7-12.5 10.7 0 3.1 1.5 5.8 4 7.7l-.8 5.1 5.1-2.5c1.3.3 2.7.5 4.2.5 7 0 12.5-4.7 12.5-10.8S23 4.2 16 4.2Z"/><path d="M10.5 13h11M10.5 18h7.2"/></svg>
+            <span id="commentCountAction">0</span>
+          </button>
+          <button class="engage-action" id="likeButton" type="button" aria-label="Gostar" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M27.2 11.6c0 7.1-11.2 15.2-11.2 15.2S4.8 18.7 4.8 11.6A6.4 6.4 0 0 1 16 7.8a6.4 6.4 0 0 1 11.2 3.8Z"/></svg>
+            <span id="likeCount">0</span>
+          </button>
+          <button class="engage-action" id="bookmarkButton" type="button" aria-label="Guardar publicação" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 27V7.2A3.2 3.2 0 0 1 11.2 4h9.6A3.2 3.2 0 0 1 24 7.2V27l-8-5.4L8 27Z"/></svg>
+          </button>
+        </section>
+
+        <section class="comments" id="commentsSection" aria-labelledby="commentsTitle">
+          <div class="comments-heading">
+            <strong id="commentsTitle">Comentários</strong>
+            <span class="comments-count" id="commentCountHeading">0</span>
+          </div>
+          <p class="empty-comments" id="emptyComments">Ainda não existem comentários. Sê o primeiro a comentar.</p>
+          <div class="comment-list" id="commentList" aria-live="polite"></div>
+        </section>
+      </article>
+    </main>
+
+    <form class="comment-composer" id="commentForm">
+      <div class="composer-pill">
+        <input class="composer-input" id="commentInput" type="text" placeholder="Escrever um comentário..." autocomplete="off" aria-label="Escrever um comentário">
+        <button class="send-button" type="submit" aria-label="Enviar comentário">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m27 5-9.6 22-3.8-9.6L4 13.6 27 5Z"/><path d="m13.6 17.4 6.2-6.1"/></svg>
+        </button>
+      </div>
+    </form>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const menu = $('postMenu');
+      const toast = $('toast');
+      let liked = false;
+      let bookmarked = false;
+      let likes = 0;
+      let comments = 0;
+      let toastTimer;
+
+      // A publicação aceita richText (HTML limitado e sanitizado). Quando não existe,
+      // apresenta summary/description como texto simples, sem interpretar HTML.
+      const publication = {
+        title: 'Campeonato Asiático Juvenil de Tiro com Arco reúne 191 atletas',
+        publisher: 'World Archery',
+        summary: 'A cidade de Khorfakkan acolhe a segunda edição do Campeonato Asiático Juvenil de Tiro com Arco, com 191 atletas inscritos. A competição reúne categorias sub-18 e sub-21 e prevê disputas em arco recurvo e composto. A fase de qualificação começa esta semana, reunindo jovens atletas de vários países asiáticos.',
+        richText: `
+          <p><strong>Khorfakkan recebe a segunda edição do Campeonato Asiático Juvenil de Tiro com Arco</strong>, uma competição que reúne <strong>191 atletas inscritos</strong> e coloca em destaque jovens participantes de vários países asiáticos.</p>
+          <p>O encontro desportivo contempla as categorias <strong>sub-18 e sub-21</strong>. A iniciativa dá aos atletas a oportunidade de competir em diferentes formatos da modalidade e de demonstrar precisão, consistência e preparação técnica.</p>
+          <h2>Uma competição dedicada às novas gerações</h2>
+          <p>Com 191 participantes, o campeonato junta atletas juvenis num programa competitivo organizado em torno de duas categorias etárias. A presença de representantes de vários países asiáticos reforça o caráter regional da prova.</p>
+          <blockquote>Ao todo, 191 atletas estão inscritos na segunda edição do Campeonato Asiático Juvenil de Tiro com Arco, em Khorfakkan.</blockquote>
+          <h2>Categorias e modalidades</h2>
+          <p>O programa contempla as categorias sub-18 e sub-21 e prevê provas nas seguintes modalidades:</p>
+          <ul>
+            <li><strong>Arco recurvo:</strong> uma das disciplinas previstas no programa da competição.</li>
+            <li><strong>Arco composto:</strong> outra modalidade incluída nas provas do campeonato.</li>
+          </ul>
+          <p>As duas modalidades fazem parte do calendário anunciado para esta edição, permitindo acompanhar diferentes especialidades do tiro com arco.</p>
+          <h2>Fase de qualificação</h2>
+          <p>A fase de qualificação <strong>começa esta semana</strong>. Esta etapa dá início à componente competitiva do encontro e reúne os participantes inscritos nas respetivas categorias e modalidades.</p>
+          <h3>O que importa acompanhar</h3>
+          <p>Os principais pontos desta edição são o número de participantes, a presença das categorias sub-18 e sub-21 e as provas de arco recurvo e composto. A evolução da qualificação permitirá acompanhar o desempenho dos jovens atletas ao longo do campeonato.</p>
+        `
+      };
+
+      const allowedRichTags = new Set([
+        'P', 'H2', 'H3', 'STRONG', 'B', 'EM', 'I', 'U', 'A', 'UL', 'OL',
+        'LI', 'BLOCKQUOTE', 'BR', 'HR', 'FIGURE', 'IMG', 'FIGCAPTION'
+      ]);
+      const blockedRichTags = new Set([
+        'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT',
+        'BUTTON', 'VIDEO', 'AUDIO', 'SOURCE', 'SVG', 'MATH'
+      ]);
+
+      function safeRichUrl(value, allowMailto = false) {
+        try {
+          const url = new URL(value, location.href);
+          if (url.protocol === 'https:' || url.protocol === 'http:' || (allowMailto && url.protocol === 'mailto:')) return url.href;
+        } catch (_) {}
+        return '';
+      }
+
+      function copySafeRichNode(node, target) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          target.appendChild(document.createTextNode(node.nodeValue || ''));
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = node.tagName;
+        if (blockedRichTags.has(tag)) return;
+        if (!allowedRichTags.has(tag)) {
+          [...node.childNodes].forEach(child => copySafeRichNode(child, target));
+          return;
+        }
+        if (tag === 'IMG') {
+          const src = safeRichUrl(node.getAttribute('src') || '');
+          if (!src) return;
+          const image = document.createElement('img');
+          image.src = src;
+          image.alt = (node.getAttribute('alt') || '').slice(0, 220);
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          target.appendChild(image);
+          return;
+        }
+        const element = document.createElement(tag.toLowerCase());
+        if (tag === 'A') {
+          const href = safeRichUrl(node.getAttribute('href') || '', true);
+          if (href) {
+            element.href = href;
+            if (href.startsWith('http:') || href.startsWith('https:')) {
+              element.target = '_blank';
+              element.rel = 'noopener noreferrer';
+            }
+          }
+        }
+        [...node.childNodes].forEach(child => copySafeRichNode(child, element));
+        target.appendChild(element);
+      }
+
+      function renderPublicationDescription(post) {
+        const copy = $('postCopy');
+        copy.replaceChildren();
+        copy.classList.add('collapsed');
+        copy.classList.remove('expanded');
+        $('readMore').textContent = 'Ver mais';
+        $('readMore').setAttribute('aria-expanded', 'false');
+        $('readMore').classList.add('hidden');
+        const title = typeof post.title === 'string' ? post.title : '';
+        if (title) {
+          $('postTitle').textContent = title;
+          document.title = `${title} · BrowseIt`;
+        }
+        if (typeof post.publisher === 'string' && post.publisher.trim()) {
+          document.querySelector('.meta-publisher').textContent = post.publisher.trim();
+        }
+        if (post.richText && String(post.richText).trim()) {
+          const parsed = new DOMParser().parseFromString(String(post.richText), 'text/html');
+          [...parsed.body.childNodes].forEach(node => copySafeRichNode(node, copy));
+        } else {
+          copy.textContent = String(post.summary || post.description || '');
+        }
+        requestAnimationFrame(() => {
+          const canExpand = copy.scrollHeight > copy.clientHeight + 3;
+          $('readMore').classList.toggle('hidden', !canExpand);
+        });
+      }
+
+      renderPublicationDescription(publication);
+      // Pode ser chamado pelo feed quando abrir outra publicação.
+      window.renderBrowseItPost = renderPublicationDescription;
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add('show');
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => toast.classList.remove('show'), 1900);
+      }
+
+      function closeMenu() {
+        menu.classList.remove('show');
+        $('moreButton').setAttribute('aria-expanded', 'false');
+      }
+
+      $('readMore').addEventListener('click', () => {
+        const expanded = $('postCopy').classList.contains('expanded');
+        $('postCopy').classList.toggle('collapsed', expanded);
+        $('postCopy').classList.toggle('expanded', !expanded);
+        $('readMore').textContent = expanded ? 'Ver mais' : 'Ver menos';
+        $('readMore').setAttribute('aria-expanded', String(!expanded));
+      });
+
+      $('moreButton').addEventListener('click', (event) => {
+        event.stopPropagation();
+        const open = !menu.classList.contains('show');
+        menu.classList.toggle('show', open);
+        $('moreButton').setAttribute('aria-expanded', String(open));
+      });
+
+      document.addEventListener('click', (event) => {
+        if (!menu.contains(event.target) && event.target !== $('moreButton')) closeMenu();
+      });
+
+      $('copyLink').addEventListener('click', async () => {
+        closeMenu();
+        try {
+          await navigator.clipboard.writeText(location.href);
+          showToast('Ligação copiada');
+        } catch (_) {
+          showToast('Não foi possível copiar a ligação');
+        }
+      });
+
+      $('sharePost').addEventListener('click', async () => {
+        closeMenu();
+        if (!navigator.share) {
+          showToast('Partilha não disponível neste navegador');
+          return;
+        }
+        try {
+          await navigator.share({
+            title: document.title,
+            text: publication.title,
+            url: location.href
+          });
+        } catch (_) {}
+      });
+
+      $('reportPost').addEventListener('click', () => {
+        closeMenu();
+        showToast('Opção de denúncia selecionada');
+      });
+
+      $('likeButton').addEventListener('click', () => {
+        liked = !liked;
+        likes = Math.max(0, likes + (liked ? 1 : -1));
+        $('likeCount').textContent = String(likes);
+        $('likeButton').classList.toggle('active', liked);
+        $('likeButton').setAttribute('aria-pressed', String(liked));
+        $('likeButton').querySelector('svg path').setAttribute('fill', liked ? 'currentColor' : 'none');
+      });
+
+      $('bookmarkButton').addEventListener('click', () => {
+        bookmarked = !bookmarked;
+        $('bookmarkButton').classList.toggle('active', bookmarked);
+        $('bookmarkButton').setAttribute('aria-pressed', String(bookmarked));
+        $('bookmarkButton').querySelector('svg path').setAttribute('fill', bookmarked ? 'currentColor' : 'none');
+        showToast(bookmarked ? 'Publicação guardada' : 'Publicação removida dos guardados');
+      });
+
+      $('commentJump').addEventListener('click', () => {
+        $('commentInput').focus();
+        $('commentsSection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      $('commentForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const input = $('commentInput');
+        const value = input.value.trim();
+        if (!value) {
+          input.focus();
+          return;
+        }
+
+        comments += 1;
+        $('commentCountAction').textContent = String(comments);
+        $('commentCountHeading').textContent = String(comments);
+        $('emptyComments').classList.add('hidden');
+
+        const item = document.createElement('div');
+        item.className = 'comment-item';
+        item.textContent = value;
+        $('commentList').prepend(item);
+
+        input.value = '';
+        showToast('Comentário adicionado');
+      });
+
+      $('backButton').addEventListener('click', () => {
+        if (history.length > 1) history.back();
+        else showToast('Voltar');
+      });
+    })();
+  </script>
+</body>
+</html>

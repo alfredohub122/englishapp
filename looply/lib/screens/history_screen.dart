@@ -146,11 +146,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  // Agrupa as entradas já filtradas em blocos por dia, preservando a
+  // ordem original (mais recente primeiro). Cada bloco vira um único
+  // card com divisores internos de ponta a ponta, no mesmo padrão do
+  // _ProfileGroup em profile_screen.dart, em vez de cards separados.
+  List<MapEntry<DateTime, List<ActivityEntry>>> _groupByDay(List<ActivityEntry> entries) {
+    final groups = <MapEntry<DateTime, List<ActivityEntry>>>[];
+    for (final entry in entries) {
+      final day = DateTime(entry.timestamp.year, entry.timestamp.month, entry.timestamp.day);
+      if (groups.isNotEmpty && groups.last.key == day) {
+        groups.last.value.add(entry);
+      } else {
+        groups.add(MapEntry(day, [entry]));
+      }
+    }
+    return groups;
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
     final entries = _filteredEntries();
+    final groups = _groupByDay(entries);
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final selectedCount = _selectedKeys.length;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -203,49 +221,35 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(14, 10, 14, bottomInset + 24),
                   sliver: SliverList.builder(
-                    itemCount: entries.length,
+                    itemCount: groups.length,
                     itemBuilder: (context, index) {
-                      final entry = entries[index];
-                      final isFirst = index == 0;
-                      final isLast = index == entries.length - 1;
-                      final previous = index > 0 ? entries[index - 1] : null;
-                      final day = DateTime(entry.timestamp.year, entry.timestamp.month, entry.timestamp.day);
-                      final previousDay = previous == null ? null : DateTime(previous.timestamp.year, previous.timestamp.month, previous.timestamp.day);
-                      final showDay = previousDay == null || day != previousDay;
-                      final groupFirst = isFirst || showDay;
-                      final nextEntry = index < entries.length - 1 ? entries[index + 1] : null;
-                      final nextDay = nextEntry == null
-                          ? null
-                          : DateTime(nextEntry.timestamp.year, nextEntry.timestamp.month, nextEntry.timestamp.day);
-                      final groupLast = isLast || nextDay != day;
-                      final card = _HistoryCard(
-                        entry: entry,
-                        selected: _selectedKeys.contains(_key(entry)),
-                        onTap: () {
-                          if (_isSelecting) {
-                            _toggle(entry);
-                          } else if (entry.kind == ActivityKind.site) {
-                            unawaited(_openHistoryEntry(entry));
-                          }
-                        },
-                        onLongPress: () => _toggle(entry),
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(groupFirst ? 30 : 8),
-                          bottom: Radius.circular(groupLast ? 30 : 8),
-                        ),
-                      );
+                      final group = groups[index];
+                      final day = group.key;
+                      final isFirstGroup = index == 0;
                       return Padding(
-                        padding: EdgeInsets.only(bottom: groupLast ? 0 : 2),
+                        padding: EdgeInsets.only(bottom: index == groups.length - 1 ? 0 : 18),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if (showDay)
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(4, isFirst ? 0 : 16, 4, 8),
-                              child: Text(
-                                '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year}',
-                                style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .2),
-                              ),
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(4, isFirstGroup ? 0 : 0, 4, 8),
+                            child: Text(
+                              '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year}',
+                              style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .2),
                             ),
-                          card,
+                          ),
+                          _HistoryDayGroup(
+                            entries: group.value,
+                            selectedKeys: _selectedKeys,
+                            keyOf: _key,
+                            isSelecting: _isSelecting,
+                            onTap: (entry) {
+                              if (_isSelecting) {
+                                _toggle(entry);
+                              } else if (entry.kind == ActivityKind.site) {
+                                unawaited(_openHistoryEntry(entry));
+                              }
+                            },
+                            onLongPress: _toggle,
+                          ),
                         ]),
                       );
                     },
@@ -423,20 +427,70 @@ class _HistoryIconButton extends StatelessWidget {
   }
 }
 
-class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({
+// Um único card por dia, com os itens empilhados e divisores de ponta
+// a ponta entre eles — mesmo padrão do _ProfileGroup em
+// profile_screen.dart (Container + BorderRadius + Column + Container de
+// altura 3 como divisor), em vez de cards separados com gap entre eles.
+class _HistoryDayGroup extends StatelessWidget {
+  const _HistoryDayGroup({
+    required this.entries,
+    required this.selectedKeys,
+    required this.keyOf,
+    required this.isSelecting,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final List<ActivityEntry> entries;
+  final Set<String> selectedKeys;
+  final String Function(ActivityEntry) keyOf;
+  final bool isSelecting;
+  final ValueChanged<ActivityEntry> onTap;
+  final ValueChanged<ActivityEntry> onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = entries.length == 1 ? 30.0 : 22.0;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: settingsCardColor(context),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) Container(height: 3, color: pageBg(context)),
+            _HistoryRow(
+              entry: entries[i],
+              selected: selectedKeys.contains(keyOf(entries[i])),
+              onTap: () => onTap(entries[i]),
+              onLongPress: () => onLongPress(entries[i]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// Linha individual de histórico, sem Material/InkWell com cantos e cor
+// de fundo próprios — a cor de seleção agora é desenhada pelo próprio
+// InkWell plano dentro do card do grupo.
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({
     required this.entry,
     required this.selected,
     required this.onTap,
     required this.onLongPress,
-    required this.borderRadius,
   });
 
   final ActivityEntry entry;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
-  final BorderRadius borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -446,13 +500,11 @@ class _HistoryCard extends StatelessWidget {
     final isSite = entry.kind == ActivityKind.site;
 
     return Material(
-      color: selected ? accent.withOpacity(.12) : settingsCardColor(context),
-      borderRadius: borderRadius,
-      clipBehavior: Clip.antiAlias,
+      color: selected ? accent.withOpacity(.12) : Colors.transparent,
       child: InkWell(
-        borderRadius: borderRadius,
         onTap: onTap,
         onLongPress: onLongPress,
+        canRequestFocus: false,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: Row(
