@@ -47,7 +47,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } catch (_) {
       if (mounted) {
         _showMessage(
-          'Não foi possível iniciar o Google Sign-In. Confirma a configuração OAuth do Android.',
+          appText('google_signin_failed', context),
         );
       }
     } finally {
@@ -57,16 +57,16 @@ class _AuthScreenState extends State<AuthScreen> {
 
   String _googleErrorMessage(PlatformException error) {
     if (error.code == 'google_web_client_id_missing') {
-      return 'Falta criar um OAuth Client ID do tipo Web no Google Cloud e colocá-lo em BROWSEIT_GOOGLE_WEB_CLIENT_ID. O Client ID Android sozinho não emite o ID token destinado ao Worker.';
+      return appText('google_web_client_missing', context);
     }
     if (error.code == 'google_cancelled') {
-      return 'O início de sessão Google foi cancelado.';
+      return appText('google_cancelled_message', context);
     }
     final message = error.message?.toLowerCase() ?? '';
     if (message.contains('developer_error') || message.contains('10')) {
-      return 'Configuração OAuth Android incompleta: confirma o package com.looply.browser.app e a SHA-1 do certificado usado para assinar esta build.';
+      return appText('google_oauth_setup_error', context);
     }
-    return error.message ?? 'O início de sessão Google falhou.';
+    return error.message ?? appText('google_signin_failed', context);
   }
 
   Future<void> _emailSignIn() async {
@@ -83,7 +83,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!mounted) return;
       _showMessage(
         error is StateError
-            ? 'O login por email ainda não está ativado no backend Cloudflare do BrowseIt.'
+            ? appText('email_login_disabled', context)
             : error.toString().replaceFirst('Invalid argument(s): ', ''),
       );
     } finally {
@@ -141,7 +141,8 @@ class _AuthScreenState extends State<AuthScreen> {
         child: TextField(
           controller: controller,
           focusNode: focusNode,
-          enabled: enabled,
+          enabled: true,
+          readOnly: !enabled,
           obscureText: obscureText,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
@@ -195,7 +196,7 @@ class _AuthScreenState extends State<AuthScreen> {
             children: [
               // Título verdadeiramente centrado, independente do botão fechar.
               Text(
-                appText('auth_title'),
+                appText('auth_title', context),
                 style: TextStyle(
                   color: text,
                   fontSize: 26,
@@ -207,7 +208,7 @@ class _AuthScreenState extends State<AuthScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: AppBackButton(
-                  tooltip: appText('back'),
+                  tooltip: appText('back', context),
                   onPressed: () => Navigator.of(context).maybePop(),
                   color: text,
                   buttonSize: 40,
@@ -250,7 +251,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      appText('welcome'),
+                      appText('welcome', context),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: text,
@@ -260,7 +261,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      appText('sign_in_intro'),
+                      appText('sign_in_intro', context),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: muted, fontSize: 13, height: 1.45),
                     ),
@@ -268,7 +269,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     _dashedField(
                       controller: _emailController,
                       focusNode: _emailFocus,
-                      hint: appText('email'),
+                      hint: appText('email', context),
                       icon: AppIcons.envelopeSimple,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
@@ -282,7 +283,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     _dashedField(
                       controller: _passwordController,
                       focusNode: _passwordFocus,
-                      hint: appText('password'),
+                      hint: appText('password', context),
                       icon: AppIcons.lockSimple,
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.done,
@@ -292,8 +293,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       },
                       suffixIcon: IconButton(
                         tooltip: _obscurePassword
-                            ? appText('show_password')
-                            : appText('hide_password'),
+                            ? appText('show_password', context)
+                            : appText('hide_password', context),
                         onPressed: () => setState(
                           () => _obscurePassword = !_obscurePassword,
                         ),
@@ -321,8 +322,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         child: emailBusy
                             ? const BrowseItLoader(size: 21, strokeWidth: 2)
-                            : const Text(
-                                'Entrar',
+                            : Text(
+                                appText('sign_in', context),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 15,
@@ -337,7 +338,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 13),
                           child: Text(
-                            'ou',
+                            appText('or', context),
                             style: TextStyle(color: muted, fontSize: 12),
                           ),
                         ),
@@ -374,7 +375,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                     fit: BoxFit.contain,
                                   ),
                                   const SizedBox(width: 10),
-                                  Text(appText('continue_google')),
+                                  Text(appText('continue_google', context)),
                                 ],
                               ),
                       ),

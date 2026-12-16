@@ -97,7 +97,6 @@ class AppSvgIcon extends StatelessWidget {
     'printer': 'printer-bold-duotone',
     'mail': 'letter-bold-duotone',
     'notifications': 'bell-bold-duotone',
-    'status-saver': 'chat-round-video-bold-duotone',
 
     // Definições com símbolos específicos (sem reutilizar o globo).
     'settings': 'settings-minimalistic-bold-duotone',

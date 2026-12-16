@@ -112,12 +112,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (_selectedKeys.isEmpty) return;
     final confirmed = await showLooplyDialog<bool>(
       context: context,
-      title: appText('delete_history_selected'),
+      title: appText('delete_history_selected', context),
       icon: AppIcons.trash,
-      content: Text(appText('delete_history_count').replaceAll('{count}', _selectedKeys.length.toString())),
+      content: Text(appText('delete_history_count', context).replaceAll('{count}', _selectedKeys.length.toString())),
       actions: <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: appText('cancel'), value: false),
-        LooplyDialogAction<bool>(label: appText('delete'), value: true, isDestructive: true),
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('delete', context), value: true, isDestructive: true),
       ],
     );
     if (confirmed != true || !mounted) return;
@@ -211,7 +211,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       AppMaterialIcon(AppIcons.clockCounterClockwise, size: 48, color: muted),
                       const SizedBox(height: 12),
                       Text(
-                        _query.isEmpty ? appText('no_history') : appText('no_results'),
+                        _query.isEmpty ? appText('no_history', context) : appText('no_results', context),
                         style: TextStyle(color: text, fontWeight: FontWeight.w700),
                       ),
                     ]),
@@ -315,7 +315,7 @@ class _HistorySliverAppBar extends StatelessWidget {
       leading: searchActive
           ? null
           : _HistoryIconButton(
-              tooltip: isSelecting ? appText('close') : appText('back'),
+              tooltip: isSelecting ? appText('close', context) : appText('back', context),
               icon: isSelecting ? AppIcons.x : AppIcons.arrowLeft,
               onTap: onBack,
             ),
@@ -339,8 +339,8 @@ class _HistorySliverAppBar extends StatelessWidget {
               )
             : Text(
                 isSelecting
-                    ? appText('selected_count').replaceAll('{count}', selectedCount.toString())
-                    : appText('history'),
+                    ? appText('selected_count', context).replaceAll('{count}', selectedCount.toString())
+                    : appText('history', context),
                 key: const ValueKey<String>('title'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -359,14 +359,14 @@ class _HistorySliverAppBar extends StatelessWidget {
                 child: isSelecting
                     ? _HistoryIconButton(
                         key: const ValueKey<String>('delete'),
-                        tooltip: '${appText('delete')} ($selectedCount)',
+                        tooltip: '${appText('delete', context)} ($selectedCount)',
                         icon: AppIcons.trash,
                         foreground: const Color(0xFFFF453A),
                         onTap: onDelete,
                       )
                     : _HistoryIconButton(
                         key: const ValueKey<String>('search'),
-                        tooltip: appText('search_history'),
+                        tooltip: appText('search_history', context),
                         icon: AppIcons.magnifyingGlass,
                         onTap: onOpenSearch,
                       ),
@@ -389,7 +389,7 @@ class _HistorySearchField extends StatelessWidget {
     controller: controller,
     focusNode: focusNode,
     onBack: onBack,
-    hintText: appText('search_history'),
+    hintText: appText('search_history', context),
   );
 }
 

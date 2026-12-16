@@ -141,9 +141,9 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
       appBar: AppBar(
         toolbarHeight: 62,
         automaticallyImplyLeading: false,
-        leading: AppBackButton(tooltip: appText('back'), color: text, onPressed: () => Navigator.of(context).maybePop()),
-        title: Text(appText('all_sites')),
-        actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site'), color: text, icon: AppMaterialIcon(AppIcons.pencilSimple, size: 22, color: text), onPressed: _openAddSiteModal))],
+        leading: AppBackButton(tooltip: appText('back', context), color: text, onPressed: () => Navigator.of(context).maybePop()),
+        title: Text(appText('all_sites', context)),
+        actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site', context), color: text, icon: AppMaterialIcon(AppIcons.pencilSimple, size: 22, color: text), onPressed: _openAddSiteModal))],
       ),
       body: Column(children: [
         SizedBox(
@@ -292,7 +292,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
         _error = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = appText('gallery_open_failed'));
+      if (mounted) setState(() => _error = appText('gallery_open_failed', context));
     }
   }
 
@@ -350,15 +350,15 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
   Future<void> _saveSite() async {
     final uri = _normaliseUri();
     if (uri == null) {
-      setState(() => _error = appText('valid_http_url'));
+      setState(() => _error = appText('valid_http_url', context));
       return;
     }
     if (!_automaticName && _nameController.text.trim().isEmpty) {
-      setState(() => _error = appText('site_name_required'));
+      setState(() => _error = appText('site_name_required', context));
       return;
     }
     if (!_automaticFavicon && _pickedIcon == null) {
-      setState(() => _error = appText('site_icon_required'));
+      setState(() => _error = appText('site_icon_required', context));
       return;
     }
 
@@ -385,10 +385,10 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
       if (!mounted) return;
       Navigator.of(context).pop();
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text(appText('add_site_success').replaceAll('{name}', name))),
+        flutter_material.SnackBar(content: Text(appText('add_site_success', context).replaceAll('{name}', name))),
       );
     } catch (_) {
-      if (mounted) setState(() => _error = appText('save_site_failed'));
+      if (mounted) setState(() => _error = appText('save_site_failed', context));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -445,7 +445,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
             ),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Text(appText('add_site'), style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w800)),
+              child: Text(appText('add_site', context), style: TextStyle(color: text, fontSize: 18, fontWeight: FontWeight.w800)),
             ),
             const SizedBox(height: 12),
             Flexible(
@@ -460,16 +460,16 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                 keyboardType: TextInputType.url,
                 textInputAction: TextInputAction.next,
                 style: TextStyle(color: text, fontSize: 14),
-                decoration: _inputDecoration(context, label: appText('site_url'), hint: 'https://exemplo.com', icon: AppIcons.link),
+                decoration: _inputDecoration(context, label: appText('site_url', context), hint: 'https://exemplo.com', icon: AppIcons.link),
               ),
               const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 7),
                 child: Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(appText('auto_site_name'), style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
+                    Text(appText('auto_site_name', context), style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 3),
-                    Text(appText('auto_site_name_help'), style: TextStyle(color: muted, fontSize: 11)),
+                    Text(appText('auto_site_name_help', context), style: TextStyle(color: muted, fontSize: 11)),
                   ])),
                   M3ExpressiveSwitch(value: _automaticName, onChanged: (value) => setState(() => _automaticName = value)),
                 ]),
@@ -480,12 +480,12 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                   controller: _nameController,
                   textInputAction: TextInputAction.done,
                   style: TextStyle(color: text, fontSize: 14),
-                  decoration: _inputDecoration(context, label: appText('site_name'), icon: AppIcons.pencilSimple),
+                  decoration: _inputDecoration(context, label: appText('site_name', context), icon: AppIcons.pencilSimple),
                 ),
               ],
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: Text(appText('site_icon'), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
+                Expanded(child: Text(appText('site_icon', context), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
                 PopupMenuButton<String>(
                   tooltip: 'Opções do ícone',
                   color: popupSurfaceColor(context),
@@ -515,7 +515,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                       child: Image.memory(_pickedIcon!, width: 48, height: 48, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 9),
-                    Text(appText('selected_icon'), style: TextStyle(color: muted, fontSize: 12)),
+                    Text(appText('selected_icon', context), style: TextStyle(color: muted, fontSize: 12)),
                   ]),
                 ),
               if (_error != null) ...[
@@ -532,7 +532,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                 child: SizedBox(height: 48, child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFDCE5), foregroundColor: const Color(0xFFB4234D), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                   onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: Text(appText('cancel'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text(appText('cancel', context), style: const TextStyle(fontWeight: FontWeight.w700)),
                 )),
               ),
               const SizedBox(width: 10),
@@ -542,7 +542,7 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                   onPressed: _saving ? null : _saveSite,
                   child: _saving
                       ? SizedBox(width: 18, height: 18, child: BrowseItLoader(size: 18, strokeWidth: 2, color: pageBg(context)))
-                      : Text(appText('add'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      : Text(appText('add', context), style: const TextStyle(fontWeight: FontWeight.w700)),
                 )),
               ),
             ]),

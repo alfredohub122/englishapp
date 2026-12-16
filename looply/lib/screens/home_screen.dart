@@ -108,6 +108,7 @@ class _HomeLandingState extends State<_HomeLanding> {
   final ScrollController _homeScroll = ScrollController();
   final GlobalKey<NewsFeedSectionState> _newsFeedKey = GlobalKey<NewsFeedSectionState>();
   final GlobalKey _headerBackgroundKey = GlobalKey();
+  final GlobalKey _homeStackKey = GlobalKey();
   bool _hasScrolled = false;
   String _newsCategory = 'Para si';
   double _headerBackgroundHeight = 560;
@@ -120,6 +121,23 @@ class _HomeLandingState extends State<_HomeLanding> {
     loadHomeAppearancePreferences();
   }
 
+
+  void _measureHeaderBackground() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final siteObject = _headerBackgroundKey.currentContext?.findRenderObject();
+      final stackObject = _homeStackKey.currentContext?.findRenderObject();
+      if (siteObject is! RenderBox || stackObject is! RenderBox ||
+          !siteObject.attached || !stackObject.attached || siteObject.size.isEmpty) {
+        return;
+      }
+      final siteTop = siteObject.localToGlobal(Offset.zero, ancestor: stackObject).dy;
+      final nextHeight = siteTop + siteObject.size.height * .5;
+      if ((nextHeight - _headerBackgroundHeight).abs() > 1 && mounted) {
+        setState(() => _headerBackgroundHeight = nextHeight);
+      }
+    });
+  }
 
   void _onHomeScroll() {
     if (!_homeScroll.hasClients) return;
@@ -178,9 +196,11 @@ class _HomeLandingState extends State<_HomeLanding> {
     final text = mainText(context);
     final muted = mutedText(context);
     final line = lineColor(context);
+    _measureHeaderBackground();
     return SafeArea(
       bottom: false,
       child: Stack(
+        key: _homeStackKey,
         children: [
           // Imagem de fundo que começa atrás da barra de pesquisa/contador
           // de tabs e se estende por baixo da secção de sites, terminando
@@ -192,19 +212,22 @@ class _HomeLandingState extends State<_HomeLanding> {
             right: 0,
             height: _headerBackgroundHeight,
             child: IgnorePointer(
-              child: ShaderMask(
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.white, Colors.transparent],
-                  stops: [0.55, 1.0],
-                ).createShader(rect),
-                blendMode: BlendMode.dstIn,
-                child: Image.asset(
-                  'assets/images/home_header.png',
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: _headerBackgroundHeight,
+              child: Opacity(
+                opacity: .82,
+                child: ShaderMask(
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.white, Colors.transparent],
+                    stops: [0.55, 1.0],
+                  ).createShader(rect),
+                  blendMode: BlendMode.dstIn,
+                  child: Image.asset(
+                    'assets/images/home_header.png',
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: _headerBackgroundHeight,
+                  ),
                 ),
               ),
             ),
@@ -242,7 +265,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(
-                                        appText('search_hint'),
+                                        appText('search_hint', context),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(color: muted, fontSize: 14),
@@ -326,7 +349,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                                   onOpenAll: () => _showAllSitesSheet(context),
                                   onOpenMusic: () => Navigator.of(context).push<void>(
                                     BrowseItSlideUpRoute<void>(
-                                      builder: (_) => const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'),
+                                      builder: (_) => MediaLibraryScreen(kind: 'audio', title: appText('library', context)),
                                     ),
                                   ),
                                 ),
@@ -348,6 +371,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                               Expanded(
                                 child: BrowseItUnderlineTabs(
                                   categories: _newsCategories,
+                                  displayLabels: _newsCategories.map((category) => newsCategoryText(category, context)).toList(growable: false),
                                   selected: _newsCategory,
                                   onSelected: (category) => setState(() => _newsCategory = category),
                                   height: 48,
@@ -568,15 +592,16 @@ class _HomeSitesSection extends StatelessWidget {
             }
             if (match != null) unique.add(match);
           }
-          return Column(key: sectionKey, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 1, 4, 8),
               child: Row(children: [
-                Expanded(child: Text('Sites', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700))),
-                GestureDetector(onTap: onOpenAll, child: Row(children: [Text('Mais', style: TextStyle(color: mutedText(context), fontSize: 12)), const SizedBox(width: 3), AppSvgIcon('chevron-right', size: 16, color: mutedText(context))])),
+                Expanded(child: Text(appText('sites', context), style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700))),
+                GestureDetector(onTap: onOpenAll, child: Row(children: [Text(appText('more', context), style: TextStyle(color: mutedText(context), fontSize: 12)), const SizedBox(width: 3), AppSvgIcon('chevron-right', size: 16, color: mutedText(context))])),
               ]),
             ),
             Container(
+              key: sectionKey,
               padding: const EdgeInsets.fromLTRB(5, 10, 5, 8),
               decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
               child: GridView.count(
@@ -588,8 +613,8 @@ class _HomeSitesSection extends StatelessWidget {
                 childAspectRatio: .82,
                 children: [
                   for (final site in unique) _HomeSiteTile(site: site, onTap: () => onOpenSite(site)),
-                  _HomeActionTile(title: 'Música', icon: 'music', color: const Color(0xFFE84F78), onTap: onOpenMusic),
-                  _HomeActionTile(title: 'Mais', icon: 'more', color: const Color(0xFF64748B), onTap: onOpenAll),
+                  _HomeActionTile(title: appText('music', context), icon: 'music', color: const Color(0xFFE84F78), onTap: onOpenMusic),
+                  _HomeActionTile(title: appText('more', context), icon: 'more', color: const Color(0xFF64748B), onTap: onOpenAll),
                 ],
               ),
             ),

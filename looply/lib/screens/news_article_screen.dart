@@ -13,6 +13,7 @@ import '../browser_library.dart';
 import '../cloud_sync.dart';
 import '../shell/browser_navigation.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/quality_network_image.dart';
@@ -279,17 +280,17 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   Future<void> _copyLink() async {
     await Clipboard.setData(ClipboardData(text: widget.article.url));
     if (!mounted) return;
-    showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Ligação copiada.')));
+    showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('copied_link', context))));
   }
 
   // Mantido exatamente o popup existente, conforme pedido.
   Widget _moreMenu() => LooplyPopupMenuButton<String>(
-        tooltip: 'Mais opções',
+        tooltip: appText('more_options', context),
         svgIcon: 'more-vertical',
         menuWidth: 218,
         actions: <LooplyPopupAction<String>>[
-          const LooplyPopupAction(value: 'copy', label: 'Copiar ligação', svgIcon: 'copy'),
-          const LooplyPopupAction(value: 'original', label: 'Abrir publicação original', svgIcon: 'open-in-new'),
+          LooplyPopupAction(value: 'copy', label: appText('copy_link', context), svgIcon: 'copy'),
+          LooplyPopupAction(value: 'original', label: appText('open_original_post', context), svgIcon: 'open-in-new'),
         ],
         onSelected: (value) {
           switch (value) {
@@ -300,7 +301,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
               if (!widget.article.url.startsWith('browseit://local-news/')) {
                 openOrbitTab(context, widget.article.url, title: widget.article.publisher);
               } else {
-                showBrowseItSnackbar(context, const flutter_material.SnackBar(content: Text('Esta publicação foi criada localmente.')));
+                showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('local_post_created', context))));
               }
               break;
           }
@@ -330,8 +331,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   Widget _mainImage() {
     final url = _mainImageUrl;
     final fallback = ColoredBox(
-      color: const Color(0xFF242526),
-      child: Center(child: AppSvgIcon('image-error', color: const Color(0xFFA3A3A3), size: 34)),
+      color: settingsCardColor(context),
+      child: Center(child: AppSvgIcon('image-error', color: mutedText(context), size: 34)),
     );
     return AspectRatio(
       aspectRatio: 1.5,
@@ -367,7 +368,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   }
 
   Widget _detailAction({required String icon, required String label, required VoidCallback onTap, bool active = false, Color? color}) {
-    final foreground = color ?? (active ? const Color(0xFFE7E7E7) : const Color(0xFFA3A3A3));
+    final foreground = color ?? (active ? const Color(0xFFE85D93) : mutedText(context));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -389,7 +390,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       Container(
         key: _commentsKey,
         child: Row(children: [
-          Expanded(child: Text('Comentários', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4))),
+          Expanded(child: Text(appText('comments', context), style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.4))),
           Text('${_comments.length}', style: TextStyle(color: muted, fontSize: 14, fontWeight: FontWeight.w500)),
         ]),
       ),
@@ -400,7 +401,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 30, bottom: 24),
           child: Text(
-            'Ainda não existem comentários. Sê o primeiro a comentar.',
+            appText('no_comments_yet', context),
             style: TextStyle(color: muted, fontSize: 14, height: 1.55),
           ),
         )
@@ -442,13 +443,13 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   }
 
   String _publishedLabel(DateTime? value) {
-    if (value == null) return 'Data não indicada';
+    if (value == null) return appText('date_not_provided', context);
     final diff = DateTime.now().difference(value.toLocal());
-    if (diff.isNegative) return 'Publicado recentemente';
-    if (diff.inMinutes < 1) return 'Agora mesmo';
-    if (diff.inMinutes < 60) return 'Há ${diff.inMinutes} min';
-    if (diff.inHours < 24) return 'Há ${diff.inHours} ${diff.inHours == 1 ? 'hora' : 'horas'}';
-    if (diff.inDays < 7) return 'Há ${diff.inDays} ${diff.inDays == 1 ? 'dia' : 'dias'}';
+    if (diff.isNegative) return appText('published_recently', context);
+    if (diff.inMinutes < 1) return appText('just_now', context);
+    if (diff.inMinutes < 60) return appText('minutes_ago', context).replaceAll('{count}', diff.inMinutes.toString());
+    if (diff.inHours < 24) return appText('hours_ago', context).replaceAll('{count}', diff.inHours.toString());
+    if (diff.inDays < 7) return appText('days_ago', context).replaceAll('{count}', diff.inDays.toString());
     final date = value.toLocal();
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
@@ -464,15 +465,20 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
   @override
   Widget build(BuildContext context) {
     final article = widget.article;
-    const text = Color(0xFFF1F1F1);
-    const muted = Color(0xFFA3A3A3);
-    const bg = Color(0xFF0F0F0F);
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final bg = pageBg(context);
+    final surface = settingsCardColor(context);
+    final pill = pillColor(context);
+    final divider = lineColor(context);
+    final accent = accentColor(context);
     final descriptionSource = _articleBodySource;
     final hasDescription = descriptionSource.trim().isNotEmpty;
     final hasLongDescription = descriptionSource.length > 260 || _looksLikeHtml(descriptionSource);
     final isBookmarked = bookmarksController.contains(article.url);
     final dateLabel = _publishedLabel(article.publishedAt);
     final hasMainImage = _mainImageUrl.isNotEmpty;
+    final viewLabel = appText(_views == 1 ? 'view' : 'views', context);
 
     return Scaffold(
       backgroundColor: bg,
@@ -493,11 +499,11 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           onTap: () => Navigator.of(context).maybePop(),
           child: Center(child: AppSvgIcon('back', color: text, size: 24)),
         ),
-        title: Text('Post', style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -.45)),
+        title: Text(appText('post', context), style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -.45)),
         actions: [_moreMenu(), const SizedBox(width: 7)],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: const Divider(height: 1, thickness: .7, color: Color(0xFF292929)),
+          child: Divider(height: 1, thickness: .7, color: divider.withOpacity(.55)),
         ),
       ),
       body: Center(
@@ -517,7 +523,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             Row(children: [
               const BrowseItLoader(size: 15, strokeWidth: 1.8),
               const SizedBox(width: 8),
-              Text('A carregar a descrição…', style: TextStyle(color: muted, fontSize: 12)),
+              Text(appText('loading_description', context), style: TextStyle(color: muted, fontSize: 12)),
             ]),
           ],
           if (hasDescription) ...[
@@ -537,7 +543,10 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
                         baseUrl: article.url,
                         textColor: text.withOpacity(.94),
                         mutedColor: muted,
-                        accentColor: const Color(0xFF168CF0),
+                        accentColor: accent,
+                        surfaceColor: surface,
+                        pillColor: pill,
+                        lineColor: divider,
                         onOpenLink: _openRichLink,
                         onOpenImage: (url, tag) => _openFullImage(url: url, heroTag: tag),
                       ),
@@ -573,8 +582,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
                   child: Padding(
                     padding: const EdgeInsets.only(top: 7, bottom: 1, right: 14),
                     child: Text(
-                      _summaryExpanded ? 'Ver menos' : 'Ver mais',
-                      style: const TextStyle(color: Color(0xFF168CF0), fontSize: 16, fontWeight: FontWeight.w700, height: 1.3),
+                      _summaryExpanded ? appText('read_less', context) : appText('read_more', context),
+                      style: TextStyle(color: accent, fontSize: 16, fontWeight: FontWeight.w700, height: 1.3),
                     ),
                   ),
                 ),
@@ -595,10 +604,10 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
               Text('·', style: TextStyle(color: muted, fontSize: 13)),
               Text(dateLabel, style: TextStyle(color: muted, fontSize: 13)),
               Text('·', style: TextStyle(color: muted, fontSize: 13)),
-              Text('$_views ${_views == 1 ? 'visualização' : 'visualizações'}', style: TextStyle(color: muted, fontSize: 13)),
+              Text('$_views $viewLabel', style: TextStyle(color: muted, fontSize: 13)),
             ],
           ),
-          Divider(height: 28, thickness: .8, color: const Color(0xFF292929)),
+          Divider(height: 28, thickness: .8, color: divider.withOpacity(.75)),
           SizedBox(
             height: 68,
             child: Row(
@@ -611,14 +620,14 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
                 label: '',
                 onTap: _toggleBookmark,
                 active: isBookmarked,
-                color: isBookmarked ? const Color(0xFF168CF0) : muted,
+                color: isBookmarked ? accent : muted,
               ),
               ],
             ),
           ),
-          Divider(height: 28, thickness: .8, color: const Color(0xFF292929)),
+          Divider(height: 28, thickness: .8, color: divider.withOpacity(.75)),
           const SizedBox(height: 3),
-          _commentsSection(context, text, muted, const Color(0xFF242526)),
+          _commentsSection(context, text, muted, surface),
         ],
           ),
         ),
@@ -656,7 +665,13 @@ class _CommentComposer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const muted = Color(0xFFA3A3A3);
+    final muted = mutedText(context);
+    final text = mainText(context);
+    final bg = pageBg(context);
+    final inputSurface = inputBarTone(context);
+    final focusedSurface = pillColor(context);
+    final borderColor = lineColor(context);
+    final accent = accentColor(context);
     final layoutWidth = MediaQuery.sizeOf(context).width.clamp(0.0, 720.0).toDouble();
     final width = layoutWidth * (focused ? .93 : .86);
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
@@ -674,12 +689,17 @@ class _CommentComposer extends StatelessWidget {
               height: focused ? 78 : 72,
               width: double.infinity,
               padding: EdgeInsets.only(top: 7, bottom: bottomInset > 0 ? 7 + bottomInset : 7),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: [0, .20, .56, 1],
-                  colors: [Color(0x000F0F0F), Color(0x570F0F0F), Color(0xC70F0F0F), Color(0xFF0F0F0F)],
+                  stops: const [0, .20, .56, 1],
+                  colors: [
+                    bg.withOpacity(0),
+                    bg.withOpacity(.34),
+                    bg.withOpacity(.78),
+                    bg,
+                  ],
                 ),
               ),
               child: Center(
@@ -690,9 +710,9 @@ class _CommentComposer extends StatelessWidget {
                   height: focused ? 52 : 48,
                   padding: const EdgeInsets.only(left: 17, right: 5),
                   decoration: BoxDecoration(
-                    color: focused ? const Color(0xFF292A2B) : const Color(0xFF242526),
+                    color: focused ? focusedSurface : inputSurface,
                     borderRadius: BorderRadius.circular(999),
-                    border: focused ? Border.all(color: const Color(0xFF3A3B3D), width: .8) : null,
+                    border: focused ? Border.all(color: borderColor, width: .8) : null,
                   ),
                   child: Row(children: [
                     Expanded(
@@ -705,10 +725,10 @@ class _CommentComposer extends StatelessWidget {
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => onSubmit(),
                         onChanged: (_) => onChanged(),
-                        style: const TextStyle(color: Color(0xFFF0F0F0), fontSize: 15.5, height: 1.15),
-                        cursorColor: const Color(0xFF168CF0),
+                        style: TextStyle(color: text, fontSize: 15.5, height: 1.15),
+                        cursorColor: accent,
                         decoration: InputDecoration(
-                          hintText: 'Escrever um comentário…',
+                          hintText: appText('write_comment', context),
                           hintStyle: TextStyle(color: muted.withOpacity(.98), fontSize: 14, height: 1.15),
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
@@ -727,11 +747,14 @@ class _CommentComposer extends StatelessWidget {
                         curve: Curves.easeOutCubic,
                         width: 38,
                         height: 38,
-                        decoration: const BoxDecoration(color: Color(0xFF353638), shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: controller.text.trim().isEmpty ? muted.withOpacity(.15) : accent,
+                          shape: BoxShape.circle,
+                        ),
                         child: Center(
                           child: saving
                               ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 1.8, color: muted))
-                              : AppSvgIcon('send', size: 23, color: controller.text.trim().isEmpty ? muted : const Color(0xFFE7E7E7)),
+                              : AppSvgIcon('send', size: 23, color: controller.text.trim().isEmpty ? muted : Colors.white),
                         ),
                       ),
                     ),
@@ -757,6 +780,9 @@ class _RichArticleBody extends StatefulWidget {
     required this.textColor,
     required this.mutedColor,
     required this.accentColor,
+    required this.surfaceColor,
+    required this.pillColor,
+    required this.lineColor,
     required this.onOpenLink,
     required this.onOpenImage,
   });
@@ -766,6 +792,9 @@ class _RichArticleBody extends StatefulWidget {
   final Color textColor;
   final Color mutedColor;
   final Color accentColor;
+  final Color surfaceColor;
+  final Color pillColor;
+  final Color lineColor;
   final ValueChanged<String> onOpenLink;
   final void Function(String url, String heroTag) onOpenImage;
 
@@ -885,7 +914,7 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
             margin: const EdgeInsets.symmetric(vertical: 12),
             padding: const EdgeInsets.fromLTRB(14, 11, 13, 11),
             decoration: BoxDecoration(
-              color: const Color(0xFF1A1B1C),
+              color: widget.surfaceColor,
               border: Border(left: BorderSide(color: widget.accentColor, width: 3)),
               borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
             ),
@@ -902,7 +931,7 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
         case 'hr':
           result.add(Padding(
             padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Divider(height: 1, thickness: .8, color: const Color(0xFF333333)),
+            child: Divider(height: 1, thickness: .8, color: widget.lineColor),
           ));
           break;
         case 'table':
@@ -913,7 +942,7 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
             width: double.infinity,
             margin: const EdgeInsets.symmetric(vertical: 10),
             padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(color: const Color(0xFF1B1C1D), borderRadius: BorderRadius.circular(9)),
+            decoration: BoxDecoration(color: widget.surfaceColor, borderRadius: BorderRadius.circular(9)),
             child: SelectableText(_plainText(node), style: _baseStyle.copyWith(fontFamily: 'monospace', fontSize: 13, height: 1.5)),
           ));
           break;
@@ -1045,7 +1074,7 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
                 minWidth: 1,
                 minHeight: 1,
                 fallback: ColoredBox(
-                  color: const Color(0xFF242526),
+                  color: widget.surfaceColor,
                   child: Center(child: AppSvgIcon('image-error', color: widget.mutedColor, size: 28)),
                 ),
               ),
@@ -1071,8 +1100,8 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
                   width: 144,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: cell.tag == 'th' || rowIndex == 0 ? const Color(0xFF252627) : const Color(0xFF191A1B),
-                    border: Border.all(color: const Color(0xFF38393A), width: .6),
+                    color: cell.tag == 'th' || rowIndex == 0 ? widget.pillColor : widget.surfaceColor,
+                    border: Border.all(color: widget.lineColor, width: .6),
                   ),
                   child: RichText(
                     text: TextSpan(
@@ -1118,7 +1147,7 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
                     fit: BoxFit.cover,
                     minWidth: 1,
                     minHeight: 1,
-                    fallback: const ColoredBox(color: Color(0xFF242526)),
+                    fallback: ColoredBox(color: widget.surfaceColor),
                   ),
                 ),
               ),
@@ -1155,10 +1184,10 @@ class _RichArticleBodyState extends State<_RichArticleBody> {
           break;
         case 'code':
         case 'kbd':
-          style = style.copyWith(fontFamily: 'monospace', fontSize: (style.fontSize ?? 16.5) * .9, backgroundColor: const Color(0xFF252729));
+          style = style.copyWith(fontFamily: 'monospace', fontSize: (style.fontSize ?? 16.5) * .9, backgroundColor: widget.pillColor);
           break;
         case 'mark':
-          style = style.copyWith(backgroundColor: const Color(0xFF62521B), color: Colors.white);
+          style = style.copyWith(backgroundColor: widget.accentColor.withOpacity(.22), color: widget.textColor);
           break;
         case 'sub':
         case 'sup':

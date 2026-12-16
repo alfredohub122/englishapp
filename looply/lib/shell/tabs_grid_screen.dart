@@ -207,7 +207,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                     child: Row(
                     children: [
                       IconButton(
-                        tooltip: appText('back'),
+                        tooltip: appText('back', context),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(width: 42, height: 42),
                         style: IconButton.styleFrom(
@@ -218,7 +218,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                         onPressed: widget.onClose,
                       ),
                       IconButton(
-                        tooltip: appText('home'),
+                        tooltip: appText('home', context),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(width: 42, height: 42),
                         style: IconButton.styleFrom(
@@ -230,7 +230,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                       ),
                       const Spacer(),
                       IconButton(
-                        tooltip: appText(_showIncognitoTabs ? 'normal_tabs' : 'incognito_tabs'),
+                        tooltip: appText(_showIncognitoTabs ? 'normal_tabs' : 'incognito_tabs', context),
                         visualDensity: VisualDensity.compact,
                         onPressed: () => setState(() {
                           _showIncognitoTabs = !_showIncognitoTabs;
@@ -270,21 +270,21 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                           icon: AppMaterialIcon(AppIcons.trash, color: _selectedIds.isEmpty ? muted : text),
                         ),
                         IconButton(
-                          tooltip: appText('finish_selection'),
+                          tooltip: appText('finish_selection', context),
                           visualDensity: VisualDensity.compact,
                           icon: AppMaterialIcon(AppIcons.check, color: text),
                           onPressed: _toggleSelectionMode,
                         ),
                       ] else
                         LooplyPopupMenuButton<String>(
-                          tooltip: appText('more_options'),
+                          tooltip: appText('more_options', context),
                           iconColor: text,
                           menuWidth: 180,
                           actions: <LooplyPopupAction<String>>[
-                            LooplyPopupAction(value: 'incognito', icon: AppIcons.eyeSlash, label: appText('open_private_tab')),
-                            LooplyPopupAction(value: 'new', icon: AppIcons.plus, label: appText('new_tab')),
-                            LooplyPopupAction(value: 'select', icon: AppIcons.listChecks, label: appText('select_tabs')),
-                            LooplyPopupAction(value: 'close_all', icon: AppIcons.trash, label: appText('close_all_tabs')),
+                            LooplyPopupAction(value: 'incognito', icon: AppIcons.eyeSlash, label: appText('open_private_tab', context)),
+                            LooplyPopupAction(value: 'new', icon: AppIcons.plus, label: appText('new_tab', context)),
+                            LooplyPopupAction(value: 'select', icon: AppIcons.listChecks, label: appText('select_tabs', context)),
+                            LooplyPopupAction(value: 'close_all', icon: AppIcons.trash, label: appText('close_all_tabs', context)),
                           ],
                           onSelected: _handleMenu,
                         ),
@@ -298,12 +298,12 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             AppMaterialIcon(_showIncognitoTabs ? AppIcons.incognito : AppIcons.browser, size: 44, color: muted),
                             const SizedBox(height: 10),
-                            Text(appText(_showIncognitoTabs ? 'no_private_tabs' : 'no_tabs'), style: TextStyle(color: text, fontWeight: FontWeight.w600)),
+                            Text(appText(_showIncognitoTabs ? 'no_private_tabs' : 'no_tabs', context), style: TextStyle(color: text, fontWeight: FontWeight.w600)),
                             if (_showIncognitoTabs) ...[
                               const SizedBox(height: 6),
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 36),
-                                child: Text(appText('private_mode_description'), textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.45)),
+                                child: Text(appText('private_mode_description', context), textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.45)),
                               ),
                             ],
                           ]),
@@ -369,7 +369,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
               bottom: 18,
               child: FloatingActionButton(
                 heroTag: 'looply-tabs-new-tab-fab',
-                tooltip: appText(_showIncognitoTabs ? 'new_private_tab' : 'new_tab'),
+                tooltip: appText(_showIncognitoTabs ? 'new_private_tab' : 'new_tab', context),
                 backgroundColor: _showIncognitoTabs ? Colors.white : looplyPrimary,
                 foregroundColor: _showIncognitoTabs ? Colors.black : Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
@@ -665,7 +665,7 @@ class TabGridCard extends StatelessWidget {
                     width: 28, height: 28,
                     child: IconButton(
                       padding: EdgeInsets.zero,
-                      tooltip: appText('close_tab'),
+                      tooltip: appText('close_tab', context),
                       style: IconButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: muted, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7))),
                       icon: const AppMaterialIcon(AppIcons.x, size: 15),
                       onPressed: onClose,

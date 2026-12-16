@@ -1310,7 +1310,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       if (!mounted || request != _requestId) return;
       final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
       setState(() {
-        _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
+        _messages.last.text = message.isEmpty ? appText('answer_failed', context) : message;
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
@@ -1390,7 +1390,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .92),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (waiting)
-            Row(mainAxisSize: MainAxisSize.min, children: [const BrowseItLoader(size: 23, strokeWidth: 2.4), const SizedBox(width: 10), Text(appText('searching_answer'), style: TextStyle(color: mutedText(context), fontSize: 13))])
+            Row(mainAxisSize: MainAxisSize.min, children: [const BrowseItLoader(size: 23, strokeWidth: 2.4), const SizedBox(width: 10), Text(appText('searching_answer', context), style: TextStyle(color: mutedText(context), fontSize: 13))])
           else
             RichAiText(text: message.text, bodyTextStyle: TextStyle(color: mainText(context), fontSize: 15, height: 1.45)),
           if (!message.isStreaming && message.text.trim().isNotEmpty) ...[

@@ -136,7 +136,7 @@ class _SiteUsageDetailScreenState extends State<SiteUsageDetailScreen> {
                         AppMaterialIcon(AppIcons.globe, size: 46, color: muted),
                         const SizedBox(height: 12),
                         Text(
-                          _query.isEmpty ? appText('no_recent_activity') : appText('no_results'),
+                          _query.isEmpty ? appText('no_recent_activity', context) : appText('no_results', context),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 14),
                         ),
@@ -232,11 +232,11 @@ class _SiteStat {
   final Duration activeSpan;
 }
 
-String _formatVisitedSpan(Duration span) {
-  if (span.inMinutes < 1) return appText('time_now');
-  if (span.inHours < 1) return appText('time_minutes').replaceAll('{count}', span.inMinutes.toString());
-  if (span.inDays < 1) return appText('time_hours').replaceAll('{count}', span.inHours.toString());
-  return appText('time_days').replaceAll('{count}', span.inDays.toString());
+String _formatVisitedSpan(Duration span, BuildContext context) {
+  if (span.inMinutes < 1) return appText('time_now', context);
+  if (span.inHours < 1) return appText('time_minutes', context).replaceAll('{count}', span.inMinutes.toString());
+  if (span.inDays < 1) return appText('time_hours', context).replaceAll('{count}', span.inHours.toString());
+  return appText('time_days', context).replaceAll('{count}', span.inDays.toString());
 }
 
 // AppBar M3 expressive padrão, igual às telas de Histórico/Downloads/
@@ -282,7 +282,7 @@ class _SiteUsageSliverAppBar extends StatelessWidget {
       leading: searchActive
           ? null
           : _SiteUsageIconButton(
-              tooltip: appText('back'),
+              tooltip: appText('back', context),
               icon: AppIcons.arrowLeft,
               onTap: onBack,
             ),
@@ -300,7 +300,7 @@ class _SiteUsageSliverAppBar extends StatelessWidget {
                 onBack: onBack,
               )
             : Text(
-                appText('visited_sites'),
+                appText('visited_sites', context),
                 key: const ValueKey<String>('site-usage-title'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -318,7 +318,7 @@ class _SiteUsageSliverAppBar extends StatelessWidget {
                 ),
                 child: _SiteUsageIconButton(
                   key: const ValueKey<String>('site-usage-search-action'),
-                  tooltip: appText('search_history'),
+                  tooltip: appText('search_history', context),
                   icon: AppIcons.magnifyingGlass,
                   onTap: onOpenSearch,
                 ),
@@ -356,7 +356,7 @@ class _SiteUsageSearchField extends StatelessWidget {
       child: Row(
         children: [
           _SiteUsageIconButton(
-            tooltip: appText('close_search'),
+            tooltip: appText('close_search', context),
             icon: AppIcons.arrowLeft,
             size: 24,
             onTap: onBack,
@@ -372,7 +372,7 @@ class _SiteUsageSearchField extends StatelessWidget {
               style: TextStyle(color: text, fontSize: 14),
               cursorColor: accentColor(context),
               decoration: InputDecoration(
-                hintText: appText('search_history'),
+                hintText: appText('search_history', context),
                 hintStyle: TextStyle(color: muted, fontSize: 14),
                 border: InputBorder.none,
                 isDense: true,
@@ -496,7 +496,7 @@ class _SiteUsageItemContent extends StatelessWidget {
               size: M3EButtonSize.xs,
               shape: M3EButtonShape.round,
               child: Text(
-                appText('visit_count').replaceAll('{count}', item.visitCount.toString()),
+                appText('visit_count', context).replaceAll('{count}', item.visitCount.toString()),
                 style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
               ),
             ),
@@ -505,7 +505,7 @@ class _SiteUsageItemContent extends StatelessWidget {
               onPressed: onOpen,
               size: M3EButtonSize.xs,
               shape: M3EButtonShape.round,
-              tooltip: appText('open'),
+              tooltip: appText('open', context),
               child: AppSvgIcon('link', size: 24, color: muted),
             ),
           ],
@@ -528,7 +528,7 @@ class _SiteUsageItemContent extends StatelessWidget {
               label: '${item.firstVisit.day.toString().padLeft(2, '0')}/${item.firstVisit.month.toString().padLeft(2, '0')}/${item.firstVisit.year}',
             ),
             const SizedBox(width: 14),
-            _VisitedMeta(icon: AppIcons.clockCounterClockwise, label: _formatVisitedSpan(item.activeSpan)),
+            _VisitedMeta(icon: AppIcons.clockCounterClockwise, label: _formatVisitedSpan(item.activeSpan, context)),
             const Spacer(),
             Text(
               '${item.percentOfTotal.toStringAsFixed(0)}%',

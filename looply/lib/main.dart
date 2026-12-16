@@ -149,7 +149,10 @@ class LooplyApp extends StatelessWidget {
                             children: [
                               // Cada rota controla a sua própria SafeArea e pinta
                               // o fundo até à barra de navegação do Android.
-                              child ?? const SizedBox.shrink(),
+                              AppLanguageScope(
+                                languageCode: language.code,
+                                child: child ?? const SizedBox.shrink(),
+                              ),
                             ],
                           ),
                         ),
@@ -264,7 +267,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   final Map<String, GlobalKey> _homePreviewKeys = {};
   // As páginas principais são Início e Atividade.
   final List<String> _screenKeys = const ['home_screen'];
-  List<String> get _screenLabels => <String>[appText('home')];
+  List<String> get _screenLabels => <String>[appText('home', context)];
   final List<IconData> _screenIcons = const [AppIcons.house];
   late final AnimationController _morphController;
   late final AnimationController _browserFadeController;

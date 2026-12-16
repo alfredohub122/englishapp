@@ -26,11 +26,11 @@ class AppInfoScreen extends StatelessWidget {
         shadowColor: Colors.transparent,
         elevation: 0,
         leading: AppBackButton(
-          tooltip: appText('back'),
+          tooltip: appText('back', context),
           color: text,
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        title: Text(appText('app_info'), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700)),
+        title: Text(appText('app_info', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700)),
       ),
       body: FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
@@ -57,10 +57,10 @@ class AppInfoScreen extends StatelessWidget {
               Text('BrowseIt', textAlign: TextAlign.center,
                   style: TextStyle(color: text, fontSize: 25, fontWeight: FontWeight.w800)),
               const SizedBox(height: 5),
-              Text('${appText('version')} $version', textAlign: TextAlign.center,
+              Text('${appText('version', context)} $version', textAlign: TextAlign.center,
                   style: TextStyle(color: muted, fontSize: 12.5)),
               const SizedBox(height: 22),
-              Text(appText('about_app_text'), textAlign: TextAlign.center,
+              Text(appText('about_app_text', context), textAlign: TextAlign.center,
                   style: TextStyle(color: muted, fontSize: 13, height: 1.55)),
               const SizedBox(height: 28),
               Material(
@@ -70,17 +70,17 @@ class AppInfoScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     _AboutRow(
-                      title: appText('privacy_policy'),
-                      onTap: () => openOrbitTab(context, 'https://example.com/privacy-policy', title: appText('privacy_policy')),
+                      title: appText('privacy_policy', context),
+                      onTap: () => openOrbitTab(context, 'https://example.com/privacy-policy', title: appText('privacy_policy', context)),
                     ),
                     Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
                     _AboutRow(
-                      title: appText('terms_of_use'),
-                      onTap: () => openOrbitTab(context, 'https://example.com/terms-of-use', title: appText('terms_of_use')),
+                      title: appText('terms_of_use', context),
+                      onTap: () => openOrbitTab(context, 'https://example.com/terms-of-use', title: appText('terms_of_use', context)),
                     ),
                     Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
                     _AboutRow(
-                      title: appText('open_source_licenses'),
+                      title: appText('open_source_licenses', context),
                       onTap: () => showLicensePage(
                         context: context,
                         applicationName: 'BrowseIt',

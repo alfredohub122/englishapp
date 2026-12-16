@@ -82,8 +82,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
         backgroundColor: bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        leading: AppBackButton(tooltip: appText('back'), color: text),
-        title: Text(appText('security_title'), maxLines: 1, overflow: TextOverflow.ellipsis,
+        leading: AppBackButton(tooltip: appText('back', context), color: text),
+        title: Text(appText('security_title', context), maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
       ),
       body: SafeArea(
@@ -109,8 +109,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
                           Divider(height: 1, indent: 58, endIndent: 14, color: lineColor(context)),
                           _SecurityTile(
                             icon: AppIcons.shield,
-                            label: appText('blocked_sites'),
-                            subtitle: appText('blocked_sites_description'),
+                            label: appText('blocked_sites', context),
+                            subtitle: appText('blocked_sites_description', context),
                             onTap: _openBlockedSites,
                           ),
                           Divider(height: 1, indent: 58, endIndent: 14, color: lineColor(context)),
@@ -118,8 +118,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
                             valueListenable: BrowserSecurityService.passwordSavingEnabled,
                             builder: (context, enabled, _) => _SecurityTile(
                               icon: AppIcons.lockSimple,
-                              label: appText('save_passwords'),
-                              subtitle: appText('save_passwords_description'),
+                              label: appText('save_passwords', context),
+                              subtitle: appText('save_passwords_description', context),
                               trailing: M3ExpressiveSwitch(value: enabled, onChanged: _togglePasswordSaving),
                               showChevron: false,
                               onTap: () => _togglePasswordSaving(!enabled),

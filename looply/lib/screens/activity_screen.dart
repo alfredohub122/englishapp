@@ -119,7 +119,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
           toolbarHeight: 64,
           automaticallyImplyLeading: false,
           leading: IconButton(
-            tooltip: appText('back'),
+            tooltip: appText('back', context),
             onPressed: () => Navigator.of(context).maybePop(),
             icon: AppMaterialIcon(AppIcons.arrowLeft, color: text, size: 24),
           ),
@@ -130,7 +130,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
           elevation: 0,
           scrolledUnderElevation: 0,
           titleSpacing: 18,
-          title: Text(appText('activity'),
+          title: Text(appText('activity', context),
               style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
         ),
         body: SafeArea(
@@ -152,11 +152,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
             const SizedBox(height: 20),
             Row(
               children: [
-                Expanded(child: Text(appText('recent'), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800))),
+                Expanded(child: Text(appText('recent', context), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800))),
                 if (entries.isNotEmpty)
                   TextButton(
                     onPressed: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const HistoryScreen())),
-                    child: Text(appText('view_all')),
+                    child: Text(appText('view_all', context)),
                   ),
               ],
             ),
@@ -167,7 +167,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 child: Column(children: [
                   AppMaterialIcon(AppIcons.clockCounterClockwise, size: 38, color: muted),
                   const SizedBox(height: 9),
-                  Text(appText('no_recent_activity'), style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
+                  Text(appText('no_recent_activity', context), style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
                 ]),
               )
             else
@@ -247,16 +247,16 @@ class _RangeSelector extends StatelessWidget {
   final _ChartRange value;
   final ValueChanged<_ChartRange> onChanged;
 
-  String _label(_ChartRange range) {
+  String _label(_ChartRange range, BuildContext context) {
     switch (range) {
       case _ChartRange.day:
-        return appText('range_day');
+        return appText('range_day', context);
       case _ChartRange.week:
-        return appText('range_week');
+        return appText('range_week', context);
       case _ChartRange.month:
-        return appText('range_month');
+        return appText('range_month', context);
       case _ChartRange.year:
-        return appText('range_year');
+        return appText('range_year', context);
     }
   }
 
@@ -308,7 +308,7 @@ class _RangeSelector extends StatelessWidget {
                               fontSize: 13,
                               fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                             ),
-                            child: Text(_label(range)),
+                            child: Text(_label(range, context)),
                           ),
                         ),
                       ),
@@ -535,7 +535,7 @@ class _DayStreakCardState extends State<_DayStreakCard> {
               AppMaterialIcon(AppIcons.calendar, color: text, size: 19),
               const SizedBox(width: 8),
               Text(
-                appText('day_streak'),
+                appText('day_streak', context),
                 style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800),
               ),
             ],
@@ -613,8 +613,8 @@ class _DayStreakCardState extends State<_DayStreakCard> {
             transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
             child: Text(
               streak > 0
-                  ? appText('streak_active').replaceAll('{count}', streak.toString())
-                  : appText('streak_inactive'),
+                  ? appText('streak_active', context).replaceAll('{count}', streak.toString())
+                  : appText('streak_inactive', context),
               key: ValueKey(streak > 0),
               style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600),
             ),
@@ -714,12 +714,12 @@ class _VisitedSitesCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      appText('visited_sites'),
+                      appText('visited_sites', context),
                       style: TextStyle(color: text, fontSize: 14.5, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      appText('visited_sites_subtitle'),
+                      appText('visited_sites_subtitle', context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: muted, fontSize: 12),
@@ -785,7 +785,7 @@ class ActivityTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 3),
-                Text(formatActivityTime(entry.timestamp), style: TextStyle(color: muted, fontSize: 11)),
+                Text(formatActivityTime(entry.timestamp, context), style: TextStyle(color: muted, fontSize: 11)),
               ]),
             ),
             AppMaterialIcon(
@@ -876,10 +876,10 @@ class SiteFaviconAvatar extends StatelessWidget {
   }
 }
 
-String formatActivityTime(DateTime dt) {
+String formatActivityTime(DateTime dt, BuildContext context) {
   final diff = DateTime.now().difference(dt);
-  if (diff.inMinutes < 1) return appText('time_now');
-  if (diff.inMinutes < 60) return appText('time_minutes').replaceAll('{count}', diff.inMinutes.toString());
-  if (diff.inHours < 24) return appText('time_hours').replaceAll('{count}', diff.inHours.toString());
-  return appText('time_days').replaceAll('{count}', diff.inDays.toString());
+  if (diff.inMinutes < 1) return appText('time_now', context);
+  if (diff.inMinutes < 60) return appText('time_minutes', context).replaceAll('{count}', diff.inMinutes.toString());
+  if (diff.inHours < 24) return appText('time_hours', context).replaceAll('{count}', diff.inHours.toString());
+  return appText('time_days', context).replaceAll('{count}', diff.inDays.toString());
 }

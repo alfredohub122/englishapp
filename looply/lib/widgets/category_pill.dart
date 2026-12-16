@@ -60,6 +60,7 @@ class BrowseItUnderlineTabs extends StatefulWidget {
     required this.categories,
     required this.selected,
     required this.onSelected,
+    this.displayLabels,
     this.height = 46,
     this.labelPadding = const EdgeInsets.symmetric(horizontal: 13),
   });
@@ -67,6 +68,7 @@ class BrowseItUnderlineTabs extends StatefulWidget {
   final List<String> categories;
   final String selected;
   final ValueChanged<String> onSelected;
+  final List<String>? displayLabels;
   final double height;
   final EdgeInsetsGeometry labelPadding;
 
@@ -151,7 +153,7 @@ class _BrowseItUnderlineTabsState extends State<BrowseItUnderlineTabs>
         unselectedLabelColor: mutedText(context),
         labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
         unselectedLabelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
-        tabs: [for (final category in widget.categories) Tab(text: category)],
+        tabs: [for (var i = 0; i < widget.categories.length; i++) Tab(text: (widget.displayLabels != null && i < widget.displayLabels!.length) ? widget.displayLabels![i] : widget.categories[i])],
       ),
     );
   }

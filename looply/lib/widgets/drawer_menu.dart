@@ -43,7 +43,7 @@ Future<void> showLooplyDrawerFromRoute(BuildContext context) {
     context: context,
     useRootNavigator: true,
     barrierDismissible: true,
-    barrierLabel: appText('close'),
+    barrierLabel: appText('close', context),
     barrierColor: Colors.black.withOpacity(.22),
     transitionDuration: const Duration(milliseconds: 280),
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
@@ -141,7 +141,7 @@ class LooplyDrawer extends StatelessWidget {
                         children: [
                         _DrawerOption(
                           icon: AppIcons.moon,
-                          label: appText('change_theme'),
+                          label: appText('change_theme', context),
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(24),
                             bottom: Radius.circular(8),
@@ -157,14 +157,14 @@ class LooplyDrawer extends StatelessWidget {
                         const SizedBox(height: 2),
                         _DrawerOption(
                           icon: AppIcons.statistics,
-                          label: appText('activity'),
+                          label: appText('activity', context),
                           borderRadius: BorderRadius.circular(8),
                           onTap: () => _openDrawerPage(context, const ActivityScreen()),
                         ),
                         const SizedBox(height: 2),
                         _DrawerOption(
                           icon: AppIcons.sportsEsports,
-                          label: appText('games'),
+                          label: appText('games', context),
                           borderRadius: BorderRadius.circular(8),
                           onTap: () => _openDrawerPage(context, const GamesScreen()),
                         ),
@@ -173,7 +173,7 @@ class LooplyDrawer extends StatelessWidget {
                           animation: activityController,
                           builder: (context, _) => _DrawerOption(
                             icon: AppIcons.clockCounterClockwise,
-                            label: appText('history'),
+                            label: appText('history', context),
                             borderRadius: BorderRadius.circular(8),
                             badge: activityController.entries.length,
                             onTap: () => _openDrawerPage(context, const HistoryScreen()),
@@ -184,7 +184,7 @@ class LooplyDrawer extends StatelessWidget {
                           animation: downloadsController,
                           builder: (context, _) => _DrawerOption(
                             icon: AppIcons.downloadSimple,
-                            label: appText('downloads'),
+                            label: appText('downloads', context),
                             borderRadius: BorderRadius.circular(8),
                             badge: downloadsController.entries.length,
                             onTap: () => _openDrawerPage(context, const DownloadsScreen()),
@@ -195,7 +195,7 @@ class LooplyDrawer extends StatelessWidget {
                           animation: bookmarksController,
                           builder: (context, _) => _DrawerOption(
                             icon: AppIcons.bookmarkSimple,
-                            label: appText('bookmarks'),
+                            label: appText('bookmarks', context),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(8),
                               bottom: Radius.circular(20),
@@ -302,7 +302,7 @@ class _DrawerHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
-    final raw = appText('menu');
+    final raw = appText('menu', context);
     final label = raw.isEmpty ? raw : raw[0].toUpperCase() + raw.substring(1);
 
     return SizedBox(
@@ -326,7 +326,7 @@ class _DrawerHeader extends StatelessWidget {
             if (showHome)
               Semantics(
                 button: true,
-                label: appText('home'),
+                label: appText('home', context),
                 child: Material(
                   color: Colors.transparent,
                   shape: const CircleBorder(),
@@ -347,7 +347,7 @@ class _DrawerHeader extends StatelessWidget {
             const SizedBox(width: 4),
             Semantics(
               button: true,
-              label: appText('settings'),
+              label: appText('settings', context),
               child: Material(
                 color: Colors.transparent,
                 shape: const CircleBorder(),
@@ -522,7 +522,7 @@ void showThemeSheet(BuildContext context) {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
                     child: Text(
-                      appText('theme'),
+                      appText('theme', context),
                       style: TextStyle(
                         color: text,
                         fontSize: 18,
@@ -531,29 +531,29 @@ void showThemeSheet(BuildContext context) {
                     ),
                   ),
                   option(
-                    label: appText('light'),
+                    label: appText('light', context),
                     selected: mode == ThemeMode.light,
                     onTap: () => themeController.setMode(ThemeMode.light),
                   ),
                   if (mode == ThemeMode.dark) ...[
                     option(
-                      label: appText('dark'),
+                      label: appText('dark', context),
                       selected: !pureBlack,
                       onTap: () => themeController.setMode(ThemeMode.dark),
                     ),
                     option(
-                      label: appText('deep_dark'),
+                      label: appText('deep_dark', context),
                       selected: pureBlack,
                       onTap: () => themeController.setPureDark(true),
                     ),
                   ] else
                     option(
-                      label: appText('dark'),
+                      label: appText('dark', context),
                       selected: false,
                       onTap: () => themeController.setMode(ThemeMode.dark),
                     ),
                   option(
-                    label: appText('automatic'),
+                    label: appText('automatic', context),
                     selected: mode == ThemeMode.system,
                     onTap: () => themeController.setMode(ThemeMode.system),
                   ),

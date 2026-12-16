@@ -32,6 +32,29 @@ const List<AppLanguage> supportedAppLanguages = <AppLanguage>[
   AppLanguage(code: 'tr', name: 'Turkish', nativeName: 'Türkçe'),
 ];
 
+class AppLanguageScope extends InheritedWidget {
+  const AppLanguageScope({
+    super.key,
+    required this.languageCode,
+    required super.child,
+  });
+
+  final String languageCode;
+
+  static String? watch(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppLanguageScope>()?.languageCode;
+
+  static String? read(BuildContext context) {
+    final element = context.getElementForInheritedWidgetOfExactType<AppLanguageScope>();
+    final inherited = element?.widget;
+    return inherited is AppLanguageScope ? inherited.languageCode : null;
+  }
+
+  @override
+  bool updateShouldNotify(AppLanguageScope oldWidget) =>
+      languageCode != oldWidget.languageCode;
+}
+
 class AppLanguageController extends ValueNotifier<AppLanguage> {
   AppLanguageController() : super(supportedAppLanguages.first);
 
@@ -62,8 +85,17 @@ class AppLanguageController extends ValueNotifier<AppLanguage> {
 
 final AppLanguageController appLanguageController = AppLanguageController();
 
-String appText(String key) {
-  final languageCode = appLanguageController.value.code;
+String appText(String key, [BuildContext? context]) {
+  var languageCode = appLanguageController.value.code;
+  if (context != null) {
+    try {
+      languageCode = AppLanguageScope.watch(context) ?? languageCode;
+    } catch (_) {
+      // appText também é usado em callbacks; fora da fase de build, faz
+      // apenas uma leitura do inherited scope sem registar dependência.
+      languageCode = AppLanguageScope.read(context) ?? languageCode;
+    }
+  }
   final ai = aiChatTranslations[languageCode]?[key];
   if (ai != null && ai.trim().isNotEmpty) return ai;
   final extra = appExtraTranslations[languageCode]?[key];
@@ -73,4 +105,20 @@ String appText(String key) {
   if (localized != null && localized.trim().isNotEmpty) return localized;
   final fallback = appTranslations['en']?[key];
   return (fallback != null && fallback.trim().isNotEmpty) ? fallback : key;
+}
+
+
+String newsCategoryText(String category, BuildContext context) {
+  final key = switch (category) {
+    'Para si' => 'for_you',
+    'África' => 'africa',
+    'Europa' => 'europe',
+    'Ásia' => 'asia',
+    'Tecnologia' => 'technology',
+    'Futebol' => 'football',
+    'Política' => 'politics',
+    'Sociedade' => 'society',
+    _ => category,
+  };
+  return appText(key, context);
 }

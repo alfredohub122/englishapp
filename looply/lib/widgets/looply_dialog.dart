@@ -24,7 +24,7 @@ Future<T?> showLooplyDialog<T>({
 }) {
   return showModalBottomSheet<T>(
     context: context,
-    useRootNavigator: true,
+    useRootNavigator: false,
     isScrollControlled: true,
     useSafeArea: true,
     enableDrag: true,

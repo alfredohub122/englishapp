@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../localization.dart';
 import '../browser_library.dart';
 import '../models.dart';
 import '../services/news_service.dart';
@@ -34,8 +35,6 @@ class NewsFeedSection extends StatefulWidget {
 }
 
 class NewsFeedSectionState extends State<NewsFeedSection> {
-  static const Color _feedBackground = Color(0xFF111111);
-  static const Color _feedDivider = Color(0xFF2D2D2D);
 
   List<NewsArticle> _articles = const <NewsArticle>[];
   final Set<String> _dismissedArticleIds = <String>{};
@@ -191,12 +190,12 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   String _relativeDate(DateTime? date) {
-    if (date == null) return 'Recentemente';
+    if (date == null) return appText('recently', context);
     final difference = DateTime.now().difference(date.toLocal());
-    if (difference.isNegative || difference.inMinutes < 1) return 'Agora';
-    if (difference.inMinutes < 60) return 'há ${difference.inMinutes} min';
-    if (difference.inHours < 24) return 'há ${difference.inHours} h';
-    if (difference.inDays < 7) return 'há ${difference.inDays} d';
+    if (difference.isNegative || difference.inMinutes < 1) return appText('now', context);
+    if (difference.inMinutes < 60) return appText('minutes_ago', context).replaceAll('{count}', difference.inMinutes.toString());
+    if (difference.inHours < 24) return appText('hours_ago', context).replaceAll('{count}', difference.inHours.toString());
+    if (difference.inDays < 7) return appText('days_ago', context).replaceAll('{count}', difference.inDays.toString());
     final value = date.toLocal();
     return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}';
   }
@@ -242,12 +241,13 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     final text = mainText(context);
     final muted = mutedText(context);
     final surface = pageBg(context);
+    final divider = lineColor(context);
 
     if (_loading && _articles.isEmpty) {
-      return const SliverToBoxAdapter(
+      return SliverToBoxAdapter(
         child: ColoredBox(
-          color: _feedBackground,
-          child: SizedBox(
+          color: surface,
+          child: const SizedBox(
             width: double.infinity,
             height: 90,
             child: Center(
@@ -262,12 +262,12 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       return SliverToBoxAdapter(
         child: Container(
           width: double.infinity,
-          color: _feedBackground,
+          color: surface,
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
           child: Column(
             children: [
               Text(
-                'Não foi possível carregar o feed.',
+                appText('news_feed_failed', context),
                 style: TextStyle(
                   color: text,
                   fontSize: 13,
@@ -276,7 +276,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Verifica a ligação ou tenta atualizar o feed.',
+                appText('news_feed_connection', context),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: muted,
@@ -287,8 +287,8 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               const SizedBox(height: 12),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFF2F2F2),
-                  foregroundColor: const Color(0xFF1A1A1A),
+                  backgroundColor: accentColor(context),
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -306,8 +306,8 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                   });
                   refresh();
                 },
-                child: const Text(
-                  'Recarregar',
+                child: Text(
+                  appText('reload', context),
                   style: TextStyle(fontWeight: FontWeight.w500),
                 ),
               ),
@@ -338,6 +338,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                   Expanded(
                     child: BrowseItUnderlineTabs(
                       categories: _categories,
+                      displayLabels: _categories.map((category) => newsCategoryText(category, context)).toList(growable: false),
                       selected: _activeCategory,
                       onSelected: (category) {
                         setState(() {
@@ -362,10 +363,10 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
         child: Container(
           color: surface,
           padding: EdgeInsets.symmetric(horizontal: sidePadding),
-          child: const Divider(
+          child: Divider(
             height: 1,
             thickness: 1,
-            color: _feedDivider,
+            color: divider,
           ),
         ),
       ),
@@ -375,7 +376,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       slivers.add(
         SliverToBoxAdapter(
           child: Container(
-            color: _feedBackground,
+            color: surface,
             padding: EdgeInsets.fromLTRB(
               sidePadding + 18,
               20,
@@ -386,7 +387,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Ainda não há notícias nesta categoria.',
+                  appText('no_news_category', context),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
@@ -394,7 +395,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                 TextButton(
                   onPressed: refresh,
                   child: Text(
-                    'Atualizar notícias',
+                    appText('refresh_news', context),
                     style: TextStyle(
                       color: text,
                       fontWeight: FontWeight.w500,
@@ -414,16 +415,16 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
             delegate: SliverChildBuilderDelegate(
               (context, index) {
                 if (index.isOdd) {
-                  return const SizedBox(
+                  return SizedBox(
                     height: 1,
-                    child: ColoredBox(color: _feedDivider),
+                    child: ColoredBox(color: divider),
                   );
                 }
 
                 final articleIndex = index ~/ 2;
                 final article = visibleArticles[articleIndex];
                 return ColoredBox(
-                  color: _feedBackground,
+                  color: surface,
                   child: AnimatedBuilder(
                     animation: bookmarksController,
                     builder: (context, _) => _NewsTile(
@@ -477,9 +478,9 @@ class _NewsTile extends StatefulWidget {
 }
 
 class _NewsTileState extends State<_NewsTile> {
-  static const Color _textColor = Color(0xFFF2F2F2);
-  static const Color _mutedColor = Color(0xFF9A9A9A);
-  static const Color _imagePlaceholder = Color(0xFF292929);
+  Color get _textColor => mainText(context);
+  Color get _mutedColor => mutedText(context);
+  Color get _imagePlaceholder => panelColor(context);
 
   bool _bookmarked = false;
   bool _liked = false;
@@ -632,14 +633,14 @@ class _NewsTileState extends State<_NewsTile> {
     final selected = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(rect, Offset.zero & overlayObject.size),
-      color: const Color(0xFF252525),
+      color: popupSurfaceColor(context),
       elevation: 8,
       items: [
         PopupMenuItem<String>(
           value: 'bookmark',
           child: Text(
-            _bookmarked ? 'Remover dos favoritos' : 'Guardar notícia',
-            style: const TextStyle(
+            _bookmarked ? appText('remove_bookmark', context) : appText('save_news', context),
+            style: TextStyle(
               color: _textColor,
               fontSize: 14,
               fontWeight: FontWeight.w500,
@@ -649,18 +650,18 @@ class _NewsTileState extends State<_NewsTile> {
         PopupMenuItem<String>(
           value: 'like',
           child: Text(
-            _liked ? 'Remover gosto' : 'Gostar da notícia',
-            style: const TextStyle(
+            _liked ? appText('remove_like', context) : appText('like_news', context),
+            style: TextStyle(
               color: _textColor,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
           ),
         ),
-        const PopupMenuItem<String>(
+        PopupMenuItem<String>(
           value: 'comments',
           child: Text(
-            'Ver comentários',
+            appText('view_comments', context),
             style: TextStyle(
               color: _textColor,
               fontSize: 14,
@@ -686,7 +687,7 @@ class _NewsTileState extends State<_NewsTile> {
     }
   }
 
-  TextStyle get _titleStyle => const TextStyle(
+  TextStyle get _titleStyle => TextStyle(
         color: _textColor,
         fontFamily: 'Roboto',
         fontSize: 16,
@@ -695,7 +696,7 @@ class _NewsTileState extends State<_NewsTile> {
         letterSpacing: -0.12,
       );
 
-  TextStyle get _metaStyle => const TextStyle(
+  TextStyle get _metaStyle => TextStyle(
         color: _mutedColor,
         fontFamily: 'Roboto',
         fontSize: 13,
@@ -782,7 +783,7 @@ class _NewsTileState extends State<_NewsTile> {
           fit: BoxFit.cover,
           minWidth: 1,
           minHeight: 1,
-          fallback: const ColoredBox(color: _imagePlaceholder),
+          fallback: ColoredBox(color: _imagePlaceholder),
         ),
       ),
     );
@@ -939,7 +940,7 @@ class _NewsTileState extends State<_NewsTile> {
                                       fit: BoxFit.cover,
                                       minWidth: 1,
                                       minHeight: 1,
-                                      fallback: const ColoredBox(
+                                      fallback: ColoredBox(
                                         color: _imagePlaceholder,
                                       ),
                                     ),
@@ -951,12 +952,12 @@ class _NewsTileState extends State<_NewsTile> {
                                     fit: BoxFit.cover,
                                     minWidth: 1,
                                     minHeight: 1,
-                                    fallback: const ColoredBox(
+                                    fallback: ColoredBox(
                                       color: _imagePlaceholder,
                                     ),
                                   ),
                           )
-                        : const ColoredBox(color: _imagePlaceholder),
+                        : ColoredBox(color: _imagePlaceholder),
                   ),
                 ],
               ],

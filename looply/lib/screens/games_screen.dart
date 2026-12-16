@@ -100,7 +100,7 @@ class _GamesScreenState extends State<GamesScreen> {
         toolbarHeight: 64,
         automaticallyImplyLeading: false,
         leading: IconButton(
-          tooltip: appText('back'),
+          tooltip: appText('back', context),
           onPressed: () => Navigator.of(context).maybePop(),
           icon: AppMaterialIcon(AppIcons.arrowLeft, color: text, size: 24),
         ),
@@ -111,7 +111,7 @@ class _GamesScreenState extends State<GamesScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         titleSpacing: 18,
-        title: Text(appText('games'), style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
+        title: Text(appText('games', context), style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
         actions: const [],
       ),
       body: SafeArea(

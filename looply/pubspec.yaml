@@ -58,4 +58,5 @@ flutter:
     - assets/games/
     - assets/games/covers/
     - assets/images/looply_icon.png
+    - assets/images/home_header.png
     - images/avatar.png

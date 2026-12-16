@@ -39,7 +39,6 @@ class AppIcons {
   static const IconData globe = Symbols.public_rounded;
   static const IconData language = Symbols.translate_rounded;
   static const IconData aiModels = Symbols.auto_awesome_rounded;
-  static const IconData statusSaver = Symbols.chat_rounded;
   static const IconData settings = Symbols.settings_rounded;
   static const IconData house = Symbols.home_rounded;
   static const IconData image = Symbols.image_rounded;
@@ -182,7 +181,6 @@ class AppMaterialIcon extends StatelessWidget {
     AppIcons.settings.codePoint: 'settings',
     AppIcons.language.codePoint: 'language',
     AppIcons.aiModels.codePoint: 'ai-models',
-    AppIcons.statusSaver.codePoint: 'status-saver',
     AppIcons.globe.codePoint: 'global',
     AppIcons.house.codePoint: 'home',
     AppIcons.image.codePoint: 'photo',

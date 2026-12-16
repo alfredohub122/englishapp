@@ -64,12 +64,12 @@ class SettingsScreen extends StatelessWidget {
           elevation: 0,
           scrolledUnderElevation: 0,
           leading: AppBackButton(
-            tooltip: appText('back'),
+            tooltip: appText('back', context),
             color: text,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           title: Text(
-            appText('settings'),
+            appText('settings', context),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600),
@@ -87,11 +87,11 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: appText('general'),
+              title: appText('general', context),
               children: [
                 _SettingsTile(
                   icon: 'settings-theme',
-                  label: appText('theme'),
+                  label: appText('theme', context),
                   trailing: ValueListenableBuilder<ThemeMode>(
                     valueListenable: themeController,
                     builder: (_, mode, __) => ValueListenableBuilder<bool>(
@@ -111,14 +111,14 @@ class SettingsScreen extends StatelessWidget {
                   valueListenable: activeSearchEngine,
                   builder: (context, engine, _) => _SettingsTile(
                     icon: 'settings-search-engine',
-                    label: appText('search_engine'),
+                    label: appText('search_engine', context),
                     trailing: _SettingsValue(engine.name),
                     onTap: () => showSearchEnginePicker(context),
                   ),
                 ),
                 _SettingsTile(
                   icon: 'settings-language',
-                  label: appText('language'),
+                  label: appText('language', context),
                   trailing: ValueListenableBuilder<AppLanguage>(
                     valueListenable: appLanguageController,
                     builder: (_, language, __) => _SettingsValue(language.nativeName),
@@ -172,14 +172,14 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: appText('navigation_security'),
+              title: appText('navigation_security', context),
               children: [
                 ValueListenableBuilder<bool>(
                   valueListenable: adBlockEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
                     icon: 'settings-adblock',
-                    label: appText('ad_blocker'),
-                    subtitle: enabled ? appText('enabled') : appText('disabled'),
+                    label: appText('ad_blocker', context),
+                    subtitle: enabled ? appText('enabled', context) : appText('disabled', context),
                     trailing: M3ExpressiveSwitch(
                       value: enabled,
                       onChanged: (value) => adBlockEnabled.value = value,
@@ -192,8 +192,8 @@ class SettingsScreen extends StatelessWidget {
                   valueListenable: navigationAcceleratorEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
                     icon: 'settings-accelerator',
-                    label: appText('navigation_accelerator'),
-                    subtitle: enabled ? appText('acceleration_on') : appText('acceleration_off'),
+                    label: appText('navigation_accelerator', context),
+                    subtitle: enabled ? appText('acceleration_on', context) : appText('acceleration_off', context),
                     trailing: M3ExpressiveSwitch(
                       value: enabled,
                       onChanged: (value) => navigationAcceleratorEnabled.value = value,
@@ -206,8 +206,8 @@ class SettingsScreen extends StatelessWidget {
                   valueListenable: forceDarkWebsitesEnabled,
                   builder: (context, enabled, _) => _SettingsTile(
                     icon: 'settings-force-dark',
-                    label: appText('force_dark'),
-                    subtitle: appText('force_dark_subtitle'),
+                    label: appText('force_dark', context),
+                    subtitle: appText('force_dark_subtitle', context),
                     trailing: M3ExpressiveSwitch(
                       value: enabled,
                       onChanged: (value) => forceDarkWebsitesEnabled.value = value,
@@ -221,8 +221,8 @@ class SettingsScreen extends StatelessWidget {
                   builder: (context, enabled, _) => _SettingsTile(
                     icon: 'settings-adaptive-toolbar',
                     rainbowRing: true,
-                    label: appText('adaptive_toolbar'),
-                    subtitle: appText('adaptive_toolbar_subtitle'),
+                    label: appText('adaptive_toolbar', context),
+                    subtitle: appText('adaptive_toolbar_subtitle', context),
                     trailing: M3ExpressiveSwitch(
                       value: enabled,
                       onChanged: (value) => adaptiveToolbarColorEnabled.value = value,
@@ -249,14 +249,14 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: appText('library'),
+              title: appText('library', context),
               children: [
                 AnimatedBuilder(
                   animation: activityController,
                   builder: (context, _) => _SettingsTile(
                     icon: 'settings-history',
-                    label: appText('history'),
-                    subtitle: appText('history_entries_count').replaceAll('{count}', activityController.entries.length.toString()),
+                    label: appText('history', context),
+                    subtitle: appText('history_entries_count', context).replaceAll('{count}', activityController.entries.length.toString()),
                     onTap: () => _openLibraryPage(context, const HistoryScreen()),
                   ),
                 ),
@@ -264,8 +264,8 @@ class SettingsScreen extends StatelessWidget {
                   animation: downloadsController,
                   builder: (context, _) => _SettingsTile(
                     icon: 'settings-downloads',
-                    label: appText('downloads'),
-                    subtitle: appText('downloads_count').replaceAll('{count}', downloadsController.entries.length.toString()),
+                    label: appText('downloads', context),
+                    subtitle: appText('downloads_count', context).replaceAll('{count}', downloadsController.entries.length.toString()),
                     onTap: () => _openLibraryPage(context, const DownloadsScreen()),
                   ),
                 ),
@@ -273,8 +273,8 @@ class SettingsScreen extends StatelessWidget {
                   animation: bookmarksController,
                   builder: (context, _) => _SettingsTile(
                     icon: 'settings-bookmarks',
-                    label: appText('bookmarks'),
-                    subtitle: appText('bookmarks_count').replaceAll('{count}', bookmarksController.entries.length.toString()),
+                    label: appText('bookmarks', context),
+                    subtitle: appText('bookmarks_count', context).replaceAll('{count}', bookmarksController.entries.length.toString()),
                     onTap: () => _openLibraryPage(context, const BookmarksScreen()),
                   ),
                 ),
@@ -282,29 +282,29 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: appText('data'),
+              title: appText('data', context),
               children: [
                 _SettingsTile(
                   icon: 'settings-export',
-                  label: appText('export_data'),
-                  subtitle: appText('export_description'),
+                  label: appText('export_data', context),
+                  subtitle: appText('export_description', context),
                   onTap: () => _exportData(context),
                 ),
                 _SettingsTile(
                   icon: 'settings-import',
-                  label: appText('import_data'),
-                  subtitle: appText('import_description'),
+                  label: appText('import_data', context),
+                  subtitle: appText('import_description', context),
                   onTap: () => _importData(context),
                 ),
               ],
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: appText('app_info'),
+              title: appText('app_info', context),
               children: [
                 _SettingsTile(
                   icon: 'settings-info',
-                  label: appText('app_info'),
+                  label: appText('app_info', context),
                   subtitle: 'BrowseIt',
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => const AppInfoScreen()),
@@ -323,23 +323,23 @@ class SettingsScreen extends StatelessWidget {
     try {
       final path = await LooplyDataTransfer.exportToFile();
       if (!context.mounted) return;
-      final message = path == null ? appText('export_cancelled') : appText('export_success');
+      final message = path == null ? appText('export_cancelled', context) : appText('export_success', context);
       showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(message)));
     } catch (error) {
       if (!context.mounted) return;
-      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('export_failed').replaceAll('{error}', error.toString()))));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('export_failed', context).replaceAll('{error}', error.toString()))));
     }
   }
 
   Future<void> _importData(BuildContext context) async {
     final confirmed = await showLooplyDialog<bool>(
       context: context,
-      title: appText('import_data'),
+      title: appText('import_data', context),
       icon: AppIcons.fileArrowUp,
-      content: Text(appText('import_confirmation')),
+      content: Text(appText('import_confirmation', context)),
       actions: <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: appText('cancel'), value: false),
-        LooplyDialogAction<bool>(label: appText('continue'), value: true, isPrimary: true),
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('continue', context), value: true, isPrimary: true),
       ],
     );
     if (confirmed != true || !context.mounted) return;
@@ -347,11 +347,11 @@ class SettingsScreen extends StatelessWidget {
       final imported = await LooplyDataTransfer.importFromFile();
       if (!context.mounted) return;
       if (imported) {
-        showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('import_success'))));
+        showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('import_success', context))));
       }
     } catch (error) {
       if (!context.mounted) return;
-      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('import_failed').replaceAll('{error}', error.toString()))));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('import_failed', context).replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -359,7 +359,7 @@ class SettingsScreen extends StatelessWidget {
     Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => page));
   }
 
-  String _themeLabel(ThemeMode mode, bool pureBlack) => switch (mode) { ThemeMode.light => appText('light'), ThemeMode.dark => pureBlack ? appText('deep_dark') : appText('dark'), _ => appText('automatic') };
+  String _themeLabel(ThemeMode mode, bool pureBlack) => switch (mode) { ThemeMode.light => appText('light', context), ThemeMode.dark => pureBlack ? appText('deep_dark', context) : appText('dark', context), _ => appText('automatic', context) };
 
 
 }
@@ -690,8 +690,8 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
       future: _status,
       builder: (context, snapshot) => _SettingsTile(
         icon: 'settings-default-browser',
-        label: appText('default_browser'),
-        subtitle: snapshot.data == true ? appText('browser_default_yes') : appText('browser_default_no'),
+        label: appText('default_browser', context),
+        subtitle: snapshot.data == true ? appText('browser_default_yes', context) : appText('browser_default_no', context),
         trailing: snapshot.data == true
             ? AppMaterialIcon(AppIcons.checkCircle, color: mainText(context), size: 21)
             : null,

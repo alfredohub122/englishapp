@@ -4,6 +4,7 @@ import '../shell/slide_up_push_route.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../localization.dart';
 import '../services/media_library_service.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
@@ -13,7 +14,6 @@ import '../widgets/staggered_tab_item.dart';
 import 'downloads_screen.dart';
 import 'media_library_screen.dart';
 import 'documents_screen.dart';
-import 'status_saver_screen.dart';
 import 'native_utilities_screen.dart';
 import 'browseit_ai_screen.dart';
 
@@ -160,14 +160,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
                         key: const ValueKey<String>('search-field'),
                         controller: _searchController,
                         focusNode: _searchFocusNode,
-                        hintText: 'Pesquisar em explorar',
+                        hintText: appText('search_in_explore', context),
                         onChanged: (value) => setState(() => _query = value),
                         onBack: _closeSearch,
                       )
                     : Row(
                         key: const ValueKey<String>('title'),
                         children: [
-                          Expanded(child: Text('Explorar', style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+                          Expanded(child: Text(appText('explore', context), style: TextStyle(color: text, fontSize: 29, fontWeight: FontWeight.w700, letterSpacing: -.5))),
                           GestureDetector(onTap: _openSearch, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('search', color: text, size: 23))),
                         ],
                       ),
@@ -178,12 +178,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
               children: [
-                if (show('Recentes')) ...[
+                if (show('Recentes Recent')) ...[
                   StaggeredTabItem(active: widget.isActive, index: 2, child: RecentTabPreviewsCard(previewKeys: widget.previewKeys)),
                   const SizedBox(height: 16),
                 ],
-                if (show('Música')) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
-                if (show('Ficheiros Downloads Música Vídeos Documentos Galeria IA Inteligência artificial Status Saver Calculadora Conversor Cronómetro')) ...[
+                if (show(<String>[appText('music', context), 'Música'].join(' '))) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
+                if (show(<String>[appText('files', context), 'Ficheiros', appText('downloads', context), 'Música', appText('videos', context), 'Vídeos', appText('documents', context), 'Documentos', appText('gallery', context), 'Galeria', 'IA', appText('calculator', context), 'Calculadora', appText('converter', context), 'Conversor', appText('stopwatch', context), 'Cronómetro'].join(' '))) ...[
                   const SizedBox(height: 16),
                   StaggeredTabItem(active: widget.isActive, index: 4, child: _filesCard(context)),
                 ],
@@ -199,15 +199,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
     final muted = mutedText(context);
     final allShortcuts = <_ToolShortcutData>[
       _ToolShortcutData(title: 'IA', icon: 'ai-models', color: const Color(0xFF397D99), onTap: () => _open(const BrowseItAiScreen())),
-      _ToolShortcutData(title: 'Downloads', icon: 'downloads', color: const Color(0xFF4A79A8), onTap: () => _open(const DownloadsScreen())),
-      _ToolShortcutData(title: 'Música', icon: 'music', color: const Color(0xFFB2586F), onTap: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca'))),
-      _ToolShortcutData(title: 'Vídeos', icon: 'video', color: const Color(0xFF7C6392), onTap: () => _open(const MediaLibraryScreen(kind: 'video', title: 'Vídeos'))),
-      _ToolShortcutData(title: 'Documentos', icon: 'document-text', color: const Color(0xFFA68A3B), onTap: () => _open(const DocumentsScreen())),
-      _ToolShortcutData(title: 'Galeria', icon: 'photo', color: const Color(0xFF3F8572), onTap: () => _open(const MediaLibraryScreen(kind: 'image', title: 'Galeria'))),
-      _ToolShortcutData(title: 'Status Saver', icon: 'status-saver', color: const Color(0xFF358069), onTap: () => _open(const StatusSaverScreen())),
-      _ToolShortcutData(title: 'Calculadora', icon: 'calculator', color: const Color(0xFF4F6598), onTap: () => _open(const CalculatorScreen())),
-      _ToolShortcutData(title: 'Conversor', icon: 'convert', color: const Color(0xFF357A72), onTap: () => _open(const UnitConverterScreen())),
-      _ToolShortcutData(title: 'Cronómetro', icon: 'timer', color: const Color(0xFFA8793F), onTap: () => _open(const StopwatchScreen())),
+      _ToolShortcutData(title: appText('downloads', context), icon: 'downloads', color: const Color(0xFF4A79A8), onTap: () => _open(const DownloadsScreen())),
+      _ToolShortcutData(title: appText('music', context), icon: 'music', color: const Color(0xFFB2586F), onTap: () => _open(MediaLibraryScreen(kind: 'audio', title: appText('library', context)))),
+      _ToolShortcutData(title: appText('videos', context), icon: 'video', color: const Color(0xFF7C6392), onTap: () => _open(MediaLibraryScreen(kind: 'video', title: appText('videos', context)))),
+      _ToolShortcutData(title: appText('documents', context), icon: 'document-text', color: const Color(0xFFA68A3B), onTap: () => _open(const DocumentsScreen())),
+      _ToolShortcutData(title: appText('gallery', context), icon: 'photo', color: const Color(0xFF3F8572), onTap: () => _open(MediaLibraryScreen(kind: 'image', title: appText('gallery', context)))),
+      _ToolShortcutData(title: appText('calculator', context), icon: 'calculator', color: const Color(0xFF4F6598), onTap: () => _open(const CalculatorScreen())),
+      _ToolShortcutData(title: appText('converter', context), icon: 'convert', color: const Color(0xFF357A72), onTap: () => _open(const UnitConverterScreen())),
+      _ToolShortcutData(title: appText('stopwatch', context), icon: 'timer', color: const Color(0xFFA8793F), onTap: () => _open(const StopwatchScreen())),
     ];
 
     final visible = _filesExpanded ? allShortcuts : allShortcuts.take(_filesCollapsedRowSize).toList(growable: false);
@@ -215,8 +214,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
     return _sectionCard(
       context,
-      title: 'Ficheiros',
-      trailing: 'Recentes',
+      title: appText('files', context),
+      trailing: appText('recent', context),
       onTrailing: () => _open(const DownloadsScreen()),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
@@ -244,7 +243,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(_filesExpanded ? 'Mostrar menos' : 'Mostrar mais', style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  Text(_filesExpanded ? appText('show_less', context) : appText('show_more', context), style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
                   const SizedBox(width: 4),
                   AnimatedRotation(
                     turns: _filesExpanded ? 0.5 : 0,
@@ -262,22 +261,21 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _musicCard(BuildContext context) {
-    final text = mainText(context);
     final muted = mutedText(context);
     final songs = _music.take(2).toList(growable: false);
     return _sectionCard(
       context,
-      title: 'Música',
-      trailing: 'Todas as músicas',
-      onTrailing: () => _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca')),
+      title: appText('music', context),
+      trailing: appText('all_music', context),
+      onTrailing: () => _open(MediaLibraryScreen(kind: 'audio', title: appText('library', context))),
       child: Padding(padding: const EdgeInsets.fromLTRB(13, 1, 13, 14), child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        GestureDetector(onTap: () => _recentTrack == null ? _open(const MediaLibraryScreen(kind: 'audio', title: 'Biblioteca')) : _playTrack(_recentTrack!), child: ClipRRect(borderRadius: BorderRadius.circular(13), child: SizedBox(width: 90, height: 90, child: _recentTrack?.artwork != null ? Image.memory(_recentTrack!.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _musicCover(context)) : _musicCover(context)))),
+        GestureDetector(onTap: () => _recentTrack == null ? _open(MediaLibraryScreen(kind: 'audio', title: appText('library', context))) : _playTrack(_recentTrack!), child: ClipRRect(borderRadius: BorderRadius.circular(13), child: SizedBox(width: 90, height: 90, child: _recentTrack?.artwork != null ? Image.memory(_recentTrack!.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _musicCover(context)) : _musicCover(context)))),
         const SizedBox(width: 13),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Ouvidos recentemente', style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          Text(appText('recently_played', context), style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w600)),
           const SizedBox(height: 5),
           if (_loadingMusic) const LinearProgressIndicator(minHeight: 2)
-          else if (songs.isEmpty) Text('Nenhuma música encontrada', style: TextStyle(color: muted, fontSize: 12))
+          else if (songs.isEmpty) Text(appText('no_music_found', context), style: TextStyle(color: muted, fontSize: 12))
           else for (final song in songs) _RecentSongRow(song: song, onTap: () => _playTrack(song)),
         ])),
       ])),

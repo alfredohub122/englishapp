@@ -115,12 +115,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     if (_selectedIds.isEmpty) return;
     final confirmed = await showLooplyDialog<bool>(
       context: context,
-      title: appText('delete_downloads_selected'),
+      title: appText('delete_downloads_selected', context),
       icon: AppIcons.trash,
-      content: Text(appText('delete_downloads_count').replaceAll('{count}', _selectedIds.length.toString())),
+      content: Text(appText('delete_downloads_count', context).replaceAll('{count}', _selectedIds.length.toString())),
       actions: <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: appText('cancel'), value: false),
-        LooplyDialogAction<bool>(label: appText('delete'), value: true, isDestructive: true),
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('delete', context), value: true, isDestructive: true),
       ],
     );
     if (confirmed != true || !mounted) return;
@@ -167,7 +167,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
     if (Theme.of(context).platform != TargetPlatform.android) {
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text(appText('file_viewer_android_only'))),
+        flutter_material.SnackBar(content: Text(appText('file_viewer_android_only', context))),
       );
       return;
     }
@@ -184,12 +184,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     } on PlatformException catch (error) {
       if (!mounted) return;
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text(error.message ?? appText('file_open_failed'))),
+        flutter_material.SnackBar(content: Text(error.message ?? appText('file_open_failed', context))),
       );
     } on MissingPluginException {
       if (!mounted) return;
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text(appText('file_open_failed'))),
+        flutter_material.SnackBar(content: Text(appText('file_open_failed', context))),
       );
     }
   }
@@ -258,12 +258,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                             AppMaterialIcon(AppIcons.downloadSimple, size: 48, color: muted),
                             const SizedBox(height: 12),
                             Text(
-                              _query.isEmpty ? appText('no_downloads') : appText('no_results'),
+                              _query.isEmpty ? appText('no_downloads', context) : appText('no_results', context),
                               style: TextStyle(color: text, fontWeight: FontWeight.w700),
                             ),
                             if (_query.isEmpty) ...[
                               const SizedBox(height: 5),
-                              Text(appText('downloads_intro'), style: TextStyle(color: muted, fontSize: 12)),
+                              Text(appText('downloads_intro', context), style: TextStyle(color: muted, fontSize: 12)),
                             ],
                           ]),
                         ),
@@ -468,7 +468,7 @@ class _DownloadsSliverAppBar extends StatelessWidget {
       leading: searchActive
           ? null
           : _DownloadsIconButton(
-              tooltip: isSelecting ? appText('close') : appText('back'),
+              tooltip: isSelecting ? appText('close', context) : appText('back', context),
               icon: isSelecting ? AppIcons.x : AppIcons.arrowLeft,
               onTap: onBack,
             ),
@@ -492,8 +492,8 @@ class _DownloadsSliverAppBar extends StatelessWidget {
               )
             : Text(
                 isSelecting
-                    ? appText('selected_count').replaceAll('{count}', selectedCount.toString())
-                    : appText('downloads'),
+                    ? appText('selected_count', context).replaceAll('{count}', selectedCount.toString())
+                    : appText('downloads', context),
                 key: const ValueKey<String>('title'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -512,14 +512,14 @@ class _DownloadsSliverAppBar extends StatelessWidget {
                 child: isSelecting
                     ? _DownloadsIconButton(
                         key: const ValueKey<String>('delete'),
-                        tooltip: '${appText('delete')} ($selectedCount)',
+                        tooltip: '${appText('delete', context)} ($selectedCount)',
                         icon: AppIcons.trash,
                         foreground: const Color(0xFFFF453A),
                         onTap: onDelete,
                       )
                     : _DownloadsIconButton(
                         key: const ValueKey<String>('search'),
-                        tooltip: appText('search_downloads'),
+                        tooltip: appText('search_downloads', context),
                         icon: AppIcons.magnifyingGlass,
                         onTap: onOpenSearch,
                       ),
@@ -542,7 +542,7 @@ class _DownloadsSearchField extends StatelessWidget {
     controller: controller,
     focusNode: focusNode,
     onBack: onBack,
-    hintText: appText('search_downloads'),
+    hintText: appText('search_downloads', context),
   );
 }
 
@@ -776,13 +776,13 @@ class _DownloadCard extends StatelessWidget {
   String _statusLabel() {
     switch (entry.status) {
       case DownloadStatus.pending:
-        return appText('download_pending');
+        return appText('download_pending', context);
       case DownloadStatus.downloading:
-        return '${appText('download_downloading')} · ${(entry.progress * 100).toStringAsFixed(0)}%';
+        return '${appText('download_downloading', context)} · ${(entry.progress * 100).toStringAsFixed(0)}%';
       case DownloadStatus.completed:
-        return appText('download_completed');
+        return appText('download_completed', context);
       case DownloadStatus.failed:
-        return appText('download_failed');
+        return appText('download_failed', context);
     }
   }
 

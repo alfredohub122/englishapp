@@ -61,14 +61,14 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
     final controller = TextEditingController();
     final accepted = await showLooplyDialog<bool>(
       context: context,
-      title: appText('add_blocked_site'),
+      title: appText('add_blocked_site', context),
       icon: AppIcons.shield,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            appText('blocked_site_domain_help'),
+            appText('blocked_site_domain_help', context),
             style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 12),
@@ -77,13 +77,13 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
             autofocus: true,
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.done,
-            decoration: InputDecoration(hintText: appText('blocked_site_domain_hint')),
+            decoration: InputDecoration(hintText: appText('blocked_site_domain_hint', context)),
           ),
         ],
       ),
       actions: <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: appText('cancel'), value: false),
-        LooplyDialogAction<bool>(label: appText('block'), value: true, isPrimary: true),
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('block', context), value: true, isPrimary: true),
       ],
     );
     final value = controller.text.trim();
@@ -95,11 +95,11 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
       await _loadSites();
     } on FormatException {
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text(appText('invalid_domain'))),
+        flutter_material.SnackBar(content: Text(appText('invalid_domain', context))),
       );
     } catch (error) {
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text('${appText('block_site_failed')} $error')),
+        flutter_material.SnackBar(content: Text('${appText('block_site_failed', context)} $error')),
       );
     }
   }
@@ -107,12 +107,12 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
   Future<void> _removeSite(String host) async {
     final confirmed = await showLooplyDialog<bool>(
       context: context,
-      title: appText('remove_block_title'),
+      title: appText('remove_block_title', context),
       icon: AppIcons.shield,
-      content: Text(appText('remove_block_description').replaceAll('{site}', host)),
+      content: Text(appText('remove_block_description', context).replaceAll('{site}', host)),
       actions: <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: appText('cancel'), value: false),
-        LooplyDialogAction<bool>(label: appText('remove'), value: true, isPrimary: true),
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('remove', context), value: true, isPrimary: true),
       ],
     );
     if (confirmed != true || !mounted) return;
@@ -139,7 +139,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
               textInputAction: TextInputAction.search,
               style: TextStyle(color: mainText(context), fontSize: 14),
               decoration: InputDecoration(
-                hintText: appText('search_hint'),
+                hintText: appText('search_hint', context),
                 hintStyle: TextStyle(color: muted, fontSize: 14),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -151,7 +151,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
           ),
           if (_query.isNotEmpty)
             IconButton(
-              tooltip: appText('clear'),
+              tooltip: appText('clear', context),
               visualDensity: VisualDensity.compact,
               onPressed: _searchController.clear,
               icon: AppMaterialIcon(AppIcons.x, color: muted, size: 19),
@@ -196,7 +196,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      appText('blocked_site_subtitle'),
+                      appText('blocked_site_subtitle', context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: muted, fontSize: 12),
@@ -206,7 +206,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
               ),
               const SizedBox(width: 6),
               IconButton(
-                tooltip: appText('remove_block'),
+                tooltip: appText('remove_block', context),
                 onPressed: () => _removeSite(host),
                 icon: AppSvgIcon('trash', color: const Color(0xFFE44848), size: 21),
               ),
@@ -233,13 +233,13 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
             ),
             const SizedBox(height: 13),
             Text(
-              noMatches ? appText('no_results') : appText('blocked_sites_empty'),
+              noMatches ? appText('no_results', context) : appText('blocked_sites_empty', context),
               textAlign: TextAlign.center,
               style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 16),
             ),
             const SizedBox(height: 6),
             Text(
-              noMatches ? appText('search_hint') : appText('blocked_sites_empty_description'),
+              noMatches ? appText('search_hint', context) : appText('blocked_sites_empty_description', context),
               textAlign: TextAlign.center,
               style: TextStyle(color: muted, fontSize: 13, height: 1.4),
             ),
@@ -265,9 +265,9 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        leading: AppBackButton(tooltip: appText('back'), color: text),
+        leading: AppBackButton(tooltip: appText('back', context), color: text),
         title: Text(
-          appText('blocked_sites'),
+          appText('blocked_sites', context),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w600),
@@ -275,7 +275,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'looply-blocked-sites-add-fab',
-        tooltip: appText('add_blocked_site'),
+        tooltip: appText('add_blocked_site', context),
         backgroundColor: looplyPrimary,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
@@ -297,7 +297,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${_sites.length} ${appText('blocked_sites').toLowerCase()}',
+                          '${_sites.length} ${appText('blocked_sites', context).toLowerCase()}',
                           style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -312,7 +312,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
                           children: [
                             AppMaterialIcon(AppIcons.shieldCheck, color: muted, size: 16),
                             const SizedBox(width: 5),
-                            Text(appText('block'), style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700)),
+                            Text(appText('block', context), style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700)),
                           ],
                         ),
                       ),

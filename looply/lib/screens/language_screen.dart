@@ -18,11 +18,11 @@ class LanguageScreen extends StatelessWidget {
         leading: Padding(
           padding: const EdgeInsets.only(left: 4),
           child: AppBackButton(
-            tooltip: appText('back'),
+            tooltip: appText('back', context),
             color: text,
           ),
         ),
-        title: Text(appText('select_language')),
+        title: Text(appText('select_language', context)),
         backgroundColor: pageBg(context),
         surfaceTintColor: Colors.transparent,
       ),
@@ -38,7 +38,7 @@ class LanguageScreen extends StatelessWidget {
             // ponta a ponta em vez de depender do M3ESegmentedColumn.
             M3ERadioGroup<String>(
               groupValue: selected.code,
-              groupLabel: appText('select_language'),
+              groupLabel: appText('select_language', context),
               onChanged: (code) {
                 if (code == null) return;
                 final language = supportedAppLanguages.firstWhere((lang) => lang.code == code);

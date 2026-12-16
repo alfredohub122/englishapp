@@ -218,7 +218,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     await Clipboard.setData(ClipboardData(text: tab.url));
     if (!mounted) return;
     showBrowseItSnackbar(context, 
-      flutter_material.SnackBar(content: Text(appText('copied'))),
+      flutter_material.SnackBar(content: Text(appText('copied', context))),
     );
   }
 
@@ -283,7 +283,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       await Clipboard.setData(ClipboardData(text: tab.url));
       if (mounted) {
         showBrowseItSnackbar(context, 
-          flutter_material.SnackBar(content: Text(appText('copied'))),
+          flutter_material.SnackBar(content: Text(appText('copied', context))),
         );
       }
     } on MissingPluginException {
@@ -328,13 +328,13 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           ),
           const SizedBox(width: 5),
           _pageAction(
-            tooltip: appText('copy_address'),
+            tooltip: appText('copy_address', context),
             icon: AppIcons.copy,
             onPressed: () => _copyCurrentPage(tab),
             color: muted,
           ),
           _pageAction(
-            tooltip: appText('edit_link'),
+            tooltip: appText('edit_link', context),
             icon: AppIcons.pencilSimple,
             onPressed: () => _editCurrentPage(tab),
             color: muted,
@@ -360,7 +360,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _searchEngineButton(Color muted) => Builder(
         builder: (buttonContext) => IconButton(
-          tooltip: appText('search_engine'),
+          tooltip: appText('search_engine', context),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints.tightFor(width: 34, height: 38),
           onPressed: () {
@@ -545,7 +545,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 2, end: 4),
       child: Tooltip(
-        message: appText('clear'),
+        message: appText('clear', context),
         child: Material(
           color: settingsCardColor(context),
           borderRadius: BorderRadius.circular(8),
@@ -590,7 +590,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 5, 6, 11),
             child: Text(
-              appText('visited_sites'),
+              appText('visited_sites', context),
               style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
@@ -660,7 +660,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
           child: Text(
-            appText('recent_searches'),
+            appText('recent_searches', context),
             style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
           ),
         ),
@@ -684,7 +684,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                   leading: AppMaterialIcon(AppIcons.clockCounterClockwise, color: muted, size: 20),
                   headline: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
                   trailing: IconButton(
-                    tooltip: appText('fill_search'),
+                    tooltip: appText('fill_search', context),
                     icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
                     onPressed: () => _fillText(query),
                   ),
@@ -718,7 +718,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
               leading: _suggestionLeading(suggestion, muted),
               headline: Text(suggestion, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
               trailing: _suggestionTrailingPhoto(suggestion) ?? IconButton(
-                tooltip: appText('fill_search'),
+                tooltip: appText('fill_search', context),
                 icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
                 onPressed: () => _fillText(suggestion),
               ),
@@ -774,7 +774,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                                     cursorColor: accentColor(context),
                                     onSubmitted: _submitSelectedSearch,
                                     decoration: InputDecoration(
-                                      hintText: appText('search_hint'),
+                                      hintText: appText('search_hint', context),
                                       hintStyle: TextStyle(color: muted, fontSize: 14),
                                       contentPadding: EdgeInsets.zero,
                                       border: InputBorder.none,
