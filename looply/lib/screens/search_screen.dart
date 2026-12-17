@@ -186,7 +186,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     if (value.isEmpty) return;
     if (_aiMode && !widget.isIncognito) {
       FocusScope.of(context).unfocus();
-      Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(
+      Navigator.of(context).push<void>(BrowseItAiOverlayRoute<void>(
         builder: (_) => BrowseItAiScreen(initialQuery: value),
       ));
       return;
@@ -194,12 +194,12 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     _submitSearch(value);
   }
 
-  Widget _searchModeTabs(Color text, Color muted) => Padding(
+  Widget _searchModeTabs(BuildContext context, Color text, Color muted) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
     child: Row(children: [
       Expanded(
         child: BrowseItSlidingTabs(
-          labels: const <String>['Pesquisa', 'IA'],
+          labels: <String>[appText('search_action', context), appText('ai_short', context)],
           selectedIndex: _aiMode ? 1 : 0,
           height: 42,
           fontSize: 12.5,
@@ -736,8 +736,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     final muted = mutedText(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
       child: Scaffold(
         backgroundColor: bg,
         body: SafeArea(
@@ -795,7 +795,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                     ),
                   ),
                 ),
-                if (!widget.isIncognito) _searchModeTabs(text, muted),
+                if (!widget.isIncognito) _searchModeTabs(context, text, muted),
                 Expanded(
                   child: AnimatedBuilder(
                     animation: Listenable.merge([

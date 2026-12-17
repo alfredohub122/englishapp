@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../auth_service.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/staggered_tab_item.dart';
 import '../shell/slide_up_push_route.dart';
@@ -28,26 +29,26 @@ class ProfileScreen extends StatelessWidget {
     builder: (context, user, _) => Scaffold(
       backgroundColor: pageBg(context),
       body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 30), children: [
-        StaggeredTabItem(active: isActive, index: 0, child: Text('Perfil', style: TextStyle(color: mainText(context), fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: -.5))),
+        StaggeredTabItem(active: isActive, index: 0, child: Text(appText('profile', context), style: TextStyle(color: mainText(context), fontSize: 29, fontWeight: FontWeight.w800, letterSpacing: -.5))),
         const SizedBox(height: 16),
         StaggeredTabItem(active: isActive, index: 1, child: _AccountCard(user: user, onTap: () => _open(context, user == null ? const AuthScreen() : const AccountScreen()))),
         const SizedBox(height: 13),
         if (user != null) StaggeredTabItem(active: isActive, index: 2, child: _ProfileGroup(children: [
-          _ProfileOption(icon: 'mail', title: 'Notificações', onTap: () => _open(context, const NotificationsScreen())),
+          _ProfileOption(icon: 'mail', title: appText('notifications', context), onTap: () => _open(context, const NotificationsScreen())),
         ])),
         const SizedBox(height: 17),
         StaggeredTabItem(active: isActive, index: 3, child: _ProfileGroup(children: [
-          _ProfileOption(icon: 'bookmarks', title: 'Favoritos', onTap: () => _open(context, const BookmarksScreen())),
-          _ProfileOption(icon: 'history', title: 'Histórico', onTap: () => _open(context, const HistoryScreen())),
-          _ProfileOption(icon: 'activity', title: 'Atividade do navegador', onTap: () => _open(context, const ActivityScreen())),
-          _ProfileOption(icon: 'downloads', title: 'Transferências', onTap: () => _open(context, const DownloadsScreen())),
-          _ProfileOption(icon: 'extensions', title: 'Extensões', onTap: () => _open(context, const ExtensionsScreen())),
-          _ProfileOption(icon: 'games', title: 'Jogos', onTap: () => _open(context, const GamesScreen())),
-          _ProfileOption(icon: 'settings', title: 'Definições', onTap: () => _open(context, const SettingsScreen())),
+          _ProfileOption(icon: 'bookmarks', title: appText('favorites', context), onTap: () => _open(context, const BookmarksScreen())),
+          _ProfileOption(icon: 'history', title: appText('history', context), onTap: () => _open(context, const HistoryScreen())),
+          _ProfileOption(icon: 'activity', title: appText('browser_activity', context), onTap: () => _open(context, const ActivityScreen())),
+          _ProfileOption(icon: 'downloads', title: appText('downloads', context), onTap: () => _open(context, const DownloadsScreen())),
+          _ProfileOption(icon: 'extensions', title: appText('extensions', context), onTap: () => _open(context, const ExtensionsScreen())),
+          _ProfileOption(icon: 'games', title: appText('games', context), onTap: () => _open(context, const GamesScreen())),
+          _ProfileOption(icon: 'settings', title: appText('settings', context), onTap: () => _open(context, const SettingsScreen())),
         ])),
         const SizedBox(height: 12),
         StaggeredTabItem(active: isActive, index: 4, child: _ProfileGroup(children: [
-          _ProfileOption(icon: 'warning', title: 'Relatórios de erros', onTap: () => _open(context, const ErrorReportsScreen())),
+          _ProfileOption(icon: 'warning', title: appText('error_reports', context), onTap: () => _open(context, const ErrorReportsScreen())),
         ])),
       ])),
     ),
@@ -63,12 +64,12 @@ class _AccountCard extends StatelessWidget {
     ClipOval(child: SizedBox(width: 68, height: 68, child: user?.photoUrl != null && user!.photoUrl!.isNotEmpty ? Image.network(user!.photoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback(context)) : _fallback(context))),
     const SizedBox(width: 14),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(user == null ? 'Olá' : (user!.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'Minha conta'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800)),
+      Text(user == null ? appText('hello', context) : (user!.displayName?.trim().isNotEmpty == true ? user!.displayName! : appText('my_account', context)), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800)),
       const SizedBox(height: 5),
-      Text(user == null ? 'Inicia sessão para sincronizar os teus dados.' : user!.email, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+      Text(user == null ? appText('sign_in_to_sync', context) : user!.email, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5)),
     ])),
     const SizedBox(width: 8),
-    Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9), decoration: BoxDecoration(border: Border.all(color: mainText(context), width: 1), borderRadius: BorderRadius.circular(99)), child: Text(user == null ? 'Entrar' : 'Conta', style: TextStyle(color: mainText(context), fontSize: 12, fontWeight: FontWeight.w800))),
+    Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9), decoration: BoxDecoration(border: Border.all(color: mainText(context), width: 1), borderRadius: BorderRadius.circular(99)), child: Text(user == null ? appText('enter', context) : appText('account', context), style: TextStyle(color: mainText(context), fontSize: 12, fontWeight: FontWeight.w800))),
   ])));
   Widget _fallback(BuildContext context) => Container(color: pillColor(context), alignment: Alignment.center, child: AppSvgIcon('profile-bold', size: 40, color: mutedText(context)));
 }

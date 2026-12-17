@@ -104,11 +104,11 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   Future<void> _pinSite(QuickSite site) async {
     if (_isPinned(site)) {
       await customSitesController.remove(site.url);
-      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('${site.name} removido dos sites iniciais.')));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('site_removed_home', context).replaceAll('{site}', site.name))));
       return;
     }
     await customSitesController.add(QuickSite(name: site.name, url: site.url, category: SiteCategory.personalizados, faviconUrl: _faviconUrl(site)));
-    if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('${site.name} adicionado à tela inicial.')));
+    if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('site_added_home', context).replaceAll('{site}', site.name))));
   }
 
   Future<void> _openAddSiteModal() async {
@@ -182,7 +182,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
                 sites: _groupedSites[category]!,
                 isPinned: _isPinned,
                 onPin: _pinSite,
-                onOpen: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
+                onOpen: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
               );
             },
           ),
@@ -487,10 +487,10 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
               Row(children: [
                 Expanded(child: Text(appText('site_icon', context), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13))),
                 PopupMenuButton<String>(
-                  tooltip: 'Opções do ícone',
+                  tooltip: appText('icon_options', context),
                   color: popupSurfaceColor(context),
                   surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                   onSelected: (value) {
                     if (value == 'favicon') {
                       setState(() { _automaticFavicon = true; _pickedIcon = null; });
@@ -500,10 +500,10 @@ class _AddCustomSiteSheetState extends State<_AddCustomSiteSheet> {
                     }
                   },
                   itemBuilder: (menuContext) => [
-                    PopupMenuItem(value: 'favicon', child: Row(children: [AppSvgIcon('global', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar favicon do site')])),
-                    PopupMenuItem(value: 'upload', child: Row(children: [AppSvgIcon('upload', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), const Text('Carregar ícone do telemóvel')])),
+                    PopupMenuItem(value: 'favicon', child: Row(children: [AppSvgIcon('global', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), Text(appText('load_site_favicon', menuContext))])),
+                    PopupMenuItem(value: 'upload', child: Row(children: [AppSvgIcon('upload', size: 20, color: mainText(menuContext)), const SizedBox(width: 10), Text(appText('upload_icon_device', menuContext))])),
                   ],
-                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)), child: Row(mainAxisSize: MainAxisSize.min, children: [Text(_automaticFavicon ? 'Favicon' : 'Personalizado', style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600)), const SizedBox(width: 5), AppSvgIcon('chevron-down', size: 18, color: muted)])),
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)), child: Row(mainAxisSize: MainAxisSize.min, children: [Text(_automaticFavicon ? 'Favicon' : appText('custom_icon', context), style: TextStyle(color: text, fontSize: 11.5, fontWeight: FontWeight.w600)), const SizedBox(width: 5), AppSvgIcon('chevron-down', size: 18, color: muted)])),
                 ),
               ]),
               if (_pickedIcon != null)

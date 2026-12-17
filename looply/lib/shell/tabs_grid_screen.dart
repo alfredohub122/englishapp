@@ -180,14 +180,14 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
           ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: Colors.transparent,
+              statusBarColor: bg,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
               systemNavigationBarColor: bg,
               systemNavigationBarIconBrightness: Brightness.light,
             )
           : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: Colors.transparent,
+              statusBarColor: bg,
               statusBarIconBrightness: Brightness.dark,
               statusBarBrightness: Brightness.light,
               systemNavigationBarColor: bg,
@@ -264,7 +264,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                       const SizedBox(width: 6),
                       if (_selectionMode) ...[
                         IconButton(
-                          tooltip: _selectedIds.isEmpty ? 'Seleciona separadores' : 'Eliminar selecionados',
+                          tooltip: _selectedIds.isEmpty ? appText('select_tabs', context) : appText('delete', context),
                           visualDensity: VisualDensity.compact,
                           onPressed: _selectedIds.isEmpty ? null : _removeSelected,
                           icon: AppMaterialIcon(AppIcons.trash, color: _selectedIds.isEmpty ? muted : text),

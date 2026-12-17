@@ -37,13 +37,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
     if (!available) {
       setState(() => _checking = false);
       showBrowseItSnackbar(context, 
-        const flutter_material.SnackBar(content: Text('Configure primeiro um bloqueio de ecrã no Android para usar esta área.')),
+        flutter_material.SnackBar(content: Text(appText('device_lock_required', context))),
       );
       Navigator.of(context).maybePop();
       return;
     }
     final verified = await BrowserSecurityService.authenticateDevice(
-      reason: 'Autenticar para abrir a segurança do Looply',
+      reason: appText('auth_open_security', context),
     );
     if (!mounted) return;
     setState(() { _authorized = verified; _checking = false; });
@@ -62,7 +62,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Future<void> _togglePasswordSaving(bool enabled) async {
     if (enabled) {
       final verified = await BrowserSecurityService.authenticateDevice(
-        reason: 'Confirmar para ativar a gestão de palavras-passe',
+        reason: appText('auth_enable_passwords', context),
       );
       if (!verified) return;
     }
@@ -102,8 +102,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
                         children: [
                           _SecurityTile(
                             icon: AppIcons.shieldCheck,
-                            label: 'Proteção do dispositivo',
-                            subtitle: 'Usa o PIN, padrão, palavra-passe ou biometria configurada no Android.',
+                            label: appText('device_protection', context),
+                            subtitle: appText('device_protection_subtitle', context),
                             showChevron: false,
                           ),
                           Divider(height: 1, indent: 58, endIndent: 14, color: lineColor(context)),
@@ -131,7 +131,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
                     const SizedBox(height: 14),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text('A autenticação é sempre confirmada pelo próprio Android. O Looply não guarda outro PIN.',
+                      child: Text(appText('android_auth_note', context),
                         style: TextStyle(color: muted, fontSize: 12, height: 1.45)),
                     ),
                   ],

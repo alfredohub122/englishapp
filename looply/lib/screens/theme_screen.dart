@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show ThemeMode;
 
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/m3_switch.dart';
 
@@ -19,7 +20,7 @@ class ThemeScreen extends StatelessWidget {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: isDark
               ? SystemUiOverlayStyle.light.copyWith(
-                  statusBarColor: Colors.transparent,
+                  statusBarColor: pageBg(context),
                   statusBarIconBrightness: Brightness.light,
                   systemNavigationBarColor: navBarColor,
                   systemNavigationBarIconBrightness: Brightness.light,
@@ -27,7 +28,7 @@ class ThemeScreen extends StatelessWidget {
                   systemNavigationBarContrastEnforced: false,
                 )
               : SystemUiOverlayStyle.dark.copyWith(
-                  statusBarColor: Colors.transparent,
+                  statusBarColor: pageBg(context),
                   statusBarIconBrightness: Brightness.dark,
                   systemNavigationBarColor: navBarColor,
                   systemNavigationBarIconBrightness: Brightness.dark,
@@ -45,7 +46,7 @@ class ThemeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).maybePop(),
                 child: Center(child: AppSvgIcon('back', color: mainText(context))),
               ),
-              title: Text('Tema', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
+              title: Text(appText('theme', context), style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
             ),
             body: ValueListenableBuilder<bool>(
               valueListenable: themeController.pureDark,
@@ -80,9 +81,9 @@ class ThemeScreen extends StatelessWidget {
                         decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999)),
                         child: Row(children: [
                           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('Preto AMOLED', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600, fontSize: 14)),
+                            Text(appText('oled_black', context), style: TextStyle(color: mainText(context), fontWeight: FontWeight.w600, fontSize: 14)),
                             const SizedBox(height: 3),
-                            Text('Fundo preto para ecrãs OLED', style: TextStyle(color: mutedText(context), fontSize: 12)),
+                            Text(appText('oled_black_description', context), style: TextStyle(color: mutedText(context), fontSize: 12)),
                           ])),
                           const SizedBox(width: 12),
                           Opacity(

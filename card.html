@@ -1,106 +1,1424 @@
-<!DOCTYPE html>
-<html lang="pt">
+<!doctype html>
+<html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ícone P</title>
-<style>
-  * { box-sizing: border-box; }
-  html, body {
-    width: 100%;
-    min-height: 100%;
-    margin: 0;
-  }
-  body {
-    display: grid;
-    place-items: center;
-    background: #fff;
-  }
-  .icon {
-    width: min(100vw, 100vh, 512px);
-    aspect-ratio: 1;
-    display: block;
-  }
-  svg { display: block; width: 100%; height: 100%; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f6f8">
+  <title>Sound — Discover</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-2: #edf0f4;
+      --text: #17191e;
+      --muted: #747b86;
+      --gap: 13px;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+
+    .app {
+      width: min(100%, 520px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: max(22px, env(safe-area-inset-top)) 20px max(38px, env(safe-area-inset-bottom));
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      justify-content: space-between;
+    }
+
+    .avatar {
+      width: 43px;
+      height: 43px;
+      flex: 0 0 43px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #27272b;
+    }
+
+    .search-trigger {
+      width: 46px;
+      height: 46px;
+      flex: 0 0 46px;
+      display: grid;
+      place-items: center;
+      border: 1px solid #e3e6eb;
+      border-radius: 50%;
+      background: #ffffff;
+      color: #20242b;
+      box-shadow: 0 3px 12px rgba(23, 35, 52, .06);
+      cursor: pointer;
+      transition: background .2s ease, transform .24s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .search-trigger:hover { background: #f0f5fb; box-shadow: 0 5px 16px rgba(23, 35, 52, .10); }
+    .search-trigger:active { transform: scale(.93); }
+    .search-trigger svg { width: 21px; height: 21px; }
+
+    .search-overlay {
+      position: fixed;
+      z-index: 100;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0 18px max(24px, env(safe-area-inset-bottom));
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      background: transparent;
+      transition: opacity .28s ease, visibility 0s linear 1.18s;
+      isolation: isolate;
+    }
+    .search-overlay::before,
+    .search-overlay::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0;
+      transform-origin: 50% 100%;
+      will-change: transform, opacity, filter;
+    }
+    .search-overlay::before {
+      left: -22%;
+      right: -22%;
+      bottom: -16vh;
+      height: min(91vh, 900px);
+      border-radius: 52% 48% 0 0 / 17% 17% 0 0;
+      background:
+        radial-gradient(ellipse 76% 62% at 50% 100%, rgba(28, 125, 255, .48) 0%, rgba(50, 145, 255, .34) 34%, rgba(89, 169, 255, .16) 63%, transparent 84%),
+        radial-gradient(ellipse 58% 46% at 25% 100%, rgba(73, 174, 255, .27) 0%, transparent 76%),
+        radial-gradient(ellipse 55% 45% at 78% 100%, rgba(93, 129, 255, .24) 0%, transparent 75%),
+        linear-gradient(to top, rgba(39, 126, 255, .43) 0%, rgba(57, 145, 255, .31) 22%, rgba(85, 164, 255, .17) 47%, rgba(115, 184, 255, .07) 69%, transparent 100%);
+      filter: blur(15px);
+      -webkit-mask-image: linear-gradient(to top, #000 0%, #000 43%, rgba(0,0,0,.8) 65%, rgba(0,0,0,.28) 82%, transparent 100%);
+      mask-image: linear-gradient(to top, #000 0%, #000 43%, rgba(0,0,0,.8) 65%, rgba(0,0,0,.28) 82%, transparent 100%);
+    }
+    .search-overlay::after {
+      left: -34%;
+      right: -34%;
+      bottom: -23vh;
+      height: min(76vh, 730px);
+      border-radius: 49% 51% 0 0 / 23% 18% 0 0;
+      background:
+        radial-gradient(ellipse 72% 40% at 50% 100%, rgba(103, 190, 255, .27) 0%, rgba(94, 167, 255, .13) 52%, transparent 82%),
+        linear-gradient(to top, rgba(70, 149, 255, .17), transparent 76%);
+      filter: blur(24px);
+      -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,.88) 36%, transparent 82%);
+      mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,.88) 36%, transparent 82%);
+    }
+    .search-overlay.open {
+      opacity: 1;
+      visibility: visible;
+      transition-delay: 0s;
+    }
+    .search-overlay.open::before {
+      animation: gradient-wave-rise 1.55s cubic-bezier(.16,.86,.2,1) both,
+                 gradient-wave-drift 6.8s ease-in-out 1.55s infinite alternate;
+    }
+    .search-overlay.open::after {
+      animation: gradient-crest-rise 1.9s cubic-bezier(.16,.82,.2,1) .12s both,
+                 gradient-crest-drift 7.4s ease-in-out 2s infinite alternate;
+    }
+    @keyframes gradient-wave-rise {
+      0%   { opacity: 0; transform: translate3d(0, 58%, 0) scaleY(.38) scaleX(.88); filter: blur(22px); }
+      38%  { opacity: .92; transform: translate3d(0, 8%, 0) scaleY(1.08) scaleX(1.04); filter: blur(14px); }
+      68%  { opacity: 1; transform: translate3d(0, -2%, 0) scaleY(.97) scaleX(1.015); filter: blur(15px); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1) scaleX(1); filter: blur(15px); }
+    }
+    @keyframes gradient-wave-drift {
+      from { transform: translate3d(-1.2%, 0, 0) scaleY(1) scaleX(1.015); }
+      to   { transform: translate3d(1.2%, -1.5%, 0) scaleY(1.035) scaleX(.99); }
+    }
+    @keyframes gradient-crest-rise {
+      0%   { opacity: 0; transform: translate3d(0, 72%, 0) scaleY(.3) scaleX(.84); }
+      55%  { opacity: .85; transform: translate3d(0, 2%, 0) scaleY(1.12) scaleX(1.05); }
+      100% { opacity: .72; transform: translate3d(0, 0, 0) scaleY(1) scaleX(1); }
+    }
+    @keyframes gradient-crest-drift {
+      from { transform: translate3d(-1.8%, 0, 0) scaleY(1) scaleX(1.02); }
+      to   { transform: translate3d(1.8%, -2.2%, 0) scaleY(1.07) scaleX(.98); }
+    }
+
+    .search-stack {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 13px;
+      width: min(100%, 470px);
+      margin: 0 auto;
+      pointer-events: none;
+    }
+
+    /* Composer: kept exactly as it currently is (original pill <-> stacked
+       multiline, "+" bare by default / pill-contained only when stacked).
+       The only addition: the mic/send round button, always visible,
+       swapping icon as soon as there's text. */
+    .search-composer {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 62px;
+      padding: 7px 9px 7px 9px;
+      border: 1px solid rgba(224, 233, 244, .96);
+      border-radius: 9999px;
+      background: #ffffff;
+      color: #17243a;
+      box-shadow:
+        0 18px 46px rgba(24, 83, 153, .17),
+        0 3px 12px rgba(30, 76, 133, .075),
+        inset 0 1px 0 rgba(255, 255, 255, .98);
+      opacity: 0;
+      transform: translate3d(0, 25px, 0) scale(.985);
+      filter: blur(6px);
+      pointer-events: none;
+      transition:
+        opacity .62s cubic-bezier(.2,.75,.25,1),
+        transform .82s cubic-bezier(.18,.82,.22,1),
+        filter .72s cubic-bezier(.2,.75,.25,1),
+        border-color .25s ease,
+        box-shadow .3s ease,
+        border-radius .3s ease;
+      will-change: transform, opacity, filter;
+    }
+    .search-overlay.open .search-composer {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+      filter: blur(0);
+      pointer-events: auto;
+    }
+    .search-composer:focus-within {
+      border-color: #d4e2f2;
+      box-shadow:
+        0 3px 11px rgba(35, 91, 155, .085),
+        inset 0 1px 0 rgba(255, 255, 255, .98);
+    }
+
+    /* Row 1: textarea + bare "+" (no background) + round mic/send button */
+    .composer-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .composer-input-row textarea {
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+      resize: none;
+      border: 0;
+      outline: 0;
+      color: #17243a;
+      background: transparent;
+      font-size: 15px;
+      line-height: 1.4;
+      letter-spacing: -.15px;
+      max-height: 132px;
+      overflow-y: auto;
+      padding: 13px 4px;
+    }
+    .composer-input-row textarea::placeholder { color: #64758b; opacity: 1; }
+    .composer-input-row textarea::-webkit-scrollbar { width: 4px; }
+    .composer-input-row textarea::-webkit-scrollbar-thumb { background: #e2e6ec; border-radius: 3px; }
+
+    /* Plain icon button: no background of its own (the "+") */
+    .icon-plain-button {
+      width: 40px;
+      height: 40px;
+      flex: 0 0 40px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #545d69;
+      cursor: pointer;
+      transition: background-color .22s ease, color .22s ease, transform .22s ease;
+    }
+    .icon-plain-button:hover { background: rgba(23, 35, 52, .05); }
+    .icon-plain-button:active { transform: scale(.92); }
+    .icon-plain-button svg { width: 21px; height: 21px; }
+
+    /* Round mic/send button — always visible, icon swaps with content */
+    .voice-button {
+      width: 40px;
+      height: 40px;
+      flex: 0 0 40px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(49, 95, 155, .12);
+      color: #315f9b;
+      cursor: pointer;
+      transition: transform .25s ease, color .25s ease, background-color .25s ease, box-shadow .25s ease;
+    }
+    .voice-button:hover {
+      transform: scale(1.06);
+      color: #176ed0;
+      background: rgba(49, 113, 190, .17);
+      box-shadow: 0 2px 8px rgba(49, 113, 190, .10);
+    }
+    .voice-button:active { transform: scale(.92); }
+    .voice-button.listening {
+      color: #0879ec;
+      background: rgba(8, 121, 236, .16);
+      box-shadow: 0 0 0 4px rgba(8, 121, 236, .07);
+    }
+    .voice-button svg { width: 22px; height: 22px; }
+    .voice-button.send-mode {
+      background: rgba(49, 95, 155, .12);
+      color: #315f9b;
+    }
+    .voice-button.send-mode:hover {
+      background: rgba(49, 113, 190, .18);
+      color: #176ed0;
+    }
+
+    /* Row 2: shown ONLY once multiline. The "+" moves here (pill-contained);
+       the round mic/send button also moves here, staying always visible. */
+    .composer-actions-row {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 0 2px 2px;
+    }
+    .composer-actions-row .spacer { flex: 1 1 auto; }
+
+    .plus-pill-container {
+      height: 36px;
+      padding: 0 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #e3e6eb;
+      border-radius: 9999px;
+      background: #f3f5f8;
+      color: #545d69;
+      cursor: pointer;
+      transition: background-color .22s ease, transform .22s ease;
+    }
+    .plus-pill-container:hover { background: #e9ecf1; }
+    .plus-pill-container:active { transform: scale(.95); }
+    .plus-pill-container svg { width: 19px; height: 19px; }
+
+    /* Single-line (default) state */
+    .search-composer:not(.is-multiline) {
+      border-radius: 9999px;
+    }
+    .search-composer:not(.is-multiline) .composer-actions-row { display: none; }
+
+    /* Multi-line state: "+" and the round button move into the actions row */
+    .search-composer.is-multiline { border-radius: 26px; padding-bottom: 7px; }
+    .search-composer.is-multiline .composer-input-row { align-items: flex-start; padding-top: 2px; }
+    .search-composer.is-multiline .composer-input-row .plus-button-inline { display: none; }
+    .search-composer.is-multiline .composer-actions-row { display: flex; }
+
+    /* --- Voice recording card: composer morphs into this, same look/shape -- */
+    .voice-card {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      min-height: 62px;
+      padding: 7px 9px 7px 20px;
+    }
+    .search-composer.is-recording .composer-input-row,
+    .search-composer.is-recording .composer-actions-row { display: none; }
+    .search-composer.is-recording .voice-card { display: flex; }
+    .search-composer.is-recording { border-radius: 9999px; }
+
+    .voice-waveform {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 32px;
+      overflow: hidden;
+    }
+    .voice-waveform .bar {
+      flex: 0 0 auto;
+      width: 3px;
+      border-radius: 3px;
+      background: #315f9b;
+      height: 6px;
+      transition: height .12s ease;
+    }
+    .voice-timer {
+      flex: 0 0 auto;
+      min-width: 40px;
+      color: #545d69;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .voice-pause-button {
+      width: 40px;
+      height: 40px;
+      flex: 0 0 40px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(49, 95, 155, .12);
+      color: #315f9b;
+      cursor: pointer;
+      transition: background-color .22s ease, transform .22s ease;
+    }
+    .voice-pause-button:hover { background: rgba(49, 113, 190, .17); }
+    .voice-pause-button:active { transform: scale(.92); }
+    .voice-pause-button svg { width: 20px; height: 20px; }
+    .voice-stop-button {
+      width: 40px;
+      height: 40px;
+      flex: 0 0 40px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: #e4553f;
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform .22s ease, background-color .22s ease;
+    }
+    .voice-stop-button:hover { background: #d2432e; }
+    .voice-stop-button:active { transform: scale(.92); }
+    .voice-stop-button svg { width: 15px; height: 15px; }
+
+    /* Response card: solid, opaque background. */
+    .response-card {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: var(--card-height, 0px);
+      max-height: min(78vh, 680px);
+      border: 1px solid #e4e7ec;
+      border-radius: 27px;
+      background: #ffffff;
+      color: #17243a;
+      box-shadow:
+        0 17px 42px rgba(24, 83, 153, .15),
+        0 3px 11px rgba(30, 76, 133, .065);
+      transform-origin: 50% 100%;
+      pointer-events: auto;
+      transition: height .42s cubic-bezier(.22,.8,.24,1);
+    }
+    .response-card[hidden] { display: none; }
+    .response-card.is-visible { animation: response-card-in .52s cubic-bezier(.18,.82,.22,1) both; }
+    @keyframes response-card-in {
+      from { opacity: 0; transform: translate3d(0,14px,0) scale(.985); filter: blur(4px); }
+      to   { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+    }
+
+    .card-header {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      padding: 14px 14px 10px;
+    }
+    .icon-pill-button {
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: #f0f2f5;
+      color: #3a4350;
+      cursor: pointer;
+      transition: background-color .2s ease, transform .2s ease;
+    }
+    .icon-pill-button:hover { background: #e6e9ee; }
+    .icon-pill-button:active { transform: scale(.92); }
+    .icon-pill-button svg { width: 17px; height: 17px; }
+    .message-button { position: absolute; left: 14px; }
+    .card-menu-button { position: absolute; right: 14px; }
+
+    .tab-switcher {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 9999px;
+      background: #e9edf2;
+      box-shadow: inset 0 1px 2px rgba(23, 35, 52, .05);
+    }
+    .tab-switcher-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      height: calc(100% - 6px);
+      width: var(--thumb-width, 50%);
+      border-radius: 9999px;
+      background: #202630;
+      transform: translate3d(var(--thumb-x, 0), 0, 0);
+      transition: transform .32s cubic-bezier(.2,.8,.2,1);
+      z-index: 0;
+    }
+    .tab-button {
+      position: relative;
+      z-index: 1;
+      min-width: 74px;
+      padding: 6px 15px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      color: #545d69;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: -.1px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color .25s ease;
+    }
+    .tab-button.active { color: #ffffff; }
+
+    .response-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 0 20px 18px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .response-scroll::-webkit-scrollbar { width: 5px; }
+    .response-scroll::-webkit-scrollbar-thumb { background: #dde1e7; border-radius: 3px; }
+
+    .response-panel { display: none; }
+    .response-panel.active { display: block; }
+
+    .question-card {
+      width: fit-content;
+      max-width: 88%;
+      margin: 0 0 14px auto;
+      padding: 11px 18px;
+      border-radius: 9999px;
+      background: #edf4fc;
+      color: #24374f;
+      font-size: 13px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .answer-block { padding: 0 1px 2px; }
+    .response-message {
+      margin: 0;
+      color: #26364b;
+      font-size: 14.5px;
+      line-height: 1.6;
+      letter-spacing: -.1px;
+    }
+    .response-message p { margin: 0 0 10px; }
+    .response-message p:last-child { margin-bottom: 0; }
+    .response-message strong { font-weight: 650; color: #151b24; }
+    .response-message ul { margin: 6px 0 10px; padding-left: 19px; }
+    .response-message li { margin: 0 0 5px; }
+    .response-message li:last-child { margin-bottom: 0; }
+    .response-message .stream-caret {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      margin-left: 1px;
+      background: #315f9b;
+      vertical-align: -0.15em;
+      animation: caret-blink 0.9s steps(1) infinite;
+    }
+    @keyframes caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+    .image-grid {
+      columns: 2;
+      column-gap: 9px;
+    }
+    .image-grid figure {
+      margin: 0 0 9px;
+      break-inside: avoid;
+      overflow: hidden;
+      border-radius: 14px;
+      background: #e7ebf0;
+    }
+    .image-grid img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .image-grid.is-loading figure {
+      animation: image-pulse 1.1s ease-in-out infinite;
+    }
+    .image-grid.is-loading figure.ph-1 { height: 190px; }
+    .image-grid.is-loading figure.ph-2 { height: 240px; }
+    .image-grid.is-loading figure.ph-3 { height: 150px; }
+    .image-grid.is-loading figure.ph-4 { height: 210px; }
+    @keyframes image-pulse { 0%, 100% { opacity: .55; } 50% { opacity: .9; } }
+    .image-grid-empty {
+      padding: 30px 10px;
+      text-align: center;
+      color: #8a93a0;
+      font-size: 13px;
+    }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      margin: 29px -2px 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .filters::-webkit-scrollbar { display: none; }
+    .filter {
+      height: 53px;
+      padding: 0 25px;
+      flex: 0 0 auto;
+      border: 0;
+      border-radius: 28px;
+      background: #e9edf2;
+      color: #545d69;
+      font-size: 15px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background .18s ease, color .18s ease;
+    }
+    .filter.active { background: #202630; color: #ffffff; font-weight: 600; }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 39px 0 20px;
+    }
+    .section-heading h1,
+    .section-heading h2 {
+      margin: 0;
+      font-size: clamp(21px, 5.4vw, 27px);
+      line-height: 1.12;
+      font-weight: 650;
+      letter-spacing: -.75px;
+    }
+    .refresh-button {
+      width: 48px;
+      height: 48px;
+      flex: 0 0 48px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: #ffffff;
+      color: #242a32;
+      box-shadow: 0 3px 12px rgba(23,35,52,.06);
+      cursor: pointer;
+    }
+    .refresh-button svg { width: 21px; height: 21px; }
+    .refresh-button:active svg { transform: rotate(35deg); }
+
+    .recommendations {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 19px var(--gap);
+      align-items: start;
+    }
+    .column { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+
+    .recommendation {
+      min-width: 0;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .cover {
+      position: relative;
+      display: block;
+      width: 100%;
+      overflow: hidden;
+      background: #e7ebf0;
+      aspect-ratio: 1 / 1;
+      border-radius: 15px;
+    }
+    .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .cover.oval {
+      aspect-ratio: .69 / 1;
+      border-radius: 100px;
+    }
+    .cover.oval img { object-position: center; }
+    .cover.electronic {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse at 50% 32%, rgba(255,220,184,.85), transparent 27%),
+        linear-gradient(180deg, #ffb28f 0%, #ff795f 40%, #f12624 72%, #24100d 100%);
+    }
+    .cover.electronic::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 18%, rgba(255,255,255,.11) 48%, transparent 72%);
+      filter: blur(10px);
+    }
+    .cover.electronic span {
+      position: relative;
+      z-index: 1;
+      margin-top: 44%;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      text-align: center;
+      text-shadow: 0 1px 8px rgba(0,0,0,.16);
+    }
+
+    .cover.collage {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 3px;
+      background: #000;
+    }
+    .cover.collage img { min-width: 0; min-height: 0; }
+    .cover.collage img:nth-child(1) { border-radius: 13px 4px 4px 4px; }
+    .cover.collage img:nth-child(2) { border-radius: 4px 13px 4px 4px; }
+    .cover.collage img:nth-child(3) { border-radius: 4px 4px 4px 13px; }
+    .cover.collage img:nth-child(4) { border-radius: 4px 4px 13px 4px; }
+
+    .cover.journey {
+      display: grid;
+      place-items: center;
+      background:
+        linear-gradient(180deg, rgba(13,13,18,.04), rgba(13,13,18,.32)),
+        url("https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=700&q=85") center/cover;
+    }
+    .cover.journey span {
+      max-width: 84%;
+      color: white;
+      font-size: 15px;
+      line-height: 1.25;
+      font-weight: 600;
+      text-align: center;
+      text-shadow: 0 2px 12px rgba(0,0,0,.5);
+    }
+
+    .title {
+      display: block;
+      margin-top: 9px;
+      color: #1c222b;
+      font-size: 15px;
+      line-height: 1.25;
+      font-weight: 550;
+      letter-spacing: -.15px;
+      overflow-wrap: anywhere;
+    }
+    .subtitle {
+      display: block;
+      margin-top: 4px;
+      color: #747d89;
+      font-size: 13px;
+      line-height: 1.25;
+      font-weight: 400;
+    }
+
+    .more-section { margin-top: 38px; }
+    .more-section .section-heading { margin: 0 0 17px; }
+    .more-section h2 { font-size: 22px; }
+    .recent-list {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .recent-item { min-width: 0; }
+    .recent-item img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: 13px;
+      background: #e7ebf0;
+    }
+    .recent-item strong {
+      display: block;
+      margin-top: 8px;
+      font-size: 13px;
+      line-height: 1.25;
+      font-weight: 550;
+    }
+    .recent-item small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .notice {
+      min-height: 18px;
+      margin: 13px 0 0 56px;
+      color: #7b838e;
+      font-size: 12px;
+    }
+    .recommendation:focus-visible, .filter:focus-visible, button:focus-visible, textarea:focus-visible {
+      outline: 2px solid #5b95db;
+      outline-offset: 3px;
+    }
+    .composer-input-row textarea:focus-visible { outline: none; }
+
+    @media (min-width: 600px) {
+      body { background: #edf0f4; }
+      .app { min-height: 100vh; background: var(--bg); padding-left: 24px; padding-right: 24px; }
+    }
+    @media (max-width: 370px) {
+      .app { padding-left: 15px; padding-right: 15px; }
+      .filter { padding: 0 20px; }
+      .recommendations { gap: 16px 10px; }
+      .column { gap: 15px; }
+      .title { font-size: 14px; }
+      .subtitle { font-size: 12px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+      .response-card { transition: none; }
+    }
+  </style>
 </head>
 <body>
-  <main class="icon" role="img" aria-label="Ícone com símbolo estilizado em azul, vermelho e roxo">
-    <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-      <defs>
-        <linearGradient id="blue" x1="0" y1="0" x2="0.22" y2="1">
-          <stop offset="0" stop-color="#4138ed"/>
-          <stop offset="0.52" stop-color="#2149f0"/>
-          <stop offset="1" stop-color="#1168f3"/>
-        </linearGradient>
-        <path id="frontShape" d="
-          M 107 75
-          C 166 75, 207 98, 207 154
-          L 207 214
-          C 207 246, 229 270, 263 270
-          C 297 270, 319 245, 319 214
-          C 334 184, 346 146, 355 110
-          C 379 132, 395 161, 402 192
-          C 414 252, 394 317, 337 332
-          C 266 351, 189 318, 145 267
-          C 128 246, 118 226, 118 214
-          C 118 168, 120 115, 107 75
-          Z"/>
-        <clipPath id="frontClip">
-          <use xlink:href="#frontShape"/>
-        </clipPath>
-        <filter id="softShadow" x="-12%" y="-12%" width="130%" height="135%" color-interpolation-filters="sRGB">
-          <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur"/>
-          <feOffset in="blur" dx="0" dy="4" result="offset"/>
-          <feComponentTransfer in="offset" result="shadow">
-            <feFuncA type="linear" slope="0.20"/>
-          </feComponentTransfer>
-          <feMerge>
-            <feMergeNode in="shadow"/>
-            <feMergeNode in="SourceGraphic"/>
-          </feMerge>
-        </filter>
-      </defs>
+  <main class="app">
+    <header class="top-row" aria-label="Main toolbar">
+      <img class="avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=85" alt="Profile" />
+      <button class="search-trigger" id="openSearch" type="button" aria-label="Open search" aria-haspopup="dialog" aria-controls="searchOverlay">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.2" stroke="currentColor" stroke-width="1.8"/><path d="m16.2 16.2 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </header>
 
-      <!-- Fundo branco e contorno subtil do quadrado arredondado -->
-      <rect x="0.8" y="0.8" width="510.4" height="510.4" rx="132" fill="#fff" stroke="#dedede" stroke-width="1.35"/>
+    <nav class="filters" aria-label="Media categories">
+      <button class="filter active" type="button" aria-pressed="true">Music</button>
+      <button class="filter" type="button" aria-pressed="false">Books and podcasts</button>
+      <button class="filter" type="button" aria-pressed="false">Kids</button>
+    </nav>
 
-      <!-- Estrutura azul por trás da fita colorida -->
-      <path d="
-        M 118 442
-        L 118 214
-        C 118 134, 183 70, 263 70
-        C 343 70, 407 134, 407 214
-        C 407 294, 343 358, 263 358
-        L 207 358
-        L 207 390
-        C 207 419, 188 442, 159 442
-        Z" fill="url(#blue)"/>
+    <section aria-labelledby="recommendedTitle">
+      <div class="section-heading">
+        <h1 id="recommendedTitle">Recommended for listening</h1>
+        <button class="refresh-button" id="refreshButton" type="button" aria-label="Refresh recommendations">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.7 9a7 7 0 0 1 11.8-2L20 12M4 12l2.5 5a7 7 0 0 0 11.8-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
 
-      <!-- Sombra ligeira sob a fita frontal -->
-      <use xlink:href="#frontShape" fill="#a51e86" opacity="0.01" filter="url(#softShadow)"/>
+      <div class="recommendations" id="recommendations">
+        <div class="column">
+          <button class="recommendation" type="button" data-search="Electronic">
+            <span class="cover oval electronic"><span>Electronic</span></span>
+          </button>
+          <button class="recommendation" type="button" data-search="Satin nights">
+            <span class="cover"><img loading="lazy" src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=600&q=85" alt="" /></span>
+            <span class="title">Satin nights</span>
+            <span class="subtitle">Smooth sounds for later</span>
+          </button>
+        </div>
 
-      <!-- Gradiente cónico recortado pela silhueta: vermelho, rosa, roxo e azul -->
-      <g clip-path="url(#frontClip)">
-        <foreignObject x="0" y="0" width="512" height="512">
-          <div xmlns="http://www.w3.org/1999/xhtml" style="width:512px;height:512px;background:conic-gradient(from 0deg at 263px 214px,
-            #4638ef 0deg,
-            #5736e9 38deg,
-            #7931d8 75deg,
-            #a42dc0 112deg,
-            #c32aa4 148deg,
-            #d52a94 180deg,
-            #e43678 222deg,
-            #ee4656 258deg,
-            #f04d3e 292deg,
-            #f04d3e 310deg,
-            #4638ef 360deg);"></div>
-        </foreignObject>
-      </g>
+        <div class="column">
+          <button class="recommendation" type="button" data-search="Chill background jazz">
+            <span class="cover"><img loading="lazy" src="https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=600&q=85" alt="" /></span>
+            <span class="title">Chill: background jazz</span>
+            <span class="subtitle">Recently updated</span>
+          </button>
+          <button class="recommendation" type="button" data-search="Skate and flow">
+            <span class="cover"><img loading="lazy" src="https://images.unsplash.com/photo-1520045892732-304bc3ac5d8e?auto=format&fit=crop&w=600&q=85" alt="" /></span>
+            <span class="title">Skate &amp; flow</span>
+            <span class="subtitle">Fresh energy</span>
+          </button>
+        </div>
 
-      <!-- Abertura circular central -->
-      <circle cx="263" cy="214" r="56.5" fill="#fff"/>
-    </svg>
+        <div class="column">
+          <button class="recommendation" type="button" data-search="Guten Morgen">
+            <span class="cover collage">
+              <img loading="lazy" src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=300&h=300&q=85" alt="" />
+              <img loading="lazy" src="https://images.unsplash.com/photo-1497250681960-ef046c08a56e?auto=format&fit=crop&w=300&h=300&q=85" alt="" />
+              <img loading="lazy" src="https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=300&h=300&q=85" alt="" />
+              <img loading="lazy" src="https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=300&h=300&q=85" alt="" />
+            </span>
+            <span class="title">Guten Morgen</span>
+            <span class="subtitle">Often listen to it</span>
+          </button>
+          <button class="recommendation" type="button" data-search="On a long journey">
+            <span class="cover oval journey"><span>On a long journey</span></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="more-section" aria-labelledby="recentTitle">
+      <div class="section-heading">
+        <h2 id="recentTitle">Recently played</h2>
+      </div>
+      <div class="recent-list">
+        <div class="recent-item">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=400&q=85" alt="Music studio" />
+          <strong>Studio sessions</strong>
+          <small>Playlist · 2 hr</small>
+        </div>
+        <div class="recent-item">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=400&q=85" alt="Live concert" />
+          <strong>Live tonight</strong>
+          <small>Radio · 38 min</small>
+        </div>
+        <div class="recent-item">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=400&q=85" alt="Ocean waves" />
+          <strong>Blue hours</strong>
+          <small>Album · 46 min</small>
+        </div>
+      </div>
+    </section>
+    <p class="notice" id="notice" aria-live="polite"></p>
   </main>
+
+  <div class="search-overlay" id="searchOverlay" aria-hidden="true">
+    <div class="search-stack">
+      <section class="response-card" id="responseCard" aria-live="polite" aria-atomic="true" hidden>
+        <div class="card-header">
+          <button class="icon-pill-button message-button" id="messageButton" type="button" aria-label="Messages">
+            <svg viewBox="0 0 512 512" fill="currentColor" aria-hidden="true">
+              <path d="M256 32C132.3 32 32 122 32 233c0 59.1 28.5 112.3 74.1 149.1c-3.6 38-13.9 68.8-29.2 94.9c-2.3 3.9-2.3 8.8 0 12.7a9.8 9.8 0 0 0 11.3 4.3c46.8-14.9 83.3-37.2 108.4-56.1c18.9 4.6 38.9 7.1 59.4 7.1c123.7 0 224-90 224-201S379.7 32 256 32z"/>
+              <circle cx="176" cy="232" r="24" fill="#ffffff"/>
+              <circle cx="256" cy="232" r="24" fill="#ffffff"/>
+              <circle cx="336" cy="232" r="24" fill="#ffffff"/>
+            </svg>
+          </button>
+          <div class="tab-switcher" id="tabSwitcher" role="tablist" aria-label="Response view">
+            <span class="tab-switcher-thumb" id="tabThumb" aria-hidden="true"></span>
+            <button class="tab-button active" id="tabAnswers" type="button" role="tab" aria-selected="true" data-panel="answers">Resposta</button>
+            <button class="tab-button" id="tabImages" type="button" role="tab" aria-selected="false" data-panel="images">Imagens</button>
+          </div>
+          <button class="icon-pill-button card-menu-button" id="cardMenuButton" type="button" aria-label="More options">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5.2" r="1.9"/>
+              <circle cx="12" cy="12" r="1.9"/>
+              <circle cx="12" cy="18.8" r="1.9"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="response-scroll" id="responseScroll">
+          <div class="response-panel active" id="panelAnswers">
+            <div class="question-card" id="responseQuestion"></div>
+            <div class="answer-block">
+              <div class="response-message" id="responseMessage"></div>
+            </div>
+          </div>
+          <div class="response-panel" id="panelImages">
+            <div class="image-grid" id="imageGrid"></div>
+          </div>
+        </div>
+      </section>
+
+      <form class="search-composer" id="searchForm" role="search">
+        <!-- Row 1: textarea + bare "+" + round mic/send button (always visible) -->
+        <div class="composer-input-row">
+          <textarea id="searchInput" rows="1" placeholder="Pergunte o que quiser" autocomplete="off" aria-label="Ask about music, artists and podcasts"></textarea>
+          <button class="icon-plain-button plus-button-inline" id="plusButtonInline" type="button" aria-label="Add">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button class="voice-button" id="voiceButton" type="button" aria-label="Use microphone">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v4m-3 0h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+
+        <!-- Row 2: multiline-only — "+" pill-contained, round button follows here too -->
+        <div class="composer-actions-row">
+          <button class="plus-pill-container" id="plusButtonStacked" type="button" aria-label="Add">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <span class="spacer"></span>
+        </div>
+
+        <!-- Voice recording state: replaces the input entirely, same shape -->
+        <div class="voice-card">
+          <button class="voice-stop-button" id="voiceStopButton" type="button" aria-label="Cancel recording">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          </button>
+          <div class="voice-waveform" id="voiceWaveform" aria-hidden="true"></div>
+          <span class="voice-timer" id="voiceTimer">0:00</span>
+          <button class="voice-pause-button" id="voicePauseButton" type="button" aria-label="Pause recording">
+            <svg viewBox="0 0 24 24" fill="currentColor" id="voicePauseIcon" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const filters = [...document.querySelectorAll('.filter')];
+      const searchInput = document.getElementById('searchInput');
+      const searchForm = document.getElementById('searchForm');
+      const searchComposer = document.querySelector('.search-composer');
+      const composerInputRow = document.querySelector('.composer-input-row');
+      const composerActionsRow = document.querySelector('.composer-actions-row');
+      const recommendations = [...document.querySelectorAll('.recommendation')];
+      const notice = document.getElementById('notice');
+      const refreshButton = document.getElementById('refreshButton');
+      const searchOverlay = document.getElementById('searchOverlay');
+      const openSearchButton = document.getElementById('openSearch');
+      const cardMenuButton = document.getElementById('cardMenuButton');
+      const messageButton = document.getElementById('messageButton');
+      const responseCard = document.getElementById('responseCard');
+
+      const openSearch = () => {
+        searchOverlay.classList.add('open');
+        searchOverlay.setAttribute('aria-hidden', 'false');
+        window.setTimeout(() => searchInput.focus(), 560);
+      };
+      const closeSearch = (restoreFocus = false) => {
+        searchOverlay.classList.remove('open');
+        searchOverlay.setAttribute('aria-hidden', 'true');
+        if (restoreFocus) openSearchButton.focus();
+      };
+      openSearchButton.addEventListener('click', openSearch);
+      document.addEventListener('pointerdown', (event) => {
+        if (!searchOverlay.classList.contains('open')) return;
+        if (event.target.closest('.search-stack') || event.target.closest('#openSearch')) return;
+        closeSearch(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && searchOverlay.classList.contains('open')) closeSearch(true);
+      });
+
+      cardMenuButton.addEventListener('click', () => {
+        notice.textContent = 'Response options opened';
+      });
+      messageButton.addEventListener('click', () => {
+        notice.textContent = 'Messages opened';
+      });
+
+      // --- Card height animation --------------------------------------------
+      const setCardHeight = (px) => {
+        responseCard.style.setProperty('--card-height', `${px}px`);
+      };
+      const measureAndApplyHeight = () => {
+        const header = responseCard.querySelector('.card-header');
+        const scroll = responseCard.querySelector('.response-scroll');
+        const active = scroll.querySelector('.response-panel.active');
+        const headerHeight = header.getBoundingClientRect().height;
+        const contentHeight = active.scrollHeight;
+        const paddingBottom = 18;
+        const naturalHeight = headerHeight + contentHeight + paddingBottom;
+        const maxHeight = Math.min(window.innerHeight * 0.78, 680);
+        setCardHeight(Math.min(naturalHeight, maxHeight));
+      };
+
+      // --- Tab switcher (Answers / Images) ---------------------------------
+      const tabThumb = document.getElementById('tabThumb');
+      const tabAnswers = document.getElementById('tabAnswers');
+      const tabImages = document.getElementById('tabImages');
+      const panelAnswers = document.getElementById('panelAnswers');
+      const panelImages = document.getElementById('panelImages');
+      const imageGrid = document.getElementById('imageGrid');
+      const responseScroll = document.getElementById('responseScroll');
+      let activePanel = 'answers';
+
+      const placeThumb = (button) => {
+        const switcherRect = button.parentElement.getBoundingClientRect();
+        const buttonRect = button.getBoundingClientRect();
+        tabThumb.style.setProperty('--thumb-width', `${buttonRect.width}px`);
+        tabThumb.style.setProperty('--thumb-x', `${buttonRect.left - switcherRect.left - 3}px`);
+      };
+
+      const setActiveTab = (name) => {
+        activePanel = name;
+        const isAnswers = name === 'answers';
+        tabAnswers.classList.toggle('active', isAnswers);
+        tabImages.classList.toggle('active', !isAnswers);
+        tabAnswers.setAttribute('aria-selected', String(isAnswers));
+        tabImages.setAttribute('aria-selected', String(!isAnswers));
+        panelAnswers.classList.toggle('active', isAnswers);
+        panelImages.classList.toggle('active', !isAnswers);
+        placeThumb(isAnswers ? tabAnswers : tabImages);
+        responseScroll.scrollTop = 0;
+        if (!isAnswers) loadImagesIfNeeded();
+        requestAnimationFrame(measureAndApplyHeight);
+      };
+
+      tabAnswers.addEventListener('click', () => setActiveTab('answers'));
+      tabImages.addEventListener('click', () => setActiveTab('images'));
+      window.addEventListener('resize', () => {
+        placeThumb(activePanel === 'answers' ? tabAnswers : tabImages);
+        measureAndApplyHeight();
+      });
+      window.setTimeout(() => placeThumb(tabAnswers), 0);
+
+      // --- Images panel --------------------------------------------------------
+      const sampleImages = [
+        { src: 'https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=500&q=80', ph: 'ph-1' },
+        { src: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=500&q=80', ph: 'ph-2' },
+        { src: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=500&q=80', ph: 'ph-3' },
+        { src: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=500&q=80', ph: 'ph-4' },
+        { src: 'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=500&q=80', ph: 'ph-2' },
+        { src: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=500&q=80', ph: 'ph-1' }
+      ];
+      let imagesLoadedForQuery = null;
+
+      const loadImagesIfNeeded = () => {
+        const currentQuery = responseQuestionText;
+        if (imagesLoadedForQuery === currentQuery) return;
+        imagesLoadedForQuery = currentQuery;
+
+        imageGrid.innerHTML = '';
+        imageGrid.classList.add('is-loading');
+        sampleImages.forEach(({ ph }) => {
+          const figure = document.createElement('figure');
+          figure.className = ph;
+          imageGrid.appendChild(figure);
+        });
+        measureAndApplyHeight();
+
+        window.setTimeout(() => {
+          imageGrid.classList.remove('is-loading');
+          imageGrid.innerHTML = '';
+
+          const finalize = () => {
+            if (imageGrid.children.length === 0) {
+              const empty = document.createElement('p');
+              empty.className = 'image-grid-empty';
+              empty.textContent = 'Não foi possível carregar imagens.';
+              imageGrid.appendChild(empty);
+            }
+            if (activePanel === 'images') measureAndApplyHeight();
+          };
+
+          sampleImages.forEach(({ src }) => {
+            const figure = document.createElement('figure');
+            const img = document.createElement('img');
+            img.loading = 'lazy';
+            img.alt = '';
+            img.addEventListener('load', () => {
+              if (activePanel === 'images') measureAndApplyHeight();
+            });
+            img.addEventListener('error', () => {
+              figure.remove();
+              finalize();
+            });
+            img.src = src;
+            figure.appendChild(img);
+            imageGrid.appendChild(figure);
+          });
+
+          finalize();
+        }, 500);
+      };
+
+      // --- Composer: original pill <-> stacked multiline <-> voice card -------
+      const plusButtonInline = document.getElementById('plusButtonInline');
+      const plusButtonStacked = document.getElementById('plusButtonStacked');
+      const voiceButton = document.getElementById('voiceButton');
+
+      const microphoneIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v4m-3 0h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+      const arrowUpIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5m-6.5 6.5L12 5l6.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+      // Swaps the round button's icon: microphone when empty, send (arrow)
+      // as soon as there is any text — and it stays visible in both states.
+      const updateComposerAction = () => {
+        const hasText = searchInput.value.trim().length > 0;
+        voiceButton.innerHTML = hasText ? arrowUpIcon : microphoneIcon;
+        voiceButton.classList.toggle('send-mode', hasText);
+        voiceButton.setAttribute('aria-label', hasText ? 'Send message' : 'Use microphone');
+        voiceButton.title = hasText ? 'Send message' : 'Use microphone';
+      };
+
+      // Auto-resize the textarea; switch composer to the "stacked" layout
+      // once content wraps past one line, and back to the original pill
+      // the moment it fits one line again. The round mic/send button is
+      // moved (not hidden) between rows so it is always visible.
+      const LINE_HEIGHT = 21;
+      const SINGLE_LINE_MAX = LINE_HEIGHT * 1.4;
+
+      const autosizeComposer = () => {
+        searchInput.style.height = 'auto';
+        const scrollHeight = searchInput.scrollHeight;
+        searchInput.style.height = `${Math.min(scrollHeight, 132)}px`;
+
+        const isMultiline = scrollHeight > SINGLE_LINE_MAX;
+        const wasMultiline = searchComposer.classList.contains('is-multiline');
+        searchComposer.classList.toggle('is-multiline', isMultiline);
+
+        if (isMultiline && !wasMultiline) {
+          composerActionsRow.appendChild(voiceButton);
+        } else if (!isMultiline && wasMultiline) {
+          composerInputRow.appendChild(voiceButton);
+        }
+      };
+
+      searchInput.addEventListener('input', () => {
+        autosizeComposer();
+        updateComposerAction();
+      });
+      updateComposerAction();
+      autosizeComposer();
+
+      const sendCurrentMessage = () => {
+        const query = searchInput.value.trim();
+        if (!query) return;
+        showSimulatedResponse(query);
+        searchInput.value = '';
+        autosizeComposer();
+        updateComposerAction();
+        searchInput.focus();
+      };
+
+      searchForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        sendCurrentMessage();
+      });
+      searchInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          sendCurrentMessage();
+        }
+      });
+
+      [plusButtonInline, plusButtonStacked].forEach((button) => {
+        button.addEventListener('click', () => { notice.textContent = 'Add attachment'; });
+      });
+
+      // --- Voice recording card ------------------------------------------------
+      const voiceWaveform = document.getElementById('voiceWaveform');
+      const voiceTimer = document.getElementById('voiceTimer');
+      const voicePauseButton = document.getElementById('voicePauseButton');
+      const voicePauseIcon = document.getElementById('voicePauseIcon');
+      const voiceStopButton = document.getElementById('voiceStopButton');
+
+      const pauseIconSvg = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+      const playIconSvg = '<path d="M7 5.5v13l11-6.5-11-6.5Z"/>';
+
+      const BAR_COUNT = 28;
+      let waveformBars = [];
+      let isRecording = false;
+      let isPaused = false;
+      let recordingSeconds = 0;
+      let recordingTimer = null;
+      let waveformTimer = null;
+
+      const buildWaveformBars = () => {
+        voiceWaveform.innerHTML = '';
+        waveformBars = [];
+        for (let i = 0; i < BAR_COUNT; i += 1) {
+          const bar = document.createElement('span');
+          bar.className = 'bar';
+          voiceWaveform.appendChild(bar);
+          waveformBars.push(bar);
+        }
+      };
+
+      const animateWaveform = () => {
+        waveformBars.forEach((bar) => {
+          const height = isPaused ? 4 : 4 + Math.round(Math.random() * 24);
+          bar.style.height = `${height}px`;
+        });
+      };
+
+      const formatTime = (totalSeconds) => {
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${minutes}:${String(seconds).padStart(2, '0')}`;
+      };
+
+      const startRecording = () => {
+        isRecording = true;
+        isPaused = false;
+        recordingSeconds = 0;
+        voiceTimer.textContent = formatTime(0);
+        voicePauseIcon.innerHTML = pauseIconSvg;
+        voicePauseButton.setAttribute('aria-label', 'Pause recording');
+        buildWaveformBars();
+        searchComposer.classList.add('is-recording');
+
+        recordingTimer = window.setInterval(() => {
+          if (isPaused) return;
+          recordingSeconds += 1;
+          voiceTimer.textContent = formatTime(recordingSeconds);
+        }, 1000);
+        waveformTimer = window.setInterval(animateWaveform, 140);
+      };
+
+      const stopRecording = () => {
+        isRecording = false;
+        isPaused = false;
+        window.clearInterval(recordingTimer);
+        window.clearInterval(waveformTimer);
+        searchComposer.classList.remove('is-recording');
+      };
+
+      // Clicking the round button: send if there's text, otherwise start
+      // (or do nothing if already) recording.
+      voiceButton.addEventListener('click', () => {
+        if (searchInput.value.trim()) {
+          sendCurrentMessage();
+          return;
+        }
+        if (!isRecording) startRecording();
+      });
+
+      voicePauseButton.addEventListener('click', () => {
+        isPaused = !isPaused;
+        voicePauseIcon.innerHTML = isPaused ? playIconSvg : pauseIconSvg;
+        voicePauseButton.setAttribute('aria-label', isPaused ? 'Resume recording' : 'Pause recording');
+        if (isPaused) {
+          waveformBars.forEach((bar) => { bar.style.height = '4px'; });
+        }
+      });
+
+      voiceStopButton.addEventListener('click', () => {
+        stopRecording();
+        notice.textContent = 'Recording cancelled';
+      });
+
+      // --- Response card + streaming answer ----------------------------------
+      const responseMessage = document.getElementById('responseMessage');
+      const responseQuestion = document.getElementById('responseQuestion');
+      let streamTimer = null;
+      let responseSequence = 0;
+      let responseQuestionText = '';
+
+      const escapeHtml = (value) =>
+        value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+      const buildAnswerBlocks = (query) => {
+        const safeQuery = escapeHtml(query);
+        return [
+          { type: 'p', text: `Aqui está o que encontrei sobre **"${safeQuery}"**.` },
+          { type: 'p', text: 'Algumas sugestões para continuares a explorar:' },
+          {
+            type: 'ul',
+            items: [
+              'Procura por **artista** ou **álbum** para resultados mais precisos.',
+              'Filtra por **género musical** ou **ambiente** (ex.: calmo, energético).',
+              'Experimenta também as **playlists relacionadas** nesta página.'
+            ]
+          },
+          { type: 'p', text: 'Se quiseres, posso refinar a pesquisa com mais detalhes.' }
+        ];
+      };
+
+      const renderInlineBold = (text) =>
+        text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+      const streamAnswer = (query) => {
+        const sequence = ++responseSequence;
+        if (streamTimer) window.clearInterval(streamTimer);
+
+        responseMessage.innerHTML = '<span class="stream-caret"></span>';
+
+        const blocks = buildAnswerBlocks(query);
+        const tokens = [];
+        blocks.forEach((block) => {
+          if (block.type === 'p') {
+            tokens.push({ kind: 'p', html: renderInlineBold(block.text) });
+          } else if (block.type === 'ul') {
+            tokens.push({ kind: 'ul-open' });
+            block.items.forEach((item) => tokens.push({ kind: 'li', html: renderInlineBold(item) }));
+            tokens.push({ kind: 'ul-close' });
+          }
+        });
+
+        let index = 0;
+        let openList = null;
+
+        const renderCaret = () => {
+          const caret = document.createElement('span');
+          caret.className = 'stream-caret';
+          responseMessage.appendChild(caret);
+        };
+
+        const step = () => {
+          if (sequence !== responseSequence) return;
+          const existingCaret = responseMessage.querySelector('.stream-caret');
+          if (existingCaret) existingCaret.remove();
+
+          if (index >= tokens.length) {
+            window.clearInterval(streamTimer);
+            if (activePanel === 'answers') responseScroll.scrollTop = responseScroll.scrollHeight;
+            return;
+          }
+
+          const token = tokens[index++];
+          if (token.kind === 'p') {
+            const p = document.createElement('p');
+            p.innerHTML = token.html;
+            responseMessage.appendChild(p);
+          } else if (token.kind === 'ul-open') {
+            openList = document.createElement('ul');
+            responseMessage.appendChild(openList);
+          } else if (token.kind === 'li') {
+            const li = document.createElement('li');
+            li.innerHTML = token.html;
+            (openList || responseMessage).appendChild(li);
+          } else if (token.kind === 'ul-close') {
+            openList = null;
+          }
+
+          renderCaret();
+          if (activePanel === 'answers') {
+            responseScroll.scrollTop = responseScroll.scrollHeight;
+            measureAndApplyHeight();
+          }
+        };
+
+        step();
+        streamTimer = window.setInterval(step, 420);
+      };
+
+      const showSimulatedResponse = (query) => {
+        responseQuestionText = query;
+        imagesLoadedForQuery = null;
+        responseCard.hidden = false;
+        responseQuestion.textContent = query;
+        setCardHeight(0);
+        setActiveTab('answers');
+        responseCard.classList.remove('is-visible');
+        responseCard.offsetWidth;
+        responseCard.classList.add('is-visible');
+        streamAnswer(query);
+        requestAnimationFrame(measureAndApplyHeight);
+      };
+
+      recommendations.forEach((card) => {
+        card.addEventListener('click', () => {
+          notice.textContent = `Selected: ${card.dataset.search}`;
+        });
+      });
+
+      refreshButton.addEventListener('click', () => {
+        const columns = [...document.querySelectorAll('.column')];
+        columns.forEach((column) => {
+          const cards = [...column.children];
+          if (cards.length > 1) column.append(cards[0]);
+        });
+        notice.textContent = 'Recommendations refreshed';
+      });
+    })();
+  </script>
 </body>
 </html>

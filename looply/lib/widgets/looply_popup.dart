@@ -220,12 +220,12 @@ class _LooplyPopupOverlayState<T> extends State<_LooplyPopupOverlay<T>>
                   surfaceTintColor: Colors.transparent,
                   elevation: 16,
                   shadowColor: Colors.black.withOpacity(.24),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(22),
                   clipBehavior: Clip.antiAlias,
                   child: Container(
                     decoration: BoxDecoration(
                       color: popupSurfaceColor(context),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(22),
                       border: Border.all(color: lineColor(context), width: .6),
                       boxShadow: <BoxShadow>[
                         BoxShadow(

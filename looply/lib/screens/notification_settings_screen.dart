@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/browseit_notifications.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/m3_switch.dart';
 import '../widgets/looply_loader.dart';
@@ -14,9 +15,9 @@ class NotificationSettingsScreen extends StatefulWidget {
 
 class _NotificationSettingsScreenState extends State<NotificationSettingsScreen> {
   static const _keys = <String, String>{
-    'Respostas da IA': 'browseit_notification_ai',
-    'Transferências': 'browseit_notification_downloads',
-    'Avisos do navegador': 'browseit_notification_browser',
+    'notification_ai_title': 'browseit_notification_ai',
+    'notification_downloads_title': 'browseit_notification_downloads',
+    'notification_browser_title': 'browseit_notification_browser',
   };
   late Future<Map<String, bool>> _settings;
   bool? _permission;
@@ -61,7 +62,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       appBar: AppBar(
         backgroundColor: pageBg(context), surfaceTintColor: Colors.transparent, elevation: 0,
         leading: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('back', color: mainText(context))),
-        title: Text('Notificações', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
+        title: Text(appText('notifications', context), style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
       ),
       body: FutureBuilder<Map<String, bool>>(
         future: _settings,
@@ -77,9 +78,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                   if (entry.key != _keys.keys.first) Container(height: 3, color: pageBg(context)),
                   Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12), child: Row(children: [
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(entry.key, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
+                      Text(appText(entry.key, context), style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 3),
-                      Text(_description(entry.value), style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+                      Text(_description(entry.value, context), style: TextStyle(color: mutedText(context), fontSize: 11.5)),
                     ])),
                     const SizedBox(width: 8),
                     M3ExpressiveSwitch(value: values[entry.value] ?? true, onChanged: (value) => _setEnabled(entry.value, value)),
@@ -89,9 +90,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             ),
             const SizedBox(height: 16),
             Material(color: settingsCardColor(context), borderRadius: BorderRadius.circular(28), child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Permissão do Android', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14)),
+              Text(appText('android_permission', context), style: TextStyle(color: mainText(context), fontWeight: FontWeight.w700, fontSize: 14)),
               const SizedBox(height: 5),
-              Text(_permission == true ? 'O BrowseIt pode apresentar notificações.' : 'O Android ainda não autorizou as notificações.', style: TextStyle(color: mutedText(context), fontSize: 12)),
+              Text(_permission == true ? appText('android_notification_granted', context) : appText('android_notification_denied', context), style: TextStyle(color: mutedText(context), fontSize: 12)),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
@@ -106,7 +107,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
                     if (!granted) await BrowseItNotifications.openSettings();
                     await _refreshPermission();
                   },
-                  child: Text(_permission == true ? 'Ver permissões' : 'Ativar notificações'),
+                  child: Text(_permission == true ? appText('view_permissions', context) : appText('enable_notifications', context)),
                 ),
               ),
             ]))),
@@ -116,9 +117,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     );
   }
 
-  String _description(String key) => switch (key) {
-    'browseit_notification_ai' => 'Quando uma resposta local da IA estiver pronta.',
-    'browseit_notification_downloads' => 'Início, progresso, conclusão e falhas.',
-    _ => 'Avisos de segurança e estado do navegador, quando disponíveis.',
+  String _description(String key, BuildContext context) => switch (key) {
+    'browseit_notification_ai' => appText('notification_ai_description', context),
+    'browseit_notification_downloads' => appText('notification_downloads_description', context),
+    _ => appText('notification_browser_description', context),
   };
 }

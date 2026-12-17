@@ -96,7 +96,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       if (!mounted) return;
       await showMusicPlayerModal(context, track: item, queue: _music);
     } catch (error) {
-      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('Não foi possível reproduzir: $error')));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('playback_failed', context).replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -178,12 +178,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 26),
               children: [
-                if (show('Recentes Recent')) ...[
+                if (show(appText('recent', context))) ...[
                   StaggeredTabItem(active: widget.isActive, index: 2, child: RecentTabPreviewsCard(previewKeys: widget.previewKeys)),
                   const SizedBox(height: 16),
                 ],
-                if (show(<String>[appText('music', context), 'Música'].join(' '))) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
-                if (show(<String>[appText('files', context), 'Ficheiros', appText('downloads', context), 'Música', appText('videos', context), 'Vídeos', appText('documents', context), 'Documentos', appText('gallery', context), 'Galeria', 'IA', appText('calculator', context), 'Calculadora', appText('converter', context), 'Conversor', appText('stopwatch', context), 'Cronómetro'].join(' '))) ...[
+                if (show(appText('music', context))) StaggeredTabItem(active: widget.isActive, index: 3, child: _musicCard(context)),
+                if (show(<String>[appText('files', context), appText('downloads', context), appText('music', context), appText('videos', context), appText('documents', context), appText('gallery', context), appText('artificial_intelligence', context), appText('calculator', context), appText('converter', context), appText('stopwatch', context)].join(' '))) ...[
                   const SizedBox(height: 16),
                   StaggeredTabItem(active: widget.isActive, index: 4, child: _filesCard(context)),
                 ],
@@ -198,7 +198,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Widget _filesCard(BuildContext context) {
     final muted = mutedText(context);
     final allShortcuts = <_ToolShortcutData>[
-      _ToolShortcutData(title: 'IA', icon: 'ai-models', color: const Color(0xFF397D99), onTap: () => _open(const BrowseItAiScreen())),
+      _ToolShortcutData(title: appText('artificial_intelligence', context), icon: 'ai-models', color: const Color(0xFF397D99), onTap: () => Navigator.of(context).push<void>(BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen()))),
       _ToolShortcutData(title: appText('downloads', context), icon: 'downloads', color: const Color(0xFF4A79A8), onTap: () => _open(const DownloadsScreen())),
       _ToolShortcutData(title: appText('music', context), icon: 'music', color: const Color(0xFFB2586F), onTap: () => _open(MediaLibraryScreen(kind: 'audio', title: appText('library', context)))),
       _ToolShortcutData(title: appText('videos', context), icon: 'video', color: const Color(0xFF7C6392), onTap: () => _open(MediaLibraryScreen(kind: 'video', title: appText('videos', context)))),

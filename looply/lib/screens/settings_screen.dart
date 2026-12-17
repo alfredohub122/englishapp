@@ -94,17 +94,17 @@ class SettingsScreen extends StatelessWidget {
                   label: appText('theme', context),
                   trailing: ValueListenableBuilder<ThemeMode>(
                     valueListenable: themeController,
-                    builder: (context, mode, _) => ValueListenableBuilder<bool>(
+                    builder: (_, mode, __) => ValueListenableBuilder<bool>(
                       valueListenable: themeController.pureDark,
-                      builder: (context, pureBlack, _) => _SettingsValue(_themeLabel(mode, pureBlack, context)),
+                      builder: (_, pureBlack, __) => _SettingsValue(_themeLabel(mode, pureBlack, context)),
                     ),
                   ),
                   onTap: () => Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => const ThemeScreen())),
                 ),
                 _SettingsTile(
                   icon: 'settings-theme',
-                  label: 'Aparência',
-                  subtitle: 'Personalizar elementos da página principal',
+                  label: appText('appearance', context),
+                  subtitle: appText('home_appearance_customization', context),
                   onTap: () => Navigator.of(context).push(BrowseItSlideUpRoute<void>(builder: (_) => const AppearanceSettingsScreen())),
                 ),
                 ValueListenableBuilder<SearchEngine>(
@@ -131,9 +131,9 @@ class SettingsScreen extends StatelessWidget {
                   future: BrowseItNotifications.hasPermission,
                   builder: (context, snapshot) => _SettingsTile(
                     icon: 'settings-notifications',
-                    label: 'Notificações',
-                    subtitle: 'Player, respostas da IA e transferências',
-                    trailing: _SettingsValue(snapshot.data == true ? 'Ativas' : 'Ativar'),
+                    label: appText('notifications', context),
+                    subtitle: appText('notification_modules_subtitle', context),
+                    trailing: _SettingsValue(snapshot.data == true ? appText('active', context) : appText('enable', context)),
                     onTap: () => Navigator.of(context).push(
                       BrowseItSlideUpRoute<void>(builder: (_) => const NotificationSettingsScreen()),
                     ),
@@ -144,12 +144,12 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: 'Inteligência artificial',
+              title: appText('artificial_intelligence', context),
               children: [
                 _SettingsTile(
                   icon: 'settings-ai-models',
-                  label: 'Modelos de IA',
-                  subtitle: 'Descarregar e usar modelos locais com llama.cpp',
+                  label: appText('ai_models', context),
+                  subtitle: appText('download_local_models_subtitle', context),
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => AiModelsScreen()),
                   ),
@@ -158,12 +158,12 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             _SettingsSection(
-              title: 'Navegador',
+              title: appText('browser', context),
               children: [
                 _SettingsTile(
                   icon: 'settings-extensions',
-                  label: 'Extensões',
-                  subtitle: 'Explorar, instalar e gerir scripts',
+                  label: appText('extensions', context),
+                  subtitle: appText('manage_scripts_subtitle', context),
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => const ExtensionsScreen()),
                   ),
@@ -235,12 +235,12 @@ class SettingsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
                         _SettingsSection(
-              title: 'Segurança',
+              title: appText('security', context),
               children: [
                 _SettingsTile(
                   icon: 'settings-security',
-                  label: 'Segurança e privacidade',
-                  subtitle: 'Sites bloqueados, PIN e palavras-passe',
+                  label: appText('security_privacy', context),
+                  subtitle: appText('security_features_subtitle', context),
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => const SecurityScreen()),
                   ),
@@ -375,8 +375,8 @@ class _AccountSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-    final name = user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'Utilizador BrowseIt';
-    final subtitle = user?.email ?? 'Toca para iniciar sessão';
+    final name = user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : appText('browseit_user', context);
+    final subtitle = user?.email ?? appText('tap_to_sign_in', context);
 
     return Material(
       color: settingsCardColor(context),
@@ -674,13 +674,13 @@ class _DefaultBrowserSettingsTileState extends State<_DefaultBrowserSettingsTile
       if (!mounted) return;
       showBrowseItSnackbar(context, flutter_material.SnackBar(
         content: Text(launched
-            ? 'Escolhe BrowseIt no ecrã do Android para o tornar o navegador padrão.'
-            : 'Este dispositivo não disponibiliza a seleção de navegador padrão por esta API.'),
+            ? appText('choose_browseit_default', context)
+            : appText('default_browser_unavailable', context)),
       ));
       _refresh();
     } on PlatformException catch (error) {
       if (!mounted) return;
-      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.message ?? 'Não foi possível abrir as definições do Android.')));
+      showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(error.message ?? appText('open_android_settings_failed', context))));
     }
   }
 

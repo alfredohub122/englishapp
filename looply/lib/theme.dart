@@ -192,7 +192,7 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
       backgroundColor: isDark ? panel : Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       titleTextStyle: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w600),
       contentTextStyle: TextStyle(color: text, fontSize: 14, height: 1.4),
     ),
@@ -201,7 +201,7 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.black.withOpacity(.16),
       elevation: 20,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: panel,
@@ -211,7 +211,7 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
       modalElevation: 16,
       showDragHandle: false,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
       modalBarrierColor: Colors.black.withOpacity(.40),
     ),
@@ -237,8 +237,8 @@ ThemeData buildLooplyTheme(Brightness brightness, {bool pureBlack = false}) {
       elevation: 0,
       centerTitle: false,
       systemOverlayStyle: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: bg,

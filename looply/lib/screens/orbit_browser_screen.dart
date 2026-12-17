@@ -332,7 +332,7 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
       if (!mounted || widget.previewOnly) return;
 
       _showUnavailable(
-        'O browser Kotlin não está incluído nesta versão Android.',
+        appText('native_browser_missing', context),
       );
 
       ShellTabRequest.instance.request(0);
@@ -342,7 +342,7 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
       if (!mounted || widget.previewOnly) return;
 
       _showUnavailable(
-        error.message ?? 'Não foi possível abrir o browser nativo.',
+        error.message ?? appText('native_browser_open_failed', context),
       );
 
       ShellTabRequest.instance.request(0);
@@ -351,7 +351,7 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
 
       if (!mounted || widget.previewOnly) return;
 
-      _showUnavailable('Falha ao abrir o browser nativo: $error');
+      _showUnavailable(appText('native_browser_open_error', context).replaceAll('{error}', error.toString()));
 
       ShellTabRequest.instance.request(0);
     } finally {

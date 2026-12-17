@@ -225,9 +225,9 @@ class _ActivityEmptyState extends StatelessWidget {
               fit: BoxFit.contain,
             )),
             const SizedBox(height: 8),
-            Text('Ainda não há atividade', textAlign: TextAlign.center, style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w700)),
+            Text(appText('no_activity_yet', context), textAlign: TextAlign.center, style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Text('Quando navegares e usares o BrowseIt, as tuas estatísticas e os sites visitados aparecerão aqui.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13.5, height: 1.45)),
+            Text(appText('activity_empty_description', context), textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13.5, height: 1.45)),
           ]),
         ),
       ),
@@ -510,7 +510,15 @@ class _DayStreakCard extends StatefulWidget {
 }
 
 class _DayStreakCardState extends State<_DayStreakCard> {
-  static const _weekdayLabels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  List<String> _weekdayLabels(BuildContext context) => <String>[
+    appText('weekday_mon_short', context),
+    appText('weekday_tue_short', context),
+    appText('weekday_wed_short', context),
+    appText('weekday_thu_short', context),
+    appText('weekday_fri_short', context),
+    appText('weekday_sat_short', context),
+    appText('weekday_sun_short', context),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -559,7 +567,7 @@ class _DayStreakCardState extends State<_DayStreakCard> {
                 child: Column(
                   children: [
                     Text(
-                      _weekdayLabels[index],
+                      _weekdayLabels(context)[index],
                       style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),

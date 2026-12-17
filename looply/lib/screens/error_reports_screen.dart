@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/diagnostics_service.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
@@ -52,46 +53,38 @@ class ErrorReportsScreen extends StatefulWidget {
 class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
   late Future<List<DiagnosticReport>> _reportsFuture;
 
-  static const List<_ReportArea> _areas = <_ReportArea>[
+  static List<_ReportArea> _areas(BuildContext context) => <_ReportArea>[
     _ReportArea(
       id: 'ai',
       title: 'BrowseIt AI',
-      subtitle: 'Modelo local, memória, inferência e respostas.',
+      subtitle: appText('error_component_ai_subtitle', context),
       icon: 'ai-models',
-      description:
-          'Regista falhas ao restaurar o modelo selecionado, consultar a memória disponível, carregar o ficheiro GGUF e receber tokens da inferência llama.cpp.',
-      diagnosticNote:
-          'O relatório não inclui o texto das perguntas. Regista o modelo ativo, a fase de execução e a exceção técnica disponível.',
+      description: appText('error_component_ai_description', context),
+      diagnosticNote: appText('error_component_ai_note', context),
     ),
     _ReportArea(
       id: 'browser',
       title: 'Browser Kotlin',
-      subtitle: 'Activity nativa, WebView e processo de renderização.',
+      subtitle: appText('error_component_browser_subtitle', context),
       icon: 'browser',
-      description:
-          'Regista falhas da OrbitBrowserActivity, erros fatais da camada Kotlin e encerramentos inesperados do processo WebView.',
-      diagnosticNote:
-          'A captura inclui o tipo de saída Android, thread e stack trace disponível. URLs completos de páginas visitadas não são incluídos.',
+      description: appText('error_component_browser_description', context),
+      diagnosticNote: appText('error_component_browser_note', context),
     ),
     _ReportArea(
       id: 'icons',
-      title: 'Ícones e interface',
-      subtitle: 'Escala SVG, dimensões e consistência visual.',
+      title: appText('error_component_icons_title', context),
+      subtitle: appText('error_component_icons_subtitle', context),
       icon: 'image-error',
-      description:
-          'Reúne medições do ecrã e relatos de escala visual para comparar o tamanho solicitado com o tamanho aplicado aos ícones.',
-      diagnosticNote:
-          'A escala do SVG deve respeitar o parâmetro size pedido pelo widget. Não deve existir um mínimo artificial de 24 dp.',
+      description: appText('error_component_icons_description', context),
+      diagnosticNote: appText('error_component_icons_note', context),
     ),
     _ReportArea(
       id: 'startup',
-      title: 'Arranque e Flutter',
-      subtitle: 'Exceções globais, inicialização e falhas não tratadas.',
+      title: appText('error_component_startup_title', context),
+      subtitle: appText('error_component_startup_subtitle', context),
       icon: 'warning',
-      description:
-          'Regista erros Flutter não tratados, falhas durante a inicialização e motivos de encerramento recuperados do Android.',
-      diagnosticNote:
-          'O relatório é recuperado no próximo arranque quando o Android ou o Flutter disponibilizam a causa do encerramento.',
+      description: appText('error_component_startup_description', context),
+      diagnosticNote: appText('error_component_startup_note', context),
     ),
   ];
 
@@ -114,9 +107,9 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
   Future<void> _confirmClearAll() async {
     final confirmed = await _showConfirmSheet(
       context,
-      title: 'Limpar relatórios?',
-      message: 'Todos os relatórios guardados localmente serão removidos.',
-      confirmLabel: 'Limpar relatórios',
+      title: appText('clear_reports_question', context),
+      message: appText('all_reports_removed', context),
+      confirmLabel: appText('clear_reports_action', context),
     );
     if (confirmed) await _clearAll();
   }
@@ -136,19 +129,19 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 7, 16, 12),
               child: Row(
                 children: [
-                  _ReportIconButton(icon: 'back', label: 'Voltar', onTap: () => Navigator.of(context).maybePop()),
+                  _ReportIconButton(icon: 'back', label: appText('back', context), onTap: () => Navigator.of(context).maybePop()),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Relatórios de erros',
+                      appText('error_reports_title', context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35),
                     ),
                   ),
-                  _ReportIconButton(icon: 'refresh', label: 'Atualizar', onTap: _reload),
+                  _ReportIconButton(icon: 'refresh', label: appText('refresh', context), onTap: _reload),
                   const SizedBox(width: 4),
-                  _ReportIconButton(icon: 'trash', label: 'Limpar', onTap: _confirmClearAll),
+                  _ReportIconButton(icon: 'trash', label: appText('clear', context), onTap: _confirmClearAll),
                 ],
               ),
             ),
@@ -164,14 +157,14 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 19, 16, 28),
                   children: [
-                    Text('Diagnóstico por componente', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+                    Text(appText('component_diagnostics', context), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 5),
                     Text(
-                      'Cada relatório guarda a causa, a pilha de execução e o contexto técnico disponível. Os registos permanecem no dispositivo.',
+                      appText('diagnostics_description', context),
                       style: TextStyle(color: muted, fontSize: 13, height: 1.45),
                     ),
                     const SizedBox(height: 15),
-                    for (final area in _areas) ...[
+                    for (final area in _areas(context)) ...[
                       _AreaTile(
                         area: area,
                         onTap: () => Navigator.of(context).push<void>(
@@ -193,12 +186,12 @@ class _ErrorReportsScreenState extends State<ErrorReportsScreen> {
                             const SizedBox(width: 11),
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text('Histórico local', style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w600)),
+                                Text(appText('local_history', context), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w600)),
                                 const SizedBox(height: 3),
-                                Text('${reports.length} registos · $crashes crashes capturados', style: TextStyle(color: muted, fontSize: 12)),
+                                Text(appText('records_crashes_count', context).replaceAll('{records}', reports.length.toString()).replaceAll('{crashes}', crashes.toString()), style: TextStyle(color: muted, fontSize: 12)),
                               ]),
                             ),
-                            _ReportTextButton(label: 'Limpar', onTap: reports.isEmpty ? null : _confirmClearAll),
+                            _ReportTextButton(label: appText('clear', context), onTap: reports.isEmpty ? null : _confirmClearAll),
                           ]),
                         );
                       },
@@ -234,8 +227,6 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
   late Future<List<DiagnosticReport>> _reportsFuture;
   bool _recording = false;
 
-  _ReportArea get _area => _areaFor(widget.area);
-
   @override
   void initState() {
     super.initState();
@@ -254,15 +245,15 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
       final media = MediaQuery.of(context);
       await DiagnosticsService.record(
         area: 'icons',
-        title: 'Relatório manual de dimensão dos ícones',
-        message: 'Foi reportada uma inconsistência visual no tamanho dos ícones.',
+        title: appText('icon_report_manual_title', context),
+        message: appText('icon_report_inconsistency', context),
         errorType: 'UI_SIZE_REPORT',
         metadata: <String, Object?>{
           'screenWidthDp': media.size.width,
           'screenHeightDp': media.size.height,
           'devicePixelRatio': media.devicePixelRatio,
           'theme': Theme.of(context).brightness.name,
-          'iconSizingRule': 'O tamanho solicitado deve ser respeitado sem impor mínimo artificial de 24 dp.',
+          'iconSizingRule': appText('icon_report_size_rule', context),
         },
       );
     } catch (_) {}
@@ -272,14 +263,15 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
   }
 
   Future<void> _copyReport(DiagnosticReport report) async {
+    final area = _areaFor(widget.area, context);
     final text = <String>[
-      'BrowseIt — ${_area.title}',
-      'Data: ${report.timestamp.toLocal()}',
-      'Tipo: ${report.errorType}',
-      'Mensagem: ${report.message}',
-      if (report.metadata.isNotEmpty) 'Contexto: ${_safeMetadata(report.metadata)}',
+      'BrowseIt — ${area.title}',
+      '${appText('date_label', context)}: ${report.timestamp.toLocal()}',
+      '${appText('type_label', context)}: ${report.errorType}',
+      '${appText('message_label', context)}: ${report.message}',
+      if (report.metadata.isNotEmpty) '${appText('context_technical', context)}: ${_safeMetadata(report.metadata)}',
       if (report.stackTrace.isNotEmpty) '',
-      if (report.stackTrace.isNotEmpty) 'Stack trace:',
+      if (report.stackTrace.isNotEmpty) '${appText('full_stack_trace', context)}:',
       if (report.stackTrace.isNotEmpty) report.stackTrace,
     ].join('\n');
     try {
@@ -290,9 +282,9 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
   Future<void> _clearArea() async {
     final confirmed = await _showConfirmSheet(
       context,
-      title: 'Limpar ${_area.title}?',
-      message: 'Os relatórios deste componente serão removidos deste dispositivo.',
-      confirmLabel: 'Limpar',
+      title: appText('clear_component_question', context).replaceAll('{component}', _areaFor(widget.area, context).title),
+      message: appText('component_reports_removed', context),
+      confirmLabel: appText('clear', context),
     );
     if (!confirmed) return;
     try {
@@ -305,6 +297,7 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
+    final area = _areaFor(widget.area, context);
 
     return Scaffold(
       backgroundColor: pageBg(context),
@@ -315,12 +308,12 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 7, 14, 12),
               child: Row(children: [
-                _ReportIconButton(icon: 'back', label: 'Voltar', onTap: () => Navigator.of(context).maybePop()),
+                _ReportIconButton(icon: 'back', label: appText('back', context), onTap: () => Navigator.of(context).maybePop()),
                 const SizedBox(width: 9),
-                Expanded(child: Text(_area.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w700))),
-                _ReportIconButton(icon: 'refresh', label: 'Atualizar', onTap: _reload),
+                Expanded(child: Text(area.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w700))),
+                _ReportIconButton(icon: 'refresh', label: appText('refresh', context), onTap: _reload),
                 const SizedBox(width: 3),
-                _ReportIconButton(icon: 'trash', label: 'Limpar', onTap: _clearArea),
+                _ReportIconButton(icon: 'trash', label: appText('clear', context), onTap: _clearArea),
               ]),
             ),
           ),
@@ -341,32 +334,32 @@ class _ErrorReportDetailScreenState extends State<ErrorReportDetailScreen> {
                         _ReportSurface(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Row(children: [
-                              AppSvgIcon(_area.icon, color: accentColor(context), size: 22),
+                              AppSvgIcon(area.icon, color: accentColor(context), size: 22),
                               const SizedBox(width: 10),
-                              Expanded(child: Text('O que é monitorizado', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
+                              Expanded(child: Text(appText('what_is_monitored', context), style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
                             ]),
                             const SizedBox(height: 9),
-                            Text(_area.description, style: TextStyle(color: muted, fontSize: 13, height: 1.5)),
+                            Text(area.description, style: TextStyle(color: muted, fontSize: 13, height: 1.5)),
                             const SizedBox(height: 10),
-                            Text(_area.diagnosticNote, style: TextStyle(color: text, fontSize: 12.5, height: 1.45)),
+                            Text(area.diagnosticNote, style: TextStyle(color: text, fontSize: 12.5, height: 1.45)),
                           ]),
                         ),
                         const SizedBox(height: 14),
                         Row(children: [
-                          Expanded(child: Text('Registo mais recente', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
-                          Text('${reports.length} registos', style: TextStyle(color: muted, fontSize: 11.5)),
+                          Expanded(child: Text(appText('latest_record', context), style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
+                          Text(appText('reports_count', context).replaceAll('{count}', reports.length.toString()), style: TextStyle(color: muted, fontSize: 11.5)),
                         ]),
                         const SizedBox(height: 9),
                         if (snapshot.connectionState == ConnectionState.waiting && report == null)
                           const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: BrowseItLoader(size: 24, strokeWidth: 2)))
                         else if (report == null)
-                          _ReportSurface(child: Text('Ainda não foi registada uma falha neste componente. Quando ocorrer uma exceção, a mensagem e o contexto técnico disponíveis aparecerão aqui.', style: TextStyle(color: muted, fontSize: 12.5, height: 1.5)))
+                          _ReportSurface(child: Text(appText('no_component_failure', context), style: TextStyle(color: muted, fontSize: 12.5, height: 1.5)))
                         else
                           _ReportCard(report: report, onCopy: () => _copyReport(report)),
                         if (widget.area == 'icons') ...[
                           const SizedBox(height: 12),
                           _ReportTextButton(
-                            label: _recording ? 'A guardar…' : 'Registar problema visual',
+                            label: _recording ? appText('saving', context) : appText('record_visual_issue', context),
                             icon: 'warning',
                             expanded: true,
                             onTap: _recording ? null : _recordVisualReport,
@@ -395,7 +388,7 @@ class _CrashRecoveryScreen extends StatelessWidget {
     final text = mainText(context);
     final muted = mutedText(context);
     final error = Theme.of(context).colorScheme.error;
-    final area = _areaFor(report.area);
+    final area = _areaFor(report.area, context);
 
     return Scaffold(
       backgroundColor: pageBg(context),
@@ -407,7 +400,7 @@ class _CrashRecoveryScreen extends StatelessWidget {
             child: Row(children: [
               AppSvgIcon('warning', color: error, size: 24),
               const SizedBox(width: 11),
-              Expanded(child: Text('Relatório de recuperação', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700))),
+              Expanded(child: Text(appText('recovery_report', context), style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700))),
             ]),
           ),
         ),
@@ -423,9 +416,9 @@ class _CrashRecoveryScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(color: error.withOpacity(.09), borderRadius: BorderRadius.circular(16), border: Border.all(color: error.withOpacity(.38))),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('O BrowseIt terminou inesperadamente na sessão anterior.', style: TextStyle(color: error, fontSize: 15, fontWeight: FontWeight.w700, height: 1.35)),
+                      Text(appText('app_unexpected_exit', context), style: TextStyle(color: error, fontSize: 15, fontWeight: FontWeight.w700, height: 1.35)),
                       const SizedBox(height: 8),
-                      Text('O relatório foi recuperado antes de abrir o navegador. Esta tela está isolada dos componentes que falharam.', style: TextStyle(color: text, fontSize: 13, height: 1.45)),
+                      Text(appText('recovery_explanation', context), style: TextStyle(color: text, fontSize: 13, height: 1.45)),
                       const SizedBox(height: 7),
                       Text(report.timestamp.toLocal().toString(), style: TextStyle(color: muted, fontSize: 11.5)),
                     ]),
@@ -437,17 +430,17 @@ class _CrashRecoveryScreen extends StatelessWidget {
                         AppSvgIcon(area.icon, color: accentColor(context), size: 22),
                         const SizedBox(width: 10),
                         Expanded(child: Text(area.title, style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w700))),
-                        Text('CRASH', style: TextStyle(color: error, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .6)),
+                        Text(appText('crash_label', context), style: TextStyle(color: error, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .6)),
                       ]),
                       const SizedBox(height: 13),
-                      _LabelValue(label: 'Tipo', value: _safeText(report.errorType, 'UnknownError')),
+                      _LabelValue(label: appText('type_label', context), value: _safeText(report.errorType, 'UnknownError')),
                       const SizedBox(height: 10),
-                      Text('Mensagem', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+                      Text(appText('message_label', context), style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 4),
-                      SelectableText(_safeText(report.message, 'A origem não foi disponibilizada pelo sistema.'), style: TextStyle(color: text, fontSize: 13, height: 1.45)),
+                      SelectableText(_safeText(report.message, appText('origin_unavailable', context)), style: TextStyle(color: text, fontSize: 13, height: 1.45)),
                       if (report.metadata.isNotEmpty) ...[
                         const SizedBox(height: 13),
-                        Text('Contexto técnico', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+                        Text(appText('context_technical', context), style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 5),
                         SelectableText(_safeMetadata(report.metadata), style: TextStyle(color: text, fontSize: 11.5, height: 1.45)),
                       ],
@@ -458,7 +451,7 @@ class _CrashRecoveryScreen extends StatelessWidget {
                     ]),
                   ),
                   const SizedBox(height: 18),
-                  _ReportTextButton(label: 'Continuar para o BrowseIt', expanded: true, onTap: onContinue, primary: true),
+                  _ReportTextButton(label: appText('continue_to_app', context), expanded: true, onTap: onContinue, primary: true),
                 ],
               ),
             ),
@@ -482,21 +475,21 @@ class _ReportCard extends StatelessWidget {
     return _ReportSurface(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Text(_safeText(report.title, 'Erro registado'), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700))),
+          Expanded(child: Text(_safeText(report.title, appText('error_recorded', context)), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700))),
           const SizedBox(width: 8),
-          Text(report.isCrash ? 'CRASH' : 'ERRO', style: TextStyle(color: report.isCrash ? error : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .5)),
+          Text(report.isCrash ? appText('crash_label', context) : appText('error_label', context), style: TextStyle(color: report.isCrash ? error : muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .5)),
         ]),
         const SizedBox(height: 5),
         Text(report.timestamp.toLocal().toString(), style: TextStyle(color: muted, fontSize: 11)),
         const SizedBox(height: 12),
-        _LabelValue(label: 'Tipo', value: _safeText(report.errorType, 'UnknownError')),
+        _LabelValue(label: appText('type_label', context), value: _safeText(report.errorType, 'UnknownError')),
         const SizedBox(height: 9),
-        Text('Mensagem', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+        Text(appText('message_label', context), style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
-        SelectableText(_safeText(report.message, 'Sem mensagem disponível.'), style: TextStyle(color: text, fontSize: 13, height: 1.45)),
+        SelectableText(_safeText(report.message, appText('no_message_available', context)), style: TextStyle(color: text, fontSize: 13, height: 1.45)),
         if (report.metadata.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text('Contexto técnico', style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
+          Text(appText('context_technical', context), style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600)),
           const SizedBox(height: 5),
           SelectableText(_safeMetadata(report.metadata), style: TextStyle(color: text, fontSize: 11.5, height: 1.45)),
         ],
@@ -505,7 +498,7 @@ class _ReportCard extends StatelessWidget {
           _StackTraceDisclosure(stackTrace: report.stackTrace),
         ],
         const SizedBox(height: 12),
-        Align(alignment: Alignment.centerRight, child: _ReportTextButton(label: 'Copiar relatório', icon: 'copy', onTap: onCopy)),
+        Align(alignment: Alignment.centerRight, child: _ReportTextButton(label: appText('copy_report_action', context), icon: 'copy', onTap: onCopy)),
       ]),
     );
   }
@@ -531,7 +524,7 @@ class _StackTraceDisclosureState extends State<_StackTraceDisclosure> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Row(children: [
-            Expanded(child: Text('Stack trace completo', style: TextStyle(color: mainText(context), fontSize: 12, fontWeight: FontWeight.w600))),
+            Expanded(child: Text(appText('full_stack_trace', context), style: TextStyle(color: mainText(context), fontSize: 12, fontWeight: FontWeight.w600))),
             AnimatedRotation(turns: _expanded ? .5 : 0, duration: const Duration(milliseconds: 180), child: AppSvgIcon('chevron-down', size: 18, color: muted)),
           ]),
         ),
@@ -567,9 +560,9 @@ class _CrashNotice extends StatelessWidget {
         AppSvgIcon('warning', color: error, size: 22),
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('O BrowseIt terminou inesperadamente na sessão anterior.', style: TextStyle(color: error, fontSize: 13, fontWeight: FontWeight.w700)),
+          Text(appText('app_unexpected_exit', context), style: TextStyle(color: error, fontSize: 13, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text('Este relatório foi recuperado no arranque.', style: TextStyle(color: mainText(context), fontSize: 12, height: 1.4)),
+          Text(appText('report_recovered_startup', context), style: TextStyle(color: mainText(context), fontSize: 12, height: 1.4)),
           const SizedBox(height: 6),
           Text(report.timestamp.toLocal().toString(), style: TextStyle(color: mutedText(context), fontSize: 10.5)),
         ])),
@@ -685,15 +678,34 @@ class _ReportArea {
   final String diagnosticNote;
 }
 
-_ReportArea _areaFor(String id) {
-  const fallback = _ReportArea(id: 'startup', title: 'Arranque e Flutter', subtitle: '', icon: 'warning', description: 'Erros Flutter não tratados, falhas durante a inicialização e motivos de encerramento recuperados do Android.', diagnosticNote: 'O relatório é recuperado no próximo arranque quando o Android ou o Flutter disponibilizam a causa.');
-  const areas = <String, _ReportArea>{
-    'ai': _ReportArea(id: 'ai', title: 'BrowseIt AI', subtitle: '', icon: 'ai-models', description: 'Falhas do modelo local, memória, carregamento GGUF e inferência.', diagnosticNote: 'O texto das perguntas não é guardado no relatório.'),
-    'browser': _ReportArea(id: 'browser', title: 'Browser Kotlin', subtitle: '', icon: 'browser', description: 'Falhas da Activity nativa, WebView e processo de renderização.', diagnosticNote: 'URLs completos de páginas visitadas não são incluídos.'),
-    'icons': _ReportArea(id: 'icons', title: 'Ícones e interface', subtitle: '', icon: 'image-error', description: 'Medições de escala visual e dimensões dos ícones.', diagnosticNote: 'Os ícones devem respeitar o tamanho solicitado.'),
-    'startup': fallback,
+_ReportArea _areaFor(String id, BuildContext context) {
+  final areas = <String, _ReportArea>{
+    'ai': _ReportArea(
+      id: 'ai', title: 'BrowseIt AI', icon: 'ai-models',
+      subtitle: appText('error_component_ai_subtitle', context),
+      description: appText('error_component_ai_description', context),
+      diagnosticNote: appText('error_component_ai_note', context),
+    ),
+    'browser': _ReportArea(
+      id: 'browser', title: 'Browser Kotlin', icon: 'browser',
+      subtitle: appText('error_component_browser_subtitle', context),
+      description: appText('error_component_browser_description', context),
+      diagnosticNote: appText('error_component_browser_note', context),
+    ),
+    'icons': _ReportArea(
+      id: 'icons', title: appText('error_component_icons_title', context), icon: 'image-error',
+      subtitle: appText('error_component_icons_subtitle', context),
+      description: appText('error_component_icons_description', context),
+      diagnosticNote: appText('error_component_icons_note', context),
+    ),
+    'startup': _ReportArea(
+      id: 'startup', title: appText('error_component_startup_title', context), icon: 'warning',
+      subtitle: appText('error_component_startup_subtitle', context),
+      description: appText('error_component_startup_description', context),
+      diagnosticNote: appText('error_component_startup_note', context),
+    ),
   };
-  return areas[id] ?? fallback;
+  return areas[id] ?? areas['startup']!;
 }
 
 Future<bool> _showConfirmSheet(BuildContext context, {required String title, required String message, required String confirmLabel}) async {
@@ -702,7 +714,7 @@ Future<bool> _showConfirmSheet(BuildContext context, {required String title, req
     title: title,
     content: Text(message, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
     actions: <LooplyDialogAction<bool>>[
-      const LooplyDialogAction<bool>(label: 'Cancelar', value: false),
+      LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
       LooplyDialogAction<bool>(label: confirmLabel, value: true, isPrimary: true),
     ],
   );
@@ -734,6 +746,6 @@ String _safeMetadata(Map<String, dynamic> metadata) {
     }
     return lines.join('\n');
   } catch (_) {
-    return 'Os metadados deste relatório não puderam ser apresentados.';
+    return 'Report metadata unavailable.';
   }
 }

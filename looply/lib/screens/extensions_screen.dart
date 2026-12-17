@@ -110,7 +110,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             : 'https://greasyfork.org/scripts/$id/code/script.js';
         return _UserScriptListing(
           id: id,
-          name: (map['name'] ?? 'Script sem nome').toString(),
+          name: (map['name'] ?? appText('extension_script_unnamed', context)).toString(),
           description: (map['description'] ?? '').toString(),
           codeUrl: codeUrl,
           totalInstalls: int.tryParse((map['total_installs'] ?? '0').toString()) ?? 0,
@@ -125,7 +125,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _searchError = 'Não foi possível carregar a loja. Verifica a ligação e tenta novamente.');
+      setState(() => _searchError = appText('extension_store_failed', context));
     } finally {
       if (mounted) setState(() => _searching = false);
     }
@@ -150,7 +150,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   }) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      _showMessage('Introduz um URL HTTPS válido.');
+      _showMessage(appText('extension_url_https_required', context));
       return;
     }
     final confirmed = await _confirmInstall(
@@ -162,18 +162,18 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 22));
       if (response.statusCode != 200) {
-        throw Exception('Não foi possível transferir o script (${response.statusCode}).');
+        throw Exception(appText('extension_script_http_failed', context).replaceAll('{code}', response.statusCode.toString()));
       }
       final finalUri = response.request?.url ?? uri;
       if (finalUri.scheme != 'https') {
-        throw Exception('O servidor redirecionou para uma ligação sem HTTPS.');
+        throw Exception(appText('extension_https_redirect', context));
       }
       final source = response.body;
       if (utf8.encode(source).length > 2 * 1024 * 1024) {
-        throw Exception('O script excede o limite de 2 MB.');
+        throw Exception(appText('extension_script_too_large', context));
       }
       if (!source.contains('==UserScript==') || !source.contains('==/UserScript==')) {
-        throw Exception('O endereço não contém um UserScript reconhecido.');
+        throw Exception(appText('extension_invalid_userscript', context));
       }
       await _native.invokeMapMethod<String, dynamic>('install', <String, dynamic>{
         'id': id,
@@ -183,9 +183,9 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
         'sourceCode': source,
       });
       await _loadInstalled();
-      _showMessage('Script instalado. Abre novamente a página para o ativar.');
+      _showMessage(appText('extension_script_installed', context));
     } on PlatformException catch (error) {
-      _showMessage(error.message ?? 'O BrowseIt não conseguiu instalar este script.');
+      _showMessage(error.message ?? appText('extension_script_install_failed', context));
     } catch (error) {
       _showMessage(error.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -210,11 +210,11 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
         'sourceCode': extension.source,
       });
       await _loadInstalled();
-      _showMessage('Extensão instalada. Abre novamente a página compatível para a ativar.');
+      _showMessage(appText('extension_extension_installed', context));
     } on PlatformException catch (error) {
-      _showMessage(error.message ?? 'Não foi possível instalar esta extensão.');
+      _showMessage(error.message ?? appText('extension_install_failed', context));
     } catch (_) {
-      _showMessage('Não foi possível instalar esta extensão.');
+      _showMessage(appText('extension_install_failed', context));
     } finally {
       if (mounted) setState(() => _workingId = null);
     }
@@ -242,7 +242,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(20, 2, 20, 18 + MediaQuery.viewInsetsOf(sheetContext).bottom),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Instalar por URL', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
+              Text(appText('extension_add_url', context), style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
               const SizedBox(height: 14),
               TextField(
                 controller: controller,
@@ -264,7 +264,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         side: BorderSide(color: lineColor(sheetContext)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                      child: Text(appText('cancel', sheetContext), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
@@ -279,7 +279,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         foregroundColor: pageBg(sheetContext),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Continuar', style: TextStyle(fontWeight: FontWeight.w600)),
+                      child: Text(appText('continue', sheetContext), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
@@ -300,13 +300,11 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   Future<bool> _confirmInstall({required String name, required String host}) async {
     final accepted = await showLooplyDialog<bool>(
       context: context,
-      title: 'Instalar script?',
-      content: Text(
-        '"$name" será transferido de $host. Um UserScript pode ler e alterar o conteúdo das páginas dos sites indicados no seu cabeçalho e pode enviar dados para servidores externos. Instala apenas código de fontes em que confias.',
-      ),
-      actions: const <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
-        LooplyDialogAction<bool>(label: 'Instalar', value: true, isPrimary: true),
+      title: appText('install_script_title', context),
+      content: Text(appText('extension_install_confirmation', context).replaceAll('{name}', name).replaceAll('{host}', host)),
+      actions: <LooplyDialogAction<bool>>[
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('install', context), value: true, isPrimary: true),
       ],
     );
     return accepted == true;
@@ -320,9 +318,9 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
         'enabled': enabled,
       });
       await _loadInstalled();
-      _showMessage('A alteração será aplicada na próxima página carregada.');
+      _showMessage(appText('extension_apply_next_page', context));
     } catch (_) {
-      _showMessage('Não foi possível atualizar este script.');
+      _showMessage(appText('extension_script_update_failed', context));
     }
   }
 
@@ -330,20 +328,20 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     final id = item['id']?.toString() ?? '';
     final confirmed = await showLooplyDialog<bool>(
       context: context,
-      title: 'Remover script?',
-      content: Text('Queres remover "${item['name'] ?? 'Script'}" do BrowseIt?'),
-      actions: const <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
-        LooplyDialogAction<bool>(label: 'Remover', value: true, isPrimary: true, isDestructive: true),
+      title: appText('extension_remove_script_title', context),
+      content: Text(appText('extension_remove_script_body', context).replaceAll('{name}', item['name']?.toString() ?? 'Script')),
+      actions: <LooplyDialogAction<bool>>[
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('remove', context), value: true, isPrimary: true, isDestructive: true),
       ],
     );
     if (confirmed != true) return;
     try {
       await _native.invokeMethod<bool>('remove', <String, dynamic>{'id': id});
       await _loadInstalled();
-      _showMessage('Script removido.');
+      _showMessage(appText('extension_script_removed', context));
     } catch (_) {
-      _showMessage('Não foi possível remover este script.');
+      _showMessage(appText('extension_remove_script_failed', context));
     }
   }
 
@@ -367,7 +365,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       color: popupSurfaceColor(context),
       elevation: 12,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: lineColor(context).withOpacity(.55)),
       ),
       items: <PopupMenuEntry<void>>[
@@ -388,14 +386,14 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                     const SizedBox(width: 9),
                     Expanded(
                       child: Text(
-                        'Sobre as extensões',
+                        appText('extension_about', context),
                         style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ]),
                   const SizedBox(height: 8),
                   Text(
-                    'O BrowseIt instala UserScripts JavaScript compatíveis com o WebView. Extensões CRX e a Chrome Web Store não são suportadas nesta versão.',
+                    appText('extension_install_info', context),
                     style: TextStyle(color: mutedText(context), fontSize: 12, height: 1.45),
                   ),
                 ],
@@ -417,7 +415,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(13))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
       showDragHandle: false,
       sheetAnimationStyle: const AnimationStyle(duration: Duration(milliseconds: 320), reverseDuration: Duration(milliseconds: 230)),
       builder: (sheetContext) => BrowseItModalSheet(
@@ -429,12 +427,12 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             Row(children: [
               Container(width: 48, height: 48, decoration: BoxDecoration(color: extension.color, shape: BoxShape.circle), child: Center(child: AppSvgIcon(extension.icon, size: 25, color: Colors.white))),
               const SizedBox(width: 13),
-              Expanded(child: Text(extension.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))),
+              Expanded(child: Text(_builtinExtensionName(extension, sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 18, fontWeight: FontWeight.w700))),
             ]),
             const SizedBox(height: 15),
-            Text(extension.description, style: TextStyle(color: mainText(context), fontSize: 13.5, height: 1.5)),
+            Text(_builtinExtensionDescription(extension, sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 13.5, height: 1.5)),
             const SizedBox(height: 10),
-            Text('Compatibilidade: ${extension.siteLabel}', style: TextStyle(color: mutedText(context), fontSize: 11.5)),
+            Text(appText('extension_compatibility', sheetContext).replaceAll('{site}', extension.siteLabel), style: TextStyle(color: mutedText(sheetContext), fontSize: 11.5)),
             const SizedBox(height: 20),
             Row(children: [
               Expanded(
@@ -447,7 +445,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                       side: BorderSide(color: lineColor(context)),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                    child: Text(appText('cancel', sheetContext), style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
                 ),
               ),
@@ -466,7 +464,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                             foregroundColor: const Color(0xFFB4234D),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          child: const Text('Remover', style: TextStyle(fontWeight: FontWeight.w700)),
+                          child: Text(appText('remove', context), style: TextStyle(fontWeight: FontWeight.w700)),
                         )
                       : FilledButton(
                           onPressed: () {
@@ -478,7 +476,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                             foregroundColor: pageBg(context),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          child: const Text('Instalar', style: TextStyle(fontWeight: FontWeight.w700)),
+                          child: Text(appText('install', context), style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
                 ),
               ),
@@ -504,7 +502,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item['name']?.toString() ?? 'Extensão', style: TextStyle(color: mainText(sheetContext), fontSize: 19, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
-              Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : 'Sem descrição disponível.', style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.45)),
+              Text(item['description']?.toString().trim().isNotEmpty == true ? item['description'].toString() : appText('extension_no_description', context), style: TextStyle(color: mutedText(sheetContext), fontSize: 13, height: 1.45)),
               const SizedBox(height: 20),
               Row(children: [
                 Expanded(
@@ -517,7 +515,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         side: BorderSide(color: lineColor(sheetContext)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                      child: Text(appText('cancel', sheetContext), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
@@ -535,7 +533,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         foregroundColor: const Color(0xFFB4234D),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Remover', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: Text(appText('remove', context), style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                 ),
@@ -563,9 +561,9 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item.name, style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
-              Text(item.description.isEmpty ? 'Sem descrição disponível.' : item.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
+              Text(item.description.isEmpty ? appText('extension_no_description', context) : item.description, style: TextStyle(color: mutedText(context), fontSize: 13, height: 1.45)),
               const SizedBox(height: 12),
-              Text('${item.totalInstalls} instalações', style: TextStyle(color: mutedText(context), fontSize: 11)),
+              Text(appText('installations_count', context).replaceAll('{count}', item.totalInstalls.toString()), style: TextStyle(color: mutedText(context), fontSize: 11)),
               const SizedBox(height: 20),
               Row(children: [
                 Expanded(
@@ -578,7 +576,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         side: BorderSide(color: lineColor(context)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Cancelar', style: TextStyle(fontWeight: FontWeight.w600)),
+                      child: Text(appText('cancel', sheetContext), style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
@@ -595,7 +593,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       child: Text(
-                        installed ? 'Instalada' : working ? 'A instalar…' : 'Instalar',
+                        installed ? appText('installed', context) : working ? appText('extension_installing', context) : appText('install', context),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -656,7 +654,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                     if (!_searchActive) ...[
                       const SizedBox(height: 8),
                       _ExtensionsSection(
-                        title: 'Instaladas',
+                        title: appText('installed_extensions', context),
                         trailing: '${_installed.length}',
                         children: _loadingInstalled
                             ? [const Padding(padding: EdgeInsets.all(16), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)))]
@@ -666,8 +664,8 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                       ),
                       const SizedBox(height: 18),
                       _ExtensionsSection(
-                        title: 'Incluídas no BrowseIt',
-                        trailing: 'Adicionar por URL',
+                        title: appText('included_in_browseit', context),
+                        trailing: appText('add_by_url', context),
                         onTrailing: _promptImportByUrl,
                         children: [for (final extension in _builtinExtensions) _BuiltinRow(extension: extension, installed: _isInstalled(extension.id), working: _workingId == extension.id, onTap: () => _showBuiltinDetails(extension), onInstall: () => _installBuiltin(extension))],
                       ),
@@ -679,10 +677,10 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                       else if (_searching)
                         const Padding(padding: EdgeInsets.all(18), child: Center(child: BrowseItLoader(size: 32, strokeWidth: 3)))
                       else if (_results.isEmpty)
-                        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Pesquisa UserScripts na loja Greasy Fork.', style: TextStyle(color: mutedText(context), fontSize: 12.5))))
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Center(child: Text(appText('userscript_store_hint', context), style: TextStyle(color: mutedText(context), fontSize: 12.5))))
                       else
                         _ExtensionsSection(
-                          title: 'Resultados da loja',
+                          title: appText('store_results', context),
                           trailing: '${_results.length}',
                           children: [for (final item in _results) _ListingRow(item: item, installed: _isInstalled('greasyfork-${item.id}'), working: _workingId == 'greasyfork-${item.id}', onTap: () => _showListingDetails(item))],
                         ),
@@ -749,7 +747,7 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
       leading: searchActive
           ? null
           : _ExtensionsIconButton(
-              tooltip: 'Voltar',
+              tooltip: appText('back_tooltip', context),
               icon: 'back',
               onTap: onBack,
             ),
@@ -765,11 +763,11 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
                 controller: searchController,
                 focusNode: searchFocusNode,
                 onBack: onCloseSearch,
-                hintText: 'Pesquisar UserScripts',
+                hintText: appText('search_userscripts', context),
                 onSubmitted: onSubmitSearch,
               )
             : Text(
-                'Extensões',
+                appText('extensions_title', context),
                 key: const ValueKey<String>('title'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -781,12 +779,12 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
               if (searching)
                 const Padding(padding: EdgeInsets.all(18), child: SizedBox(width: 18, height: 18, child: BrowseItLoader(size: 18, strokeWidth: 2)))
               else
-                _ExtensionsIconButton(tooltip: 'Pesquisar', icon: 'search', onTap: () => onSubmitSearch(searchController.text)),
+                _ExtensionsIconButton(tooltip: appText('search_action', context), icon: 'search', onTap: () => onSubmitSearch(searchController.text)),
               const SizedBox(width: 4),
             ]
           : [
-              _ExtensionsIconButton(key: infoButtonKey, tooltip: 'Informações sobre extensões', icon: 'info', onTap: onShowInfo),
-              _ExtensionsIconButton(tooltip: 'Pesquisar UserScripts', icon: 'search', onTap: onOpenSearch),
+              _ExtensionsIconButton(key: infoButtonKey, tooltip: appText('extensions', context), icon: 'info', onTap: onShowInfo),
+              _ExtensionsIconButton(tooltip: appText('search_userscripts', context), icon: 'search', onTap: onOpenSearch),
               const SizedBox(width: 4),
             ],
     );
@@ -909,6 +907,21 @@ class _InstalledRow extends StatelessWidget {
 // Linha de extensão incluída no BrowseIt. Ícone colorido agora SEMPRE
 // em container circular (shape: BoxShape.circle), em vez do quadrado
 // arredondado anterior.
+
+String _builtinExtensionName(_BuiltinExtension extension, BuildContext context) => switch (extension.id) {
+  'browseit-night-toggle' => appText('extension_night_name', context),
+  'browseit-youtube-shorts-cleaner' => appText('extension_shorts_name', context),
+  'browseit-youtube-speed-control' => appText('extension_speed_name', context),
+  _ => extension.name,
+};
+
+String _builtinExtensionDescription(_BuiltinExtension extension, BuildContext context) => switch (extension.id) {
+  'browseit-night-toggle' => appText('extension_night_description', context),
+  'browseit-youtube-shorts-cleaner' => appText('extension_shorts_description', context),
+  'browseit-youtube-speed-control' => appText('extension_speed_description', context),
+  _ => extension.description,
+};
+
 class _BuiltinRow extends StatelessWidget {
   const _BuiltinRow({required this.extension, required this.installed, required this.working, required this.onTap, required this.onInstall});
   final _BuiltinExtension extension;
@@ -940,7 +953,7 @@ class _BuiltinRow extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(extension.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  Text(_builtinExtensionName(extension, context), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
                 ]),
               ),
               const SizedBox(width: 8),
@@ -950,7 +963,7 @@ class _BuiltinRow extends StatelessWidget {
                 TextButton(
                   onPressed: installed ? null : onInstall,
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7)),
-                  child: Text(installed ? 'Instalada' : 'Instalar', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  child: Text(installed ? appText('installed', context) : working ? appText('extension_installing', context) : appText('install', context), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                 ),
             ]),
           ),
@@ -988,7 +1001,7 @@ class _ListingRow extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 3),
-                  Text('${item.totalInstalls} instalações', style: TextStyle(color: muted, fontSize: 10.5)),
+                  Text(appText('installations_count', context).replaceAll('{count}', item.totalInstalls.toString()), style: TextStyle(color: muted, fontSize: 10.5)),
                 ]),
               ),
               const SizedBox(width: 8),
@@ -1012,8 +1025,8 @@ class _EmptyExtensionsRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(children: [
-          Expanded(child: Text('Ainda não instalaste scripts.', style: TextStyle(color: mutedText(context), fontSize: 12))),
-          TextButton(onPressed: onImport, child: const Text('Adicionar')),
+          Expanded(child: Text(appText('no_installed_scripts', context), style: TextStyle(color: mutedText(context), fontSize: 12))),
+          TextButton(onPressed: onImport, child: Text(appText('add', context))),
         ]),
       );
 }

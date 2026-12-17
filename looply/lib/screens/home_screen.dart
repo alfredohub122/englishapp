@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../shell/slide_up_push_route.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../auth_service.dart';
 import '../localization.dart';
@@ -196,8 +197,26 @@ class _HomeLandingState extends State<_HomeLanding> {
     final text = mainText(context);
     final muted = mutedText(context);
     final line = lineColor(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final statusInset = MediaQuery.of(context).padding.top;
+    final statusBarIsTransparent = widget.isActive && !_hasScrolled;
+    final systemOverlay = (isDark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark)
+        .copyWith(
+      statusBarColor: statusBarIsTransparent ? Colors.transparent : bg,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: bg,
+      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+    );
     _measureHeaderBackground();
-    return SafeArea(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemOverlay,
+      child: SafeArea(
+      top: false,
       bottom: false,
       child: Stack(
         key: _homeStackKey,
@@ -237,13 +256,17 @@ class _HomeLandingState extends State<_HomeLanding> {
               StaggeredTabItem(
                 active: widget.isActive,
                 index: 0,
+                child: AnimatedContainer(
+                duration: const Duration(milliseconds: 190),
+                curve: Curves.easeOut,
+                color: _hasScrolled ? bg : Colors.transparent,
                 child: Container(
                 decoration: BoxDecoration(
                   border: _hasScrolled
                       ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7))
                       : null,
                 ),
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+                padding: EdgeInsets.fromLTRB(18, statusInset + 8, 18, 12),
                 child: Row(
                   children: [
                     Expanded(
@@ -318,6 +341,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                     ),
                   ],
                 ),
+                ),
               ),
               ),
               Expanded(
@@ -340,7 +364,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                                   onOpenSite: (site) {
                                     if (site.url == 'browseit://ai') {
                                       Navigator.of(context).push<void>(
-                                        BrowseItSlideUpRoute<void>(builder: (_) => const BrowseItAiScreen()),
+                                        BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen()),
                                       );
                                     } else {
                                       openOrbitTab(context, site.url, title: site.name);
@@ -398,6 +422,7 @@ class _HomeLandingState extends State<_HomeLanding> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

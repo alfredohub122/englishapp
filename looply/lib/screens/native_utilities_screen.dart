@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/looply_dialog.dart';
@@ -45,20 +46,20 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           if (_history.length > 80) _history.removeLast();
           _expression = line;
           _display = _format(result);
-        } else { _expression = line; _display = 'Erro'; }
+        } else { _expression = line; _display = appText('error_label', context); }
         _stored = null; _operator = null; _newNumber = true; return;
       }
       if (key == 'MC') { _memory = 0; return; }
       if (key == 'M+') { _memory += double.tryParse(_display) ?? 0; return; }
       if (key == 'M−') { _memory -= double.tryParse(_display) ?? 0; return; }
       if (key == 'MR') { _display = _format(_memory); _newNumber = true; return; }
-      if (_display == 'Erro' || _newNumber) { _display = key; _newNumber = false; }
+      if (_display == appText('error_label', context) || _newNumber) { _display = key; _newNumber = false; }
       else if (_display.length < 18) _display = _display == '0' ? key : '$_display$key';
     });
   }
 
   String _format(double value) {
-    if (!value.isFinite) return 'Erro';
+    if (!value.isFinite) return appText('error_label', context);
     if (value == value.roundToDouble()) return value.toStringAsFixed(0);
     return value.toStringAsPrecision(10).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
   }
@@ -78,9 +79,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             child: Column(children: [
               const SizedBox(height: 10),
               Container(width: 34, height: 4, decoration: BoxDecoration(color: mutedText(context).withOpacity(.45), borderRadius: BorderRadius.circular(8))),
-              Padding(padding: const EdgeInsets.fromLTRB(19, 15, 15, 10), child: Row(children: [Expanded(child: Text('Histórico', style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), IconButton(onPressed: () { setState(_history.clear); Navigator.pop(sheetContext); }, icon: AppSvgIcon('trash', size: 24, color: mutedText(context)))])),
+              Padding(padding: const EdgeInsets.fromLTRB(19, 15, 15, 10), child: Row(children: [Expanded(child: Text(appText('history', context), style: TextStyle(color: mainText(context), fontSize: 18, fontWeight: FontWeight.w700))), IconButton(onPressed: () { setState(_history.clear); Navigator.pop(sheetContext); }, icon: AppSvgIcon('trash', size: 24, color: mutedText(context)))])),
               Expanded(child: _history.isEmpty
-                ? Center(child: Text('Os cálculos aparecerão aqui.', style: TextStyle(color: mutedText(context), fontSize: 13)))
+                ? Center(child: Text(appText('no_calculations_yet', context), style: TextStyle(color: mutedText(context), fontSize: 13)))
                 : ListView.separated(controller: controller, itemCount: _history.length, separatorBuilder: (_, __) => Divider(height: 1, color: lineColor(context).withOpacity(.25)), itemBuilder: (context, index) => ListTile(title: Text(_history[index].split(' = ').first, style: TextStyle(color: mutedText(context), fontSize: 13)), trailing: Text(_history[index].split(' = ').last, style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700)), onTap: () { final result = _history[index].split(' = ').last; setState(() { _display = result; _expression = _history[index].split(' = ').first; _newNumber = true; }); Navigator.pop(sheetContext); }))),
             ]),
           ),
@@ -106,9 +107,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       backgroundColor: bg,
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(17, 9, 13, 8), child: Row(children: [
-          Expanded(child: Text('Calculadora', style: TextStyle(color: text, fontSize: 23, fontWeight: FontWeight.w700))),
-          IconButton(tooltip: 'Histórico', onPressed: _openHistory, icon: AppSvgIcon('history', color: text, size: 23)),
-          IconButton(tooltip: 'Fechar', onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('close', color: text, size: 23)),
+          Expanded(child: Text(appText('calculator', context), style: TextStyle(color: text, fontSize: 23, fontWeight: FontWeight.w700))),
+          IconButton(tooltip: appText('history', context), onPressed: _openHistory, icon: AppSvgIcon('history', color: text, size: 23)),
+          IconButton(tooltip: appText('close', context), onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('close', color: text, size: 23)),
         ])),
         Expanded(
           child: ClipRRect(
@@ -149,6 +150,24 @@ class _CalculatorKey extends StatelessWidget {
     return SizedBox(width: size, height: size, child: Material(color: highlighted ? active.withOpacity(.17) : Colors.transparent, shape: const CircleBorder(), clipBehavior: Clip.antiAlias, child: InkWell(onTap: onTap, customBorder: const CircleBorder(), child: Center(child: Text(label, style: TextStyle(color: foreground, fontSize: label.length > 1 ? 23 : 28, fontWeight: FontWeight.w400))))));
   }
 }
+
+
+String _unitCategoryText(String category, BuildContext context) => switch (category) {
+  'Comprimento' => appText('unit_length', context),
+  'Área' => appText('unit_area', context),
+  'Massa' => appText('unit_mass', context),
+  'Volume' => appText('unit_volume', context),
+  'Tempo' => appText('unit_time', context),
+  'Velocidade' => appText('unit_speed', context),
+  'Dados' => appText('unit_data', context),
+  'Pressão' => appText('unit_pressure', context),
+  'Energia' => appText('unit_energy', context),
+  'Potência' => appText('unit_power', context),
+  'Frequência' => appText('unit_frequency', context),
+  'Ângulo' => appText('unit_angle', context),
+  'Temperatura' => appText('unit_temperature', context),
+  _ => category,
+};
 
 class UnitConverterScreen extends StatefulWidget {
   const UnitConverterScreen({super.key});
@@ -283,44 +302,44 @@ class _UnitConverterScreenState extends State<UnitConverterScreen> {
     final muted = mutedText(context);
     final accent = accentColor(context);
     return _UtilityPage(
-      title: 'Conversor',
+      title: appText('converter', context),
       icon: 'convert',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Categoria', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+        Text(appText('category', context), style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
         const SizedBox(height: 9),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           for (final category in _categories)
             Padding(
               padding: const EdgeInsets.only(right: 5),
               child: BrowseItCategoryPill(
-                label: category,
+                label: _unitCategoryText(category, context),
                 selected: _kind == category,
                 onTap: () => _changeKind(category),
               ),
             ),
         ])),
         const SizedBox(height: 22),
-        Text('Valor', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+        Text(appText('value', context), style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13)), child: TextField(controller: _input, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), onChanged: (_) => setState(() {}), style: TextStyle(color: text, fontSize: 28, fontWeight: FontWeight.w700), decoration: InputDecoration(border: InputBorder.none, hintText: 'Introduz um valor', hintStyle: TextStyle(color: muted), isDense: true, contentPadding: EdgeInsets.zero))),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(13)), child: TextField(controller: _input, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), onChanged: (_) => setState(() {}), style: TextStyle(color: text, fontSize: 28, fontWeight: FontWeight.w700), decoration: InputDecoration(border: InputBorder.none, hintText: appText('enter_value', context), hintStyle: TextStyle(color: muted), isDense: true, contentPadding: EdgeInsets.zero))),
         const SizedBox(height: 15),
         Row(children: [
-          Expanded(child: _UnitCard(label: 'De', value: _from, onTap: () => _chooseUnit('Converter de', _from, (unit) => setState(() => _from = unit)))),
+          Expanded(child: _UnitCard(label: appText('from', context), value: _from, onTap: () => _chooseUnit(appText('convert_from', context), _from, (unit) => setState(() => _from = unit)))),
           const SizedBox(width: 9),
           Padding(padding: const EdgeInsets.only(top: 19), child: Material(color: pillColor(context), shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(), onTap: _swap, child: SizedBox(width: 43, height: 43, child: Center(child: AppSvgIcon('transfer-horizontal', color: accent, size: 21)))))),
           const SizedBox(width: 9),
-          Expanded(child: _UnitCard(label: 'Para', value: _to, onTap: () => _chooseUnit('Converter para', _to, (unit) => setState(() => _to = unit)))),
+          Expanded(child: _UnitCard(label: appText('to', context), value: _to, onTap: () => _chooseUnit(appText('convert_to', context), _to, (unit) => setState(() => _to = unit)))),
         ]),
         const SizedBox(height: 20),
         Container(padding: const EdgeInsets.fromLTRB(17, 16, 17, 16), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: lineColor(context).withOpacity(.35))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Resultado', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+          Text(appText('result', context), style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: Text(_result, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -.5))), Text(_to, style: TextStyle(color: accent, fontSize: 16, fontWeight: FontWeight.w700))]),
           const SizedBox(height: 9),
-          Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _result == '—' ? null : () => Clipboard.setData(ClipboardData(text: _result)), icon: AppSvgIcon('copy', color: accent, size: 17), label: Text('Copiar resultado', style: TextStyle(color: accent, fontSize: 12)))),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _result == '—' ? null : () => Clipboard.setData(ClipboardData(text: _result)), icon: AppSvgIcon('copy', color: accent, size: 17), label: Text(appText('copy_result', context), style: TextStyle(color: accent, fontSize: 12)))),
         ])),
         const SizedBox(height: 10),
-        Text('Os valores são calculados automaticamente enquanto escreves.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
+        Text(appText('auto_calculate', context), style: TextStyle(color: muted, fontSize: 11.5, height: 1.4)),
       ]),
     );
   }
@@ -354,9 +373,9 @@ class _StopwatchScreenState extends State<StopwatchScreen> {
   void _reset() { setState(() { _watch.reset(); _watch.stop(); _timer?.cancel(); }); }
   String get _time { final d = _watch.elapsed; return '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}.${(d.inMilliseconds % 1000 ~/ 10).toString().padLeft(2, '0')}'; }
   @override
-  Widget build(BuildContext context) => _UtilityPage(title: 'Cronómetro', icon: 'timer', child: Column(children: [
+  Widget build(BuildContext context) => _UtilityPage(title: appText('stopwatch', context), icon: 'timer', child: Column(children: [
     const SizedBox(height: 40), Text(_time, style: TextStyle(color: mainText(context), fontSize: 47, fontWeight: FontWeight.w300)), const SizedBox(height: 34),
-    Row(children: [Expanded(child: OutlinedButton(onPressed: _reset, child: const Text('Reiniciar'))), const SizedBox(width: 12), Expanded(child: FilledButton(onPressed: _toggle, child: Text(_watch.isRunning ? 'Pausar' : 'Iniciar')))]),
+    Row(children: [Expanded(child: OutlinedButton(onPressed: _reset, child: Text(appText('reset', context)))), const SizedBox(width: 12), Expanded(child: FilledButton(onPressed: _toggle, child: Text(_watch.isRunning ? appText('pause', context) : appText('start', context))))]),
   ]));
 }
 

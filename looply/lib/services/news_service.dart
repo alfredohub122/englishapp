@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -136,6 +137,14 @@ class NewsService {
     'Accept': 'application/json, */*;q=0.5',
   };
 
+  // Keep TCP/TLS connections alive between feed refreshes instead of opening
+  // a new socket for each request. This matters especially on mobile networks.
+  static final http.Client _httpClient = http.Client();
+  static final StreamController<List<NewsArticle>> _feedUpdates =
+      StreamController<List<NewsArticle>>.broadcast();
+  static Stream<List<NewsArticle>> get feedUpdates => _feedUpdates.stream;
+  static Future<void>? _communityRefreshInFlight;
+
   static const String _feedCacheKey = 'browseit_news_feed_cache_v2';
   static const String _openedArticlesKey = 'browseit_news_opened_articles_v2';
   static List<NewsArticle> _cachedArticles = const <NewsArticle>[];
@@ -209,9 +218,10 @@ class NewsService {
     );
   }
 
-  static Future<List<NewsArticle>> _fetchCommunityPosts() async {
+  static Future<List<NewsArticle>?> _fetchCommunityPosts() async {
     try {
-      final publicPosts = await BrowseItCloudSync.fetchCommunityFeed(limit: 50);
+      final publicPosts = await BrowseItCloudSync.fetchCommunityFeed(limit: 50)
+          .timeout(const Duration(seconds: 4));
       return publicPosts
           .where((post) => post['status'] == null || post['status'] == 'published')
           .where((post) => post['visibility'] == null || post['visibility'] == 'public')
@@ -219,10 +229,40 @@ class NewsService {
           .where((post) => post.id.isNotEmpty && post.title.isNotEmpty)
           .toList(growable: false);
     } catch (_) {
-      return const <NewsArticle>[];
+      return null;
     }
   }
 
+  static Future<void> _refreshCommunityPosts() async {
+    final pending = _communityRefreshInFlight;
+    if (pending != null) return pending;
+
+    final request = () async {
+      final posts = await _fetchCommunityPosts();
+      // A failed/timed-out request is not authoritative. Keep the current
+      // community items instead of making them disappear on a weak connection.
+      if (posts == null) return;
+
+      final nonCommunity = _cachedArticles
+          .where((article) => !article.isCommunityPost)
+          .toList(growable: false);
+      _cachedArticles = List<NewsArticle>.unmodifiable(
+        _mergeArticles(posts, nonCommunity)
+            .where(_includeReaderArticle)
+            .take(100),
+      );
+      if (!_feedUpdates.isClosed) _feedUpdates.add(_cachedArticles);
+    }();
+
+    _communityRefreshInFlight = request;
+    try {
+      await request;
+    } finally {
+      if (identical(_communityRefreshInFlight, request)) {
+        _communityRefreshInFlight = null;
+      }
+    }
+  }
 
   static Future<int> recordArticleView(NewsArticle article) async {
     if (article.isCommunityPost) {
@@ -284,8 +324,13 @@ class NewsService {
           _mergeArticles(fetched.where(_includeReaderArticle).toList(growable: false), _cachedArticles).where(_includeReaderArticle).take(100),
         );
         _lastSuccessfulFetch = DateTime.now();
-        await _persistFeedCache();
+        // Persist asynchronously: rendering fresh articles must not wait for
+        // SharedPreferences disk I/O after the network response has arrived.
+        unawaited(_persistFeedCache());
       }
+      // The editorial feed is already ready. Fetch community posts separately
+      // so a slower account/session endpoint cannot delay the news cards.
+      unawaited(_refreshCommunityPosts());
       return _cachedArticles;
     } finally {
       if (identical(_inFlight, request)) _inFlight = null;
@@ -317,28 +362,13 @@ class NewsService {
                   .where((article) => article.url.isNotEmpty && article.title.isNotEmpty && !article.isCommunityPost)
                   .take(100),
             );
-            await prefs.setString(
-              _feedCacheKey,
-              jsonEncode(_cachedArticles.map((article) => article.toMap()).toList(growable: false)),
-            );
           }
         }
-        final openedRaw = prefs.getString(_openedArticlesKey);
-        if (openedRaw != null && openedRaw.isNotEmpty) {
-          try {
-            final openedDecoded = jsonDecode(openedRaw);
-            if (openedDecoded is List) {
-              final safeOpened = openedDecoded.whereType<Map>()
-                  .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
-                  .where((article) => !article.isCommunityPost)
-                  .map((article) => article.toMap())
-                  .toList(growable: false);
-              await prefs.setString(_openedArticlesKey, jsonEncode(safeOpened));
-            }
-          } catch (_) {}
-        }
-        // Force one live refresh on each cold start. The cached RSS articles
-        // remain available offline, while community posts are server-only.
+        // Clean opened-story history away from the feed's first-paint path.
+        // Community posts remain server-authoritative and are not restored here.
+        unawaited(_sanitizeOpenedStoryCache(prefs));
+        // Revalidate the live Worker feed on each cold start while displaying
+        // the disk cache immediately, so users do not wait on the network.
         _lastSuccessfulFetch = null;
       } catch (_) {
         // Keep the feed usable when local preferences are corrupt or unavailable.
@@ -351,6 +381,24 @@ class NewsService {
       await task;
     } finally {
       _restoreInFlight = null;
+    }
+  }
+
+  static Future<void> _sanitizeOpenedStoryCache(SharedPreferences prefs) async {
+    try {
+      final openedRaw = prefs.getString(_openedArticlesKey);
+      if (openedRaw == null || openedRaw.isEmpty) return;
+      final decoded = jsonDecode(openedRaw);
+      if (decoded is! List) return;
+      final safeOpened = decoded
+          .whereType<Map>()
+          .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
+          .where((article) => !article.isCommunityPost)
+          .map((article) => article.toMap())
+          .toList(growable: false);
+      await prefs.setString(_openedArticlesKey, jsonEncode(safeOpened));
+    } catch (_) {
+      // A malformed history entry must never block the news feed.
     }
   }
 
@@ -532,19 +580,12 @@ class NewsService {
   }
 
   static Future<List<NewsArticle>> _fetchAllFeeds({required bool forceRefresh}) async {
-    final results = await Future.wait<List<NewsArticle>>([
-      _fetchAggregatedJsonOrGdelt(forceRefresh: forceRefresh),
-      _fetchCommunityPosts(),
-    ]);
-    // Existing community posts are never carried forward from a local cache.
-    // The server response is the source of truth after an admin removes content.
-    final previous = _cachedArticles
+    final aggregated = await _fetchAggregatedJsonOrGdelt(
+      forceRefresh: forceRefresh,
+    );
+    return aggregated
         .where((article) => !article.isCommunityPost)
         .toList(growable: false);
-    final aggregated = results[0]
-        .where((article) => !article.isCommunityPost)
-        .toList(growable: false);
-    return _mergeArticles(<NewsArticle>[...results[1], ...aggregated], previous);
   }
 
   /// Fetches one normalized JSON document from the BrowseIt Worker.
@@ -566,10 +607,9 @@ class NewsService {
         if (previousEtag != null && previousEtag.isNotEmpty) {
           headers['If-None-Match'] = previousEtag;
         }
-        final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 14));
+        final response = await _httpClient.get(uri, headers: headers).timeout(const Duration(seconds: 6));
         if (response.statusCode == HttpStatus.notModified) {
           _lastSuccessfulFetch = DateTime.now();
-          await _persistFeedCache();
           return _cachedArticles;
         }
         if (response.statusCode == HttpStatus.notFound) {
@@ -578,7 +618,7 @@ class NewsService {
         if (response.statusCode == HttpStatus.ok && response.bodyBytes.length <= 2 * 1024 * 1024) {
           final etag = response.headers['etag'];
           if (etag != null && etag.isNotEmpty) {
-            await preferences.setString(_workerEtagKey, etag);
+            unawaited(preferences.setString(_workerEtagKey, etag).then<void>((_) {}));
           }
           final decoded = jsonDecode(utf8.decode(response.bodyBytes));
           if (decoded is Map<String, dynamic>) {
@@ -588,7 +628,6 @@ class NewsService {
               // not repeatedly download the same JSON while catalog import is
               // still in progress.
               _lastSuccessfulFetch = DateTime.now();
-              await _persistFeedCache();
               final articles = <NewsArticle>[];
               final seen = <String>{};
               for (final raw in rawItems) {
@@ -661,7 +700,7 @@ class NewsService {
     });
 
     try {
-      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 15));
+      final response = await _httpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 8));
       if (response.statusCode != HttpStatus.ok || response.bodyBytes.length > 4 * 1024 * 1024) {
         return _cachedArticles;
       }
@@ -806,7 +845,7 @@ class NewsService {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
     try {
-      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 8));
+      final response = await _httpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 8));
       if (response.statusCode < 200 || response.statusCode >= 300 || response.bodyBytes.length > 2 * 1024 * 1024) return null;
       final html = utf8.decode(response.bodyBytes, allowMalformed: true);
       final articleMatch = RegExp(r'<article\b[^>]*>([\s\S]*?)</article>', caseSensitive: false).firstMatch(html);

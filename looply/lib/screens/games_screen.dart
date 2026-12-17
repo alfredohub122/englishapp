@@ -144,7 +144,7 @@ class _GamesScreenState extends State<GamesScreen> {
                             child: Padding(
                               padding: const EdgeInsets.all(28),
                               child: Text(
-                                'Não existem jogos nesta categoria.',
+                                appText('games_empty_category', context),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: mutedText(context), fontSize: 14),
                               ),
@@ -158,7 +158,7 @@ class _GamesScreenState extends State<GamesScreen> {
                             sliver: SliverToBoxAdapter(
                               child: Row(
                                 children: [
-                                  Expanded(child: Text('Jogos offline', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35))),
+                                  Expanded(child: Text(appText('games_offline', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35))),
                                 ],
                               ),
                             ),
@@ -183,7 +183,7 @@ class _GamesScreenState extends State<GamesScreen> {
                             sliver: SliverToBoxAdapter(
                               child: Row(
                                 children: [
-                                  Expanded(child: Text('Jogos online', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35))),
+                                  Expanded(child: Text(appText('games_online', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35))),
                                 ],
                               ),
                             ),
@@ -207,7 +207,7 @@ class _GamesScreenState extends State<GamesScreen> {
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(20, 8, 18, 14),
                           sliver: SliverToBoxAdapter(
-                            child: Text('Eventos a decorrer agora', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35)),
+                            child: Text(appText('live_events', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35)),
                           ),
                         ),
                         SliverToBoxAdapter(
@@ -263,7 +263,7 @@ class _GameFilterRail extends StatelessWidget {
         children: [
           _GameFilterChip(
             icon: AppIcons.sportsEsports,
-            label: 'Todos',
+            label: appText('all', context),
             selected: selectedCategory == 'all' && !premiumOnly,
             onTap: () { onCategoryChanged('all'); onPremiumChanged(false); },
           ),
@@ -276,7 +276,7 @@ class _GameFilterRail extends StatelessWidget {
             ),
           _GameFilterChip(
             icon: AppIcons.sealCheck,
-            label: 'Premium',
+            label: appText('premium', context),
             selected: premiumOnly,
             onTap: () => onPremiumChanged(!premiumOnly),
           ),
@@ -430,7 +430,7 @@ class _GameEventCard extends StatelessWidget {
                 Text(event.subtitle.isEmpty ? game.developer : event.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
               ])),
               const SizedBox(width: 8),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: accentColor(context), borderRadius: BorderRadius.circular(999)), child: const Text('Ver', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: accentColor(context), borderRadius: BorderRadius.circular(999)), child: Text(appText('view_action', context), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
             ]))),
           ]),
         ),

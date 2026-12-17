@@ -8,6 +8,7 @@ import '../widgets/browseit_snackbar.dart';
 import '../services/local_ai_models_service.dart';
 import '../services/browseit_notifications.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
@@ -59,7 +60,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
       _message('${model.name} descarregado.');
     } catch (error) {
       unawaited(BrowseItNotifications.downloadFailed('ai-${model.id}', model.name));
-      _message('Não foi possível descarregar o modelo: $error');
+      _message(appText('model_download_failed', context).replaceAll('{error}', error.toString()));
     } finally {
       if (mounted) setState(() { _busy.remove(model.id); _progress.remove(model.id); });
     }
@@ -69,7 +70,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
     try {
       await LocalAiModelsService.setActiveModel(model.id);
       if (mounted) setState(() {});
-      _message('${model.name} selecionado.');
+      _message(appText('model_activated', context).replaceAll('{model}', model.name));
     } catch (error) {
       _message(error.toString());
     }
@@ -78,11 +79,11 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
   Future<void> _delete(LocalAiModelDefinition model) async {
     final accepted = await showLooplyDialog<bool>(
       context: context,
-      title: 'Apagar modelo?',
-      content: Text('O ficheiro local de ${model.name} será removido.'),
-      actions: const <LooplyDialogAction<bool>>[
-        LooplyDialogAction<bool>(label: 'Cancelar', value: false),
-        LooplyDialogAction<bool>(label: 'Apagar', value: true, isPrimary: true, isDestructive: true),
+      title: appText('delete_model_title', context),
+      content: Text(appText('delete_model_description', context).replaceAll('{model}', model.name)),
+      actions: <LooplyDialogAction<bool>>[
+        LooplyDialogAction<bool>(label: appText('cancel', context), value: false),
+        LooplyDialogAction<bool>(label: appText('delete', context), value: true, isPrimary: true, isDestructive: true),
       ],
     );
     if (accepted != true) return;
@@ -153,7 +154,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                               ),
                             ),
                             Text(
-                              '${model.parameters} parâmetros · ${model.quantization}',
+                              '${model.parameters} ${appText('parameters', context)} · ${model.quantization}',
                               style: TextStyle(
                                 color: mutedText(context),
                                 fontSize: 12,
@@ -166,7 +167,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                   ),
                   const SizedBox(height: 15),
                   Text(
-                    model.description,
+                    _modelDescription(model, context),
                     style: TextStyle(
                       color: mainText(context),
                       fontSize: 14,
@@ -180,7 +181,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                     children: [
                       _ModelTag(model.sizeLabel),
                       _ModelTag(model.publisher),
-                      if (selected) const _ModelTag('Ativo'),
+                      if (selected) _ModelTag(appText('model_active', context)),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -193,12 +194,12 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'A transferir ${((_progress[model.id] ?? 0) * 100).round()}%',
+                      appText('model_downloading', context).replaceAll('{percent}', '${((_progress[model.id] ?? 0) * 100).round()}'),
                       style: TextStyle(color: mutedText(context), fontSize: 12),
                     ),
                   ] else if (!installed)
                     _ActionButton(
-                      label: 'Descarregar · ${model.sizeLabel}',
+                      label: appText('download_model_action', context).replaceAll('{size}', model.sizeLabel),
                       icon: 'downloads',
                       onTap: () async {
                         await _download(model);
@@ -206,14 +207,14 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                       },
                     )
                   else if (selected)
-                    const _ActionButton(
-                      label: 'Modelo selecionado',
+                    _ActionButton(
+                      label: appText('model_selected', context),
                       icon: 'check',
                       enabled: false,
                     )
                   else
                     _ActionButton(
-                      label: 'Usar este modelo',
+                      label: appText('use_model', context),
                       icon: 'play',
                       onTap: () async {
                         await _activate(model);
@@ -227,11 +228,11 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                         Navigator.pop(sheetContext);
                         await _delete(model);
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Center(
                           child: Text(
-                            'Apagar modelo',
+                            appText('delete_model_action', context),
                             style: TextStyle(
                               color: Color(0xFFE34B4B),
                               fontWeight: FontWeight.w600,
@@ -279,12 +280,12 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
           elevation: 0,
           scrolledUnderElevation: 0,
           leading: AppBackButton(
-            tooltip: 'Voltar',
+            tooltip: appText('back', context),
             color: text,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           title: Text(
-            'Modelos de IA',
+            appText('ai_models', context),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600),
@@ -477,9 +478,9 @@ class _ModelTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 if (selected)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 2),
-                    child: Text('Ativo', style: TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: Text(appText('model_active', context), style: const TextStyle(color: Color(0xFF23956F), fontSize: 11, fontWeight: FontWeight.w600)),
                   )
                 else if (busy)
                   const BrowseItLoader(size: 15, strokeWidth: 2)
@@ -502,6 +503,19 @@ class _ModelTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(9)), child: Text(label, style: TextStyle(color: mutedText(context), fontSize: 11)));
 }
+
+
+String _modelDescription(LocalAiModelDefinition model, BuildContext context) => switch (model.id) {
+  'qwen2_5_05b' => appText('model_desc_qwen05', context),
+  'qwen3_06b' => appText('model_desc_qwen3', context),
+  'smollm2_17b' => appText('model_desc_smollm17', context),
+  'smollm2_360m' => appText('model_desc_smollm360', context),
+  'tinyllama_11b' => appText('model_desc_tinyllama', context),
+  'qwen25_15b' => appText('model_desc_qwen15', context),
+  'gemma2_2b' => appText('model_desc_gemma2', context),
+  'mistral_7b' => appText('model_desc_mistral', context),
+  _ => model.description,
+};
 
 class _ActionButton extends StatelessWidget {
   const _ActionButton({required this.label, required this.icon, this.onTap, this.enabled = true});

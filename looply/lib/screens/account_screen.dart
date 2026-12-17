@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../auth_service.dart';
 import '../cloud_sync.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../shell/slide_up_push_route.dart';
@@ -31,9 +32,9 @@ class _AccountScreenState extends State<AccountScreen> {
       await BrowseItCloudSync.syncAppBackup();
       if (!mounted) return;
       setState(() => _syncDone = true);
-      _notice('Os dados desta conta foram sincronizados.');
+      _notice(appText('account_sync_success', context));
     } catch (error) {
-      if (mounted) _notice('Falha na sincronização: ${error.toString().replaceFirst('Bad state: ', '')}');
+      if (mounted) _notice(appText('account_sync_error', context).replaceAll('{error}', error.toString().replaceFirst('Bad state: ', '')));
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -46,7 +47,7 @@ class _AccountScreenState extends State<AccountScreen> {
       await authController.signOut();
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (error) {
-      if (mounted) _notice('Não foi possível terminar sessão: $error');
+      if (mounted) _notice(appText('sign_out_error', context).replaceAll('{error}', error.toString()));
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
@@ -75,7 +76,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final photo = user?.photoUrl;
     final name = user?.displayName?.trim().isNotEmpty == true
         ? user!.displayName!
-        : 'Conta Google';
+        : appText('google_account', context);
     return Scaffold(
       backgroundColor: pageBg(context),
       body: SafeArea(child: Column(children: [
@@ -84,7 +85,7 @@ class _AccountScreenState extends State<AccountScreen> {
           child: Row(children: [
             GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon('back', color: mainText(context), size: 24)))),
             const SizedBox(width: 8),
-            Expanded(child: Text('Conta', style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.3))),
+            Expanded(child: Text(appText('account', context), style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.3))),
             GestureDetector(onTap: _reload, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon('refresh', size: 22, color: mutedText(context)))),
           ]),
         ),
@@ -104,16 +105,16 @@ class _AccountScreenState extends State<AccountScreen> {
                   const SizedBox(height: 4),
                   Text(user?.email ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 12)),
                   const SizedBox(height: 8),
-                  Text('Sessão iniciada com Google', style: TextStyle(color: mutedText(context), fontSize: 11, fontWeight: FontWeight.w600)),
+                  Text(appText('google_signed_in', context), style: TextStyle(color: mutedText(context), fontSize: 11, fontWeight: FontWeight.w600)),
                 ])),
               ]),
             ),
             const SizedBox(height: 22),
-            Text('Conta e privacidade', style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
+            Text(appText('account_privacy', context), style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 9),
-            _AccountAction(label: 'Notificações', icon: 'mail', onTap: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const NotificationsScreen()))),
+            _AccountAction(label: appText('notifications', context), icon: 'mail', onTap: () => Navigator.of(context).push<void>(BrowseItSlideUpRoute<void>(builder: (_) => const NotificationsScreen()))),
             const SizedBox(height: 9),
-            _AccountAction(label: _syncing ? 'A sincronizar…' : (_syncDone ? 'Sincronizado' : 'Sincronizar dados da conta'), icon: 'refresh', onTap: _syncing ? null : _sync),
+            _AccountAction(label: _syncing ? appText('account_syncing', context) : (_syncDone ? appText('account_synced', context) : appText('sync_account_data', context)), icon: 'refresh', onTap: _syncing ? null : _sync),
             FutureBuilder<Map<String, dynamic>>(
               future: _monetizationFuture,
               builder: (context, snapshot) {
@@ -126,7 +127,7 @@ class _AccountScreenState extends State<AccountScreen> {
                     child: Row(children: [
                       AppSvgIcon('wallet', color: const Color(0xFF61BD7A), size: 22),
                       const SizedBox(width: 10),
-                      Expanded(child: Text('A tua conta está habilitada para monetização.', style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600))),
+                      Expanded(child: Text(appText('account_monetization', context), style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w600))),
                     ]),
                   ),
                 );
@@ -139,7 +140,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 height: 52,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(border: Border.all(color: const Color(0x66D75A5A)), borderRadius: BorderRadius.circular(16)),
-                child: Text(_signingOut ? 'A terminar sessão…' : 'Terminar sessão', style: const TextStyle(color: Color(0xFFE67878), fontSize: 13.5, fontWeight: FontWeight.w800)),
+                child: Text(_signingOut ? appText('signing_out', context) : appText('sign_out', context), style: const TextStyle(color: Color(0xFFE67878), fontSize: 13.5, fontWeight: FontWeight.w800)),
               ),
             ),
           ],
@@ -202,18 +203,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       Padding(padding: const EdgeInsets.fromLTRB(12, 8, 16, 12), child: Row(children: [
         GestureDetector(onTap: () => Navigator.of(context).maybePop(), child: SizedBox(width: 42, height: 42, child: Center(child: AppSvgIcon('back', color: mainText(context), size: 24)))),
         const SizedBox(width: 8),
-        Expanded(child: Text('Notificações', style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800))),
-        GestureDetector(onTap: _markingAll ? null : _markAll, child: Padding(padding: const EdgeInsets.all(8), child: Text('Ler tudo', style: TextStyle(color: accentColor(context), fontSize: 12, fontWeight: FontWeight.w800)))),
+        Expanded(child: Text(appText('notifications', context), style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w800))),
+        GestureDetector(onTap: _markingAll ? null : _markAll, child: Padding(padding: const EdgeInsets.all(8), child: Text(appText('read_all', context), style: TextStyle(color: accentColor(context), fontSize: 12, fontWeight: FontWeight.w800)))),
       ])),
       Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: _NotificationPills(selected: _unreadOnly, onChanged: (value) => setState(() => _unreadOnly = value))),
       Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) return const Center(child: BrowseItLoader(size: 27));
-          if (snapshot.hasError) return Center(child: Text('Não foi possível carregar as notificações.', style: TextStyle(color: mutedText(context))));
+          if (snapshot.hasError) return Center(child: Text(appText('notification_load_error', context), style: TextStyle(color: mutedText(context))));
           final all = snapshot.data ?? const <Map<String, dynamic>>[];
           final rows = _unreadOnly ? all.where((item) => item['read_at'] == null).toList() : all;
-          if (rows.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [AppSvgIcon('mail', color: mutedText(context), size: 34), const SizedBox(height: 12), Text('A caixa está vazia', style: TextStyle(color: mainText(context), fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text('As mensagens enviadas pela administração aparecem aqui.', textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12))])));
+          if (rows.isEmpty) return Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [AppSvgIcon('mail', color: mutedText(context), size: 34), const SizedBox(height: 12), Text(appText('notifications_empty', context), style: TextStyle(color: mainText(context), fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text(appText('notifications_empty_description', context), textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 12))])));
           return ListView.separated(padding: const EdgeInsets.fromLTRB(14, 0, 14, 25), itemCount: rows.length, separatorBuilder: (_, __) => const SizedBox(height: 8), itemBuilder: (context, index) {
             final item = rows[index];
             final id = item['id']?.toString() ?? '';
@@ -221,7 +222,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             final expanded = _expanded.contains(id);
             final created = item['created_at'] is num ? DateTime.fromMillisecondsSinceEpoch((item['created_at'] as num).toInt() * 1000) : null;
             return GestureDetector(onTap: () => _openMessage(item), child: AnimatedContainer(duration: const Duration(milliseconds: 160), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(17), border: Border.all(color: unread ? accentColor(context).withOpacity(.4) : lineColor(context).withOpacity(.5))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Container(width: 40, height: 40, decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle), child: Center(child: AppSvgIcon('mail', color: unread ? accentColor(context) : mutedText(context), size: 20))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item['title']?.toString() ?? 'Mensagem BrowseIt', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: unread ? FontWeight.w800 : FontWeight.w600)), const SizedBox(height: 4), Text('${item['sender'] ?? 'BrowseIt'} · ${item['category'] ?? 'Geral'} · ${created == null ? 'Recentemente' : _relative(created)}', style: TextStyle(color: mutedText(context), fontSize: 10.5))])), if (unread) Container(width: 8, height: 8, decoration: BoxDecoration(color: accentColor(context), shape: BoxShape.circle))]),
+              Row(children: [Container(width: 40, height: 40, decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle), child: Center(child: AppSvgIcon('mail', color: unread ? accentColor(context) : mutedText(context), size: 20))), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item['title']?.toString() ?? appText('browseit_message', context), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 13.5, fontWeight: unread ? FontWeight.w800 : FontWeight.w600)), const SizedBox(height: 4), Text('${item['sender'] ?? 'BrowseIt'} · ${item['category'] ?? appText('general_category', context)} · ${created == null ? appText('recently', context) : _relative(created)}', style: TextStyle(color: mutedText(context), fontSize: 10.5))])), if (unread) Container(width: 8, height: 8, decoration: BoxDecoration(color: accentColor(context), shape: BoxShape.circle))]),
               if (expanded) ...[const SizedBox(height: 12), Container(height: 1, color: lineColor(context).withOpacity(.5)), const SizedBox(height: 11), Text(item['body']?.toString() ?? '', style: TextStyle(color: mainText(context), fontSize: 13, height: 1.5))],
             ])));
           });
@@ -232,10 +233,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   String _relative(DateTime date) {
     final d = DateTime.now().difference(date.toLocal());
-    if (d.inMinutes < 1) return 'Agora';
-    if (d.inHours < 1) return 'há ${d.inMinutes} min';
-    if (d.inDays < 1) return 'há ${d.inHours} h';
-    if (d.inDays < 7) return 'há ${d.inDays} d';
+    if (d.inMinutes < 1) return appText('now', context);
+    if (d.inHours < 1) return appText('minutes_ago', context).replaceAll('{count}', d.inMinutes.toString());
+    if (d.inDays < 1) return appText('hours_ago', context).replaceAll('{count}', d.inHours.toString());
+    if (d.inDays < 7) return appText('days_ago', context).replaceAll('{count}', d.inDays.toString());
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
   }
 }
@@ -246,8 +247,8 @@ class _NotificationPills extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(99)), child: Row(children: [
-    Expanded(child: _pill(context, 'Todas', false)),
-    Expanded(child: _pill(context, 'Não lidas', true)),
+    Expanded(child: _pill(context, appText('all_notifications', context), false)),
+    Expanded(child: _pill(context, appText('unread_notifications', context), true)),
   ]));
   Widget _pill(BuildContext context, String label, bool value) => GestureDetector(onTap: () => onChanged(value), child: AnimatedContainer(duration: const Duration(milliseconds: 180), height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: selected == value ? settingsCardColor(context) : Colors.transparent, borderRadius: BorderRadius.circular(99)), child: Text(label, style: TextStyle(color: selected == value ? mainText(context) : mutedText(context), fontSize: 12, fontWeight: FontWeight.w700))));
 }

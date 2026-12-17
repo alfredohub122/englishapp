@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../home_appearance_preferences.dart';
+import '../localization.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/m3_switch.dart';
@@ -23,7 +24,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
             onPressed: () => Navigator.of(context).maybePop(),
             icon: AppSvgIcon('back', color: mainText(context)),
           ),
-          title: Text('Aparência', style: TextStyle(color: mainText(context), fontSize: 22, fontWeight: FontWeight.w500)),
+          title: Text(appText('appearance', context), style: TextStyle(color: mainText(context), fontSize: 22, fontWeight: FontWeight.w500)),
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
@@ -31,7 +32,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
               child: Text(
-                'Personalização do início',
+                appText('home_appearance_customization', context),
                 style: TextStyle(color: mutedText(context), fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: .15),
               ),
             ),
@@ -62,10 +63,10 @@ class AppearanceSettingsScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('Mostrar secção de sites', style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
+                              Text(appText('show_sites_section', context), style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 4),
                               Text(
-                                'Oculta ou mostra os atalhos de sites apenas na página principal.',
+                                appText('show_sites_description', context),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.1),

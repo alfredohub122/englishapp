@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/media_library_service.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 
@@ -27,20 +28,20 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
   bool get _video => widget.kind == 'video';
 
   List<(String, String)> get _sortOptions => _audio
-      ? const <(String, String)>[
-          ('recent', 'Mais recentes primeiro'),
-          ('oldest', 'Mais antigos primeiro'),
-          ('name', 'Nome A–Z'),
-          ('artist', 'Artista A–Z'),
-          ('album', 'Álbum A–Z'),
-          ('duration', 'Maior duração'),
+      ? <(String, String)>[
+          ('recent', appText('sort_recent', context)),
+          ('oldest', appText('sort_oldest', context)),
+          ('name', appText('sort_name_az', context)),
+          ('artist', appText('sort_artist_az', context)),
+          ('album', appText('sort_album_az', context)),
+          ('duration', appText('sort_longest', context)),
         ]
-      : const <(String, String)>[
-          ('recent', 'Mais recentes primeiro'),
-          ('oldest', 'Mais antigos primeiro'),
-          ('name', 'Nome A–Z'),
-          ('largest', 'Maior tamanho'),
-          ('smallest', 'Menor tamanho'),
+      : <(String, String)>[
+          ('recent', appText('sort_recent', context)),
+          ('oldest', appText('sort_oldest', context)),
+          ('name', appText('sort_name_az', context)),
+          ('largest', appText('sort_largest', context)),
+          ('smallest', appText('sort_smallest', context)),
         ];
 
   @override
@@ -106,18 +107,18 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
-            tooltip: 'Voltar',
+            tooltip: appText('back_tooltip', context),
             onPressed: () => Navigator.of(context).maybePop(),
             icon: AppSvgIcon('back', color: text, size: 24),
           ),
-          title: Text('Definições de ${widget.title.toLowerCase()}', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)),
+          title: Text('${appText('settings', context)} · ${widget.title.toLowerCase()}', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)),
         ),
         body: _loading
             ? const Center(child: BrowseItLoader(size: 32, strokeWidth: 3))
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                 children: [
-                  _SectionLabel('Ordenação'),
+                  _SectionLabel(appText('sorting', context)),
                   _SettingsCard(
                     children: [
                       for (var i = 0; i < _sortOptions.length; i++) ...[
@@ -132,17 +133,17 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                   ),
                   if (!_audio) ...[
                     const SizedBox(height: 20),
-                    _SectionLabel('Apresentação'),
+                    _SectionLabel(appText('media_display', context)),
                     _SettingsCard(
                       children: [
-                        _TextChoiceRow(title: 'Duas colunas', selected: _gridColumns == 2, onTap: () => _setGridColumns(2)),
+                        _TextChoiceRow(title: appText('columns_two', context), selected: _gridColumns == 2, onTap: () => _setGridColumns(2)),
                         Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
-                        _TextChoiceRow(title: 'Três colunas', selected: _gridColumns == 3, onTap: () => _setGridColumns(3)),
+                        _TextChoiceRow(title: appText('columns_three', context), selected: _gridColumns == 3, onTap: () => _setGridColumns(3)),
                         if (_video) ...[
                           Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
                           SwitchListTile.adaptive(
                             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                            title: Text('Mostrar nome dos vídeos', style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w500)),
+                            title: Text(appText('show_video_file_names', context), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w500)),
                             value: _showVideoNames,
                             onChanged: _setVideoNames,
                           ),
@@ -152,13 +153,13 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                   ],
                   if (_audio) ...[
                     const SizedBox(height: 20),
-                    _SectionLabel('Reprodução'),
+                    _SectionLabel(appText('playback_settings', context)),
                     _SettingsCard(
                       children: [
                         SwitchListTile.adaptive(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                          title: Text('Mostrar mini leitor', style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w500)),
-                          subtitle: Text('Mantém os controlos da música visíveis na biblioteca.', style: TextStyle(color: muted, fontSize: 11.5)),
+                          title: Text(appText('show_mini_player', context), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w500)),
+                          subtitle: Text(appText('show_mini_player_description', context), style: TextStyle(color: muted, fontSize: 11.5)),
                           value: _miniPlayer,
                           onChanged: _setMiniPlayer,
                         ),

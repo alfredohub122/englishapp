@@ -41,6 +41,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   bool _loading = true;
   bool _failed = false;
   bool _loadMoreScheduled = false;
+  StreamSubscription<List<NewsArticle>>? _feedUpdateSubscription;
   int _visibleCount = 12;
   String _category = 'Para si';
   List<NewsArticle>? _cachedSourceArticles;
@@ -118,6 +119,14 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   @override
   void initState() {
     super.initState();
+    _feedUpdateSubscription = NewsService.feedUpdates.listen((articles) {
+      if (!mounted) return;
+      setState(() {
+        _articles = articles;
+        _loading = false;
+        _failed = articles.isEmpty;
+      });
+    });
     _load();
   }
 
@@ -126,6 +135,8 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       final offline = await NewsService.loadOfflineFeed();
       if (!mounted) return;
       if (offline.isNotEmpty) {
+        // The previously saved feed is rendered before any network request.
+        // The live refresh below updates it when the Worker responds.
         setState(() {
           _articles = offline;
           _loading = false;
@@ -169,6 +180,12 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
         });
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _feedUpdateSubscription?.cancel();
+    super.dispose();
   }
 
   void _dismissArticle(NewsArticle article) {
@@ -749,7 +766,7 @@ class _NewsTileState extends State<_NewsTile> {
           const SizedBox(width: 2),
           Semantics(
             button: true,
-            label: 'Remover notícia',
+            label: appText('remove_news', context),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.onDismiss,
@@ -1000,7 +1017,8 @@ class _NewsTileState extends State<_NewsTile> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.article.title.trim();
+    final rawTitle = widget.article.title.trim();
+    final title = rawTitle.isEmpty ? appText('untitled_news', context) : rawTitle;
     final images = _images;
 
     return LayoutBuilder(

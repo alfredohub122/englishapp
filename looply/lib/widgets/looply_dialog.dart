@@ -24,7 +24,7 @@ Future<T?> showLooplyDialog<T>({
 }) {
   return showModalBottomSheet<T>(
     context: context,
-    useRootNavigator: false,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     enableDrag: true,
@@ -50,7 +50,7 @@ Future<T?> showLooplyDialog<T>({
           elevation: 0,
           shape: RoundedRectangleBorder(
             side: BorderSide(color: lineColor(sheetContext).withOpacity(.65), width: .8),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
           ),
           clipBehavior: Clip.antiAlias,
           child: SafeArea(
@@ -111,7 +111,7 @@ Future<T?> showLooplyDialog<T>({
                         for (final action in actions)
                           _DialogActionButton<T>(
                             action: action,
-                            onPressed: () => Navigator.of(sheetContext, rootNavigator: true).pop(action.value),
+                            onPressed: () => Navigator.of(sheetContext).pop(action.value),
                           ),
                       ],
                     ),
@@ -200,7 +200,7 @@ class _LooplyPromptComposerState extends State<LooplyPromptComposer> {
       constraints: const BoxConstraints(maxWidth: 480),
       decoration: BoxDecoration(
         color: panelColor(context),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(26),
         border: Border.all(color: lineColor(context), width: 1.5),
       ),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -278,7 +278,7 @@ class BrowseItModalSurface extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           side: BorderSide(color: lineColor(context).withOpacity(.65), width: .8),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         ),
         clipBehavior: Clip.antiAlias,
         child: content,
@@ -338,9 +338,9 @@ class LooplyFloatingModalFrame extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             border: Border.all(color: lineColor(context).withOpacity(.65), width: .8),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
           ),
-          child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(13)), child: child),
+          child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(30)), child: child),
         ),
       );
 }
@@ -363,7 +363,7 @@ class _LooplyModalSystemBarState extends State<LooplyModalSystemBar> {
   SystemUiOverlayStyle _styleFor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-      statusBarColor: Colors.transparent,
+      statusBarColor: widget.navigationBarColor ?? popupSurfaceColor(context),
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: widget.navigationBarColor ?? popupSurfaceColor(context),

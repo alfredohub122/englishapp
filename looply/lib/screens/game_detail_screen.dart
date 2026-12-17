@@ -12,6 +12,7 @@ import '../widgets/looply_popup.dart';
 import '../widgets/looply_loader.dart';
 
 import 'package:flutter/material.dart' as flutter_material show SnackBar;
+import '../localization.dart';
 const MethodChannel _nativeGameChannel = MethodChannel('looply/native_ui');
 
 class GameDetailScreen extends StatefulWidget {
@@ -59,7 +60,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       if (!mounted) return;
       setState(() { _installed = installed; _downloading = false; _downloadProgress = 1; });
       showBrowseItSnackbar(context, 
-        flutter_material.SnackBar(content: Text('${game.name} foi guardado para jogar offline.')),
+        flutter_material.SnackBar(content: Text(appText('game_offline_saved', context).replaceAll('{name}', game.name))),
       );
     } catch (error) {
       if (!mounted) return;
@@ -70,7 +71,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
   Future<void> _playOnline() async {
     final url = game.onlineUrl;
     if (url.isEmpty) {
-      _showMessage('Este jogo ainda não tem uma versão online publicada.');
+      _showMessage(appText('game_online_unavailable', context));
       return;
     }
     await _openNativeGame(<String, Object?>{
@@ -88,7 +89,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     if (installed == null) return;
     try {
       final htmlFile = File(installed.entryPath);
-      if (!await htmlFile.exists()) throw FileSystemException('O ficheiro principal do jogo não existe.');
+      if (!await htmlFile.exists()) throw FileSystemException(appText('game_entry_missing', context));
       final html = await htmlFile.readAsString();
       await _openNativeGame(<String, Object?>{
         'launchType': 'html',
@@ -100,7 +101,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
       });
       activityController.log(ActivityKind.game, game.name, 'offline://${game.id}');
     } catch (error) {
-      _showMessage('Não foi possível iniciar o jogo offline: $error');
+      _showMessage(appText('game_offline_start_failed', context).replaceAll('{error}', error.toString()));
     }
   }
 
@@ -110,9 +111,9 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     try {
       await _nativeGameChannel.invokeMethod<bool>('openGame', arguments);
     } on PlatformException catch (error) {
-      _showMessage(error.message ?? 'Não foi possível abrir o jogo.');
+      _showMessage(error.message ?? appText('game_open_failed', context));
     } on MissingPluginException {
-      _showMessage('O módulo nativo de jogos não está disponível nesta versão.');
+      _showMessage(appText('native_games_missing', context));
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -141,15 +142,15 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
         scrolledUnderElevation: 0,
         leading: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: const AppMaterialIcon(AppIcons.arrowLeft)),
         actions: [
-          IconButton(onPressed: () => _showMessage('A lista de desejos estará disponível numa atualização futura.'), icon: const AppMaterialIcon(AppIcons.bookmarkSimple)),
+          IconButton(onPressed: () => _showMessage(appText('game_wishlist_future', context)), icon: const AppMaterialIcon(AppIcons.bookmarkSimple)),
           LooplyPopupMenuButton<String>(
             actions: <LooplyPopupAction<String>>[
-              LooplyPopupAction(value: 'share', icon: AppIcons.share, label: 'Partilhar'),
-              LooplyPopupAction(value: 'refresh', icon: AppIcons.arrowClockwise, label: 'Verificar instalação'),
+              LooplyPopupAction(value: 'share', icon: AppIcons.share, label: appText('share_action', context)),
+              LooplyPopupAction(value: 'refresh', icon: AppIcons.arrowClockwise, label: appText('verify_installation', context)),
             ],
             onSelected: (value) {
               if (value == 'refresh') _checkInstalled();
-              if (value == 'share') _showMessage('Partilha de jogos estará disponível numa atualização futura.');
+              if (value == 'share') _showMessage(appText('game_share_future', context));
             },
           ),
           const SizedBox(width: 6),
@@ -172,7 +173,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                   ],
                   if (game.premium) ...[
                     const SizedBox(height: 5),
-                    Text('Conteúdo premium', style: TextStyle(color: muted, fontSize: 13)),
+                    Text(appText('premium_content', context), style: TextStyle(color: muted, fontSize: 13)),
                   ],
                 ])),
               ]),
@@ -199,11 +200,11 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                           ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                               const BrowseItLoader(size: 18, strokeWidth: 2, color: Colors.white),
                               const SizedBox(width: 11),
-                              Text('A descarregar ${(_downloadProgress * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              Text(appText('download_progress', context).replaceAll('{percent}', (_downloadProgress * 100).round().toString()), style: const TextStyle(fontWeight: FontWeight.w700)),
                             ])
                           : _checkingInstall
                               ? const BrowseItLoader(size: 20, strokeWidth: 2, color: Colors.white)
-                              : Text(_installed == null ? 'Baixar para jogar offline' : 'Jogar offline', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                              : Text(_installed == null ? appText('download_play_offline', context) : appText('play_offline', context), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     ),
                   )
                 else if (game.onlineUrl.isNotEmpty)
@@ -212,7 +213,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                     child: FilledButton.icon(
                       onPressed: _opening ? null : _playOnline,
                       icon: const AppMaterialIcon(AppIcons.playCircle, size: 21),
-                      label: const Text('Jogar online', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      label: Text(appText('play_online', context), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                       style: FilledButton.styleFrom(backgroundColor: accentColor(context), foregroundColor: Colors.white, shape: const StadiumBorder()),
                     ),
                   ),
@@ -225,7 +226,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
                   SizedBox(height: 52, child: OutlinedButton.icon(
                     onPressed: _opening ? null : _playOnline,
                     icon: const AppMaterialIcon(AppIcons.playCircle, size: 21),
-                    label: const Text('Jogar online', style: TextStyle(fontWeight: FontWeight.w700)),
+                    label: Text(appText('play_online', context), style: const TextStyle(fontWeight: FontWeight.w700)),
                     style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: BorderSide(color: lineColor(context))),
                   )),
                 ],
@@ -237,7 +238,7 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
             ),
           ),
           if (game.screenshots.isNotEmpty) ...[
-            SliverPadding(padding: const EdgeInsets.fromLTRB(22, 30, 22, 12), sliver: SliverToBoxAdapter(child: Text('Pré-visualizações', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)))),
+            SliverPadding(padding: const EdgeInsets.fromLTRB(22, 30, 22, 12), sliver: SliverToBoxAdapter(child: Text(appText('previews', context), style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)))),
             SliverToBoxAdapter(
               child: SizedBox(height: 202, child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -258,12 +259,12 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
             padding: const EdgeInsets.fromLTRB(22, 30, 22, 36),
             sliver: SliverToBoxAdapter(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Acerca deste jogo', style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700)),
+                Text(appText('about_game', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 11),
                 Text(game.longDescription.isNotEmpty ? game.longDescription : game.description, style: TextStyle(color: muted, fontSize: 15, height: 1.55)),
                 if (game.features.isNotEmpty) ...[
                   const SizedBox(height: 22),
-                  Text('Destaques', style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w700)),
+                  Text(appText('highlights', context), style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   for (final feature in game.features) Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [AppMaterialIcon(AppIcons.checkCircle, size: 19, color: accentColor(context)), const SizedBox(width: 9), Expanded(child: Text(feature, style: TextStyle(color: muted, fontSize: 14, height: 1.35)))])),
                 ],
@@ -282,10 +283,10 @@ class _GameFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final facts = <Widget>[];
-    if (game.rating > 0) facts.add(_FactColumn(value: game.rating.toStringAsFixed(1), label: 'Avaliação', icon: AppIcons.star));
-    if (game.ratingsCount > 0) facts.add(_FactColumn(value: _formatCount(game.ratingsCount), label: 'Avaliações'));
-    if (game.ageRating.isNotEmpty) facts.add(_FactColumn(value: game.ageRating, label: 'Classificação'));
-    if (formatCatalogSize(game.sizeBytes).isNotEmpty) facts.add(_FactColumn(value: formatCatalogSize(game.sizeBytes), label: 'Tamanho'));
+    if (game.rating > 0) facts.add(_FactColumn(value: game.rating.toStringAsFixed(1), label: appText('rating', context), icon: AppIcons.star));
+    if (game.ratingsCount > 0) facts.add(_FactColumn(value: _formatCount(game.ratingsCount), label: appText('ratings', context)));
+    if (game.ageRating.isNotEmpty) facts.add(_FactColumn(value: game.ageRating, label: appText('age_rating', context)));
+    if (formatCatalogSize(game.sizeBytes).isNotEmpty) facts.add(_FactColumn(value: formatCatalogSize(game.sizeBytes), label: appText('game_size', context)));
     if (facts.isEmpty) return const SizedBox.shrink();
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (var i = 0; i < facts.length; i++) ...[

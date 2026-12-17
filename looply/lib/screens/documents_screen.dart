@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/browseit_snackbar.dart';
 import '../services/media_library_service.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
 import '../widgets/library_search_field.dart';
@@ -93,10 +94,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       setState(() { _nativeLibraryAvailable = false; _loading = false; _loadingMore = false; });
     } on PlatformException catch (error) {
       if (!mounted) return;
-      setState(() { _error = error.message ?? 'Não foi possível consultar os documentos.'; _loading = false; _loadingMore = false; });
+      setState(() { _error = error.message ?? appText('documents_query_failed', context); _loading = false; _loadingMore = false; });
     } catch (error) {
       if (!mounted) return;
-      setState(() { _error = 'Erro ao consultar documentos: $error'; _loading = false; _loadingMore = false; });
+      setState(() { _error = appText('documents_query_error', context).replaceAll('{error}', error.toString()); _loading = false; _loadingMore = false; });
     }
   }
 
@@ -118,9 +119,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       }
       setState(() {});
     } on PlatformException catch (error) {
-      _message(error.message ?? 'Não foi possível abrir o seletor de documentos.');
+      _message(error.message ?? appText('documents_select_failed', context));
     } catch (error) {
-      _message('Erro ao selecionar documentos: $error');
+      _message(appText('documents_select_error', context).replaceAll('{error}', error.toString()));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -132,7 +133,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       <String, Object?>{'uri': uri},
     );
     if (opened != true) {
-      throw PlatformException(code: 'html_open_failed', message: 'Não foi possível abrir este ficheiro HTML no BrowseIt.');
+      throw PlatformException(code: 'html_open_failed', message: appText('document_open_failed', context));
     }
   }
 
@@ -148,9 +149,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       }
       await MediaLibraryService.openDocument(entry);
     } on PlatformException catch (error) {
-      _message(error.message ?? 'Não foi possível abrir este documento.');
+      _message(error.message ?? appText('document_open_failed', context));
     } catch (error) {
-      _message('Erro ao abrir documento: $error');
+      _message(appText('document_open_error', context).replaceAll('{error}', error.toString()));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -198,7 +199,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Future<void> _openSelected(PlatformFile file) async {
     final path = file.path;
     if (_busy || path == null || path.isEmpty) {
-      _message('O Android não devolveu um caminho local para este ficheiro.');
+      _message(appText('documents_path_unavailable', context));
       return;
     }
     setState(() => _busy = true);
@@ -210,9 +211,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         await MediaLibraryService.openPath(path, name: file.name, mimeType: _mimeFor(file));
       }
     } on PlatformException catch (error) {
-      _message(error.message ?? 'Não foi possível abrir este documento.');
+      _message(error.message ?? appText('document_open_failed', context));
     } catch (error) {
-      _message('Erro ao abrir documento: $error');
+      _message(appText('document_open_error', context).replaceAll('{error}', error.toString()));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -223,7 +224,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   String _sizeLabel(int bytes) {
-    if (bytes <= 0) return 'Tamanho indisponível';
+    if (bytes <= 0) return appText('file_size_unavailable', context);
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -261,7 +262,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(17, 13, 17, 9),
             child: Row(children: [
-              Expanded(child: Text('Documentos', style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+              Expanded(child: Text(appText('documents', context), style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
               GestureDetector(
                 onTap: () {
                   setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchController.clear(); });
@@ -290,7 +291,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             child: LibrarySearchField(
               controller: _searchController,
               focusNode: _searchFocus,
-              hintText: 'Pesquisar documentos',
+              hintText: appText('search_documents', context),
               height: 40,
               onBack: () {
                 _searchController.clear();
@@ -308,7 +309,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   AppSvgIcon('info', color: muted, size: 19),
                   const SizedBox(width: 9),
-                  Expanded(child: Text('Na primeira utilização, escolhe a pasta do armazenamento interno. O BrowseIt lista os documentos dessa pasta e das subpastas autorizadas.', style: TextStyle(color: muted, fontSize: 11.5, height: 1.4))),
+                  Expanded(child: Text(appText('documents_first_use_hint', context), style: TextStyle(color: muted, fontSize: 11.5, height: 1.4))),
                 ]),
               ),
             ),
@@ -324,19 +325,19 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       : _error != null
                           ? _DocumentsEmptyState(
                               icon: 'document-text',
-                              title: 'Não foi possível carregar',
+                              title: appText('documents_load_failed', context),
                               subtitle: _error!,
-                              action: 'Tentar novamente',
+                              action: appText('retry', context),
                               onAction: () => _loadDocuments(refresh: true),
                             )
                           : isEmpty
                               ? _DocumentsEmptyState(
                                   icon: 'folder-open',
-                                  title: normalized.isEmpty ? 'Ainda não há documentos' : 'Nenhum resultado',
+                                  title: normalized.isEmpty ? appText('no_documents_yet', context) : appText('no_results', context),
                                   subtitle: normalized.isEmpty
-                                      ? 'Os documentos compatíveis do telemóvel aparecerão aqui automaticamente.'
-                                      : 'Experimenta outro termo de pesquisa.',
-                                  action: 'Atualizar',
+                                      ? appText('documents_on_phone_appear', context)
+                                      : appText('try_another_search', context),
+                                  action: appText('reload', context),
                                   onAction: () => _loadDocuments(refresh: true),
                                 )
                               : ListView.separated(
@@ -360,7 +361,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                       if (remaining == 0) {
                                         return Padding(
                                           padding: const EdgeInsets.fromLTRB(1, 14, 1, 7),
-                                          child: Text('Selecionados recentemente', style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
+                                          child: Text(appText('selected_recently', context), style: TextStyle(color: text, fontSize: 15, fontWeight: FontWeight.w800)),
                                         );
                                       }
                                       remaining -= 1;
@@ -380,7 +381,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                     }
                                     if (_loadingMore) remaining -= 1;
                                     if (!_hasMoreDocuments && docs.isNotEmpty && remaining == 0) {
-                                      return Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Center(child: Text('Fim da lista', style: TextStyle(color: muted, fontSize: 11))));
+                                      return Padding(padding: const EdgeInsets.only(top: 14, bottom: 4), child: Center(child: Text(appText('end_of_list', context), style: TextStyle(color: muted, fontSize: 11))));
                                     }
                                     return const SizedBox.shrink();
                                   },

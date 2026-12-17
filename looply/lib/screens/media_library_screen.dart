@@ -14,6 +14,7 @@ import '../widgets/browseit_snackbar.dart';
 import '../services/media_library_service.dart';
 import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
+import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../widgets/looply_dialog.dart';
@@ -155,7 +156,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
       if (!mounted) return;
       await showMusicPlayerModal(context, track: entry, queue: activeQueue);
     } catch (error) {
-      _message('Não foi possível reproduzir esta música: $error');
+      _message(appText('track_play_failed', context).replaceAll('{error}', error.toString()));
     }
   }
 
@@ -163,7 +164,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     try {
       await MediaLibraryService.open(entry);
     } catch (error) {
-      _message('Não foi possível abrir o ficheiro: $error');
+      _message(appText('file_open_failed', context));
     }
   }
 
@@ -189,9 +190,9 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     final body = _loading
         ? const Center(child: BrowseItLoader(size: 32, strokeWidth: 3))
         : _error != null
-            ? _EmptyState(icon: _glyph, title: 'Não foi possível carregar', subtitle: _error!, action: 'Tentar novamente', onAction: _load)
+            ? _EmptyState(icon: _glyph, title: appText('media_load_failed', context), subtitle: _error!, action: appText('retry', context), onAction: _load)
             : items.isEmpty
-                ? _EmptyState(icon: _glyph, title: _query.isEmpty ? 'Ainda não há ficheiros' : 'Nenhum resultado', subtitle: _query.isEmpty ? 'Os ficheiros compatíveis do telemóvel aparecerão aqui.' : 'Experimenta outro termo de pesquisa.', action: 'Atualizar', onAction: _load)
+                ? _EmptyState(icon: _glyph, title: _query.isEmpty ? appText('no_media_files', context) : appText('no_search_results', context), subtitle: _query.isEmpty ? appText('compatible_media_files', context) : appText('try_other_term', context), action: appText('reload', context), onAction: _load)
                 : _buildLibraryBody(context, items);
 
     return Scaffold(
@@ -208,7 +209,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(17, 13, 17, 9),
               child: Row(children: [
-                Expanded(child: Text(_isAudio ? 'Biblioteca' : widget.title, style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
+                Expanded(child: Text(_isAudio ? appText('library', context) : widget.title, style: TextStyle(color: text, fontSize: 27, fontWeight: FontWeight.w700, letterSpacing: -.5))),
                 GestureDetector(onTap: () { setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _search.clear(); }); if (_searchVisible) FocusScope.of(context).requestFocus(_searchFocus); }, child: Padding(padding: const EdgeInsets.all(8), child: AppSvgIcon(_searchVisible ? 'close' : 'search', color: text, size: 23))),
                 Container(
                   decoration: BoxDecoration(border: Border.all(color: lineColor(context).withOpacity(.65)), borderRadius: BorderRadius.circular(24)),
@@ -226,7 +227,7 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
               child: LibrarySearchField(
                 controller: _search,
                 focusNode: _searchFocus,
-                hintText: 'Pesquisar ${widget.title.toLowerCase()}',
+                hintText: '${appText('search_action', context)} ${widget.title.toLowerCase()}',
                 height: 40,
                 onBack: () {
                   _search.clear();
@@ -238,12 +239,12 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
             if (_isAudio) Padding(
               padding: const EdgeInsets.fromLTRB(19, 2, 19, 8),
               child: Row(children: [
-                GestureDetector(onTap: _shuffleAll, child: Row(children: [AppSvgIcon('list', size: 18, color: muted), const SizedBox(width: 8), Text('Embaralhar tudo', style: TextStyle(color: muted, fontSize: 13))])),
+                GestureDetector(onTap: _shuffleAll, child: Row(children: [AppSvgIcon('list', size: 18, color: muted), const SizedBox(width: 8), Text(appText('shuffle_all', context), style: TextStyle(color: muted, fontSize: 13))])),
                 const Spacer(),
                 LooplyPopupMenuButton<String>(
-                  actions: _musicFilterActions,
+                  actions: _musicFilterActions(context),
                   onSelected: _selectMusicFilter,
-                  tooltip: 'Filtrar músicas',
+                  tooltip: appText('filter_music', context),
                   svgIcon: 'list-select',
                   iconColor: muted,
                   menuWidth: 218,
@@ -272,12 +273,12 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
     await _play(shuffled.first, queue: shuffled);
   }
 
-  List<LooplyPopupAction<String>> get _musicFilterActions => const <LooplyPopupAction<String>>[
-        LooplyPopupAction(value: 'all', label: 'Todas as músicas'),
-        LooplyPopupAction(value: 'artwork', label: 'Com capa'),
-        LooplyPopupAction(value: 'no_artwork', label: 'Sem capa'),
-        LooplyPopupAction(value: 'short', label: 'Menos de 5 minutos'),
-        LooplyPopupAction(value: 'long', label: '5 minutos ou mais'),
+  List<LooplyPopupAction<String>> _musicFilterActions(BuildContext context) => <LooplyPopupAction<String>>[
+        LooplyPopupAction(value: 'all', label: appText('all_music', context)),
+        LooplyPopupAction(value: 'artwork', label: appText('with_cover', context)),
+        LooplyPopupAction(value: 'no_artwork', label: appText('without_cover', context)),
+        LooplyPopupAction(value: 'short', label: appText('less_than_5_min', context)),
+        LooplyPopupAction(value: 'long', label: appText('five_min_or_more', context)),
       ];
 
   Future<void> _selectMusicFilter(String value) async {
@@ -318,13 +319,13 @@ class _MediaLibraryScreenState extends State<MediaLibraryScreen> {
 
   Widget _buildLibraryBody(BuildContext context, List<MediaFileEntry> items) {
     if (_isAudio && _tab == 1) {
-      return const _EmptyState(icon: 'queue', title: 'Sem listas de reprodução', subtitle: 'As tuas listas aparecerão aqui quando forem criadas.', action: 'Voltar às músicas', onAction: _noop);
+      return _EmptyState(icon: 'queue', title: appText('no_playlists', context), subtitle: appText('playlists_placeholder', context), action: appText('back_to_music', context), onAction: _noop);
     }
     if (_isAudio && _tab == 2) {
-      return _groupList(_groups((item) => item.album), 'Pasta / álbum');
+      return _groupList(_groups((item) => item.album), appText('media_tab_folders', context));
     }
     if (_isAudio && _tab == 3) {
-      return _groupList(_groups((item) => item.album), 'Álbum');
+      return _groupList(_groups((item) => item.album), appText('media_tab_albums', context));
     }
     if (!_isAudio && (widget.kind == 'video' || widget.kind == 'image')) {
       return MasonryGridView.count(
@@ -432,9 +433,9 @@ class _MusicTabs extends StatelessWidget {
   const _MusicTabs({required this.selected, required this.onSelect});
   final int selected;
   final ValueChanged<int> onSelect;
-  static const labels = ['Músicas', 'Listas de reprodução', 'Pastas', 'Álbuns'];
+  static List<String> labels(BuildContext context) => [appText('music', context), appText('media_tab_playlists', context), appText('media_tab_folders', context), appText('media_tab_albums', context)];
   @override
-  Widget build(BuildContext context) => SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (var i = 0; i < labels.length; i++) GestureDetector(onTap: () => onSelect(i), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [Text(labels[i], style: TextStyle(color: selected == i ? mainText(context) : mutedText(context), fontSize: 14, fontWeight: selected == i ? FontWeight.w700 : FontWeight.w400)), const SizedBox(height: 8), Container(width: labels[i].length * 7.0, height: 3, decoration: BoxDecoration(color: selected == i ? const Color(0xFFE85A68) : Colors.transparent, borderRadius: BorderRadius.circular(99)))])))]));
+  Widget build(BuildContext context) => SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [for (var i = 0; i < labels(context).length; i++) GestureDetector(onTap: () => onSelect(i), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [Text(labels(context)[i], style: TextStyle(color: selected == i ? mainText(context) : mutedText(context), fontSize: 14, fontWeight: selected == i ? FontWeight.w700 : FontWeight.w400)), const SizedBox(height: 8), Container(width: labels(context)[i].length * 7.0, height: 3, decoration: BoxDecoration(color: selected == i ? const Color(0xFFE85A68) : Colors.transparent, borderRadius: BorderRadius.circular(99)))])))]));
 }
 
 
@@ -540,7 +541,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       await _loadDominantColor(entry.artwork);
       await _loadFavorite();
     } catch (error) {
-      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text('Não foi possível reproduzir esta faixa: $error')));
+      if (mounted) showBrowseItSnackbar(context, flutter_material.SnackBar(content: Text(appText('track_play_failed', context).replaceAll('{error}', error.toString()))));
     }
   }
 
@@ -564,7 +565,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
             child: Column(children: [
               const SizedBox(height: 11),
               Container(width: 36, height: 4, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(2))),
-              Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 12), child: Row(children: [const Expanded(child: Text('Fila de reprodução', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), Text('${widget.queue.length}', style: const TextStyle(color: Colors.white70, fontSize: 12))])),
+              Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 12), child: Row(children: [Expanded(child: Text(appText('playback_queue', context), style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), Text('${widget.queue.length}', style: const TextStyle(color: Colors.white70, fontSize: 12))])),
               Expanded(
                 child: ListView.builder(
                   itemCount: widget.queue.length,
@@ -635,10 +636,10 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       final title = Uri.encodeComponent(_track.title.trim());
       final uri = Uri.parse('https://api.lyrics.ovh/v1/$artist/$title');
       final response = await http.get(uri, headers: const {'Accept': 'application/json'}).timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw StateError('Letra indisponível para esta música.');
+      if (response.statusCode != 200) throw StateError(appText('lyrics_not_available', context));
       final decoded = jsonDecode(response.body);
       final lyrics = decoded is Map ? decoded['lyrics']?.toString().trim() ?? '' : '';
-      if (lyrics.isEmpty) throw StateError('A API não encontrou a letra desta música.');
+      if (lyrics.isEmpty) throw StateError(appText('lyrics_not_found', context));
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
@@ -660,13 +661,13 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Center(child: Container(width: 34, height: 4, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(99)))),
                   const SizedBox(height: 15),
-                  Row(children: [Expanded(child: Text('Letra da música', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Navigator.pop(sheetContext), child: const Padding(padding: EdgeInsets.all(4), child: AppSvgIcon('close', color: Colors.white, size: 24)))]),
+                  Row(children: [Expanded(child: Text(appText('lyrics_title', context), style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))), GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Navigator.pop(sheetContext), child: const Padding(padding: EdgeInsets.all(4), child: AppSvgIcon('close', color: Colors.white, size: 24)))]),
                   const SizedBox(height: 5),
                   Text('${_track.title} · ${_track.artist}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   const SizedBox(height: 15),
                   Expanded(child: SingleChildScrollView(child: SelectableText(lyrics, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.65)))),
                   const SizedBox(height: 8),
-                  const Text('Letra fornecida por lyrics.ovh', style: TextStyle(color: Colors.white54, fontSize: 10)),
+                  Text(appText('lyrics_provided_by', sheetContext), style: TextStyle(color: Colors.white54, fontSize: 10)),
                 ]),
               ),
             ),
@@ -721,7 +722,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
       child: Scaffold(
       backgroundColor: _playerColor,
       body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 14, 22, 20), child: Column(children: [
-        Row(children: [GestureDetector(onTap: () => Navigator.of(context).pop(), child: const AppSvgIcon('chevron-down', color: Colors.white, size: 26)), const Spacer(), const Text('A reproduzir', style: TextStyle(color: Colors.white70, fontSize: 14)), const Spacer(), const SizedBox(width: 26)]),
+        Row(children: [GestureDetector(onTap: () => Navigator.of(context).pop(), child: const AppSvgIcon('chevron-down', color: Colors.white, size: 26)), const Spacer(), Text(appText('now_playing', context), style: TextStyle(color: Colors.white70, fontSize: 14)), const Spacer(), const SizedBox(width: 26)]),
         const Spacer(),
         ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: double.infinity, constraints: const BoxConstraints(maxWidth: 410), height: (MediaQuery.sizeOf(context).height * .33).clamp(175.0, 330.0).toDouble(), color: _playerColor.withOpacity(.72), child: _track.artwork != null ? Image.memory(_track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: AppSvgIcon('music', color: Colors.white, size: 112))) : const Center(child: AppSvgIcon('music', color: Colors.white, size: 112)))),
         const SizedBox(height: 31),
@@ -734,7 +735,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
           const SizedBox(width: 18),
           GestureDetector(onTap: _loadingLyrics ? null : _showLyrics, child: _loadingLyrics ? const SizedBox(width: 22, height: 22, child: BrowseItLoader(size: 22, strokeWidth: 2, color: Colors.white)) : const AppSvgIcon('lyrics', color: Colors.white, size: 24)),
           const Spacer(),
-          GestureDetector(onTap: _showQueue, child: const Row(children: [Text('Fila', style: TextStyle(color: Colors.white, fontSize: 13)), SizedBox(width: 6), AppSvgIcon('queue', color: Colors.white, size: 22)])),
+          GestureDetector(onTap: _showQueue, child: Row(children: [Text(appText('queue_short', context), style: const TextStyle(color: Colors.white, fontSize: 13)), const SizedBox(width: 6), const AppSvgIcon('queue', color: Colors.white, size: 22)])),
         ]),
         Slider(value: _duration <= 0 ? 0 : _position.clamp(0, _duration).toDouble(), min: 0, max: (_duration > 0 ? _duration : 1).toDouble(), activeColor: Colors.white, inactiveColor: Colors.white30, onChangeStart: (_) => setState(() => _dragging = true), onChanged: (value) => setState(() => _position = value.round()), onChangeEnd: (value) { MediaLibraryService.seekTo(value.round()); setState(() => _dragging = false); }),
         Row(children: [Text(_time(_position), style: const TextStyle(color: Colors.white70, fontSize: 12)), const Spacer(), Text(_time(_duration), style: const TextStyle(color: Colors.white70, fontSize: 12))]),

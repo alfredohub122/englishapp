@@ -506,16 +506,50 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           child: Divider(height: 1, thickness: .7, color: divider.withOpacity(.55)),
         ),
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(18, 22, 18, 26),
-        children: [
+      body: LayoutBuilder(
+        builder: (_, constraints) {
+          final contentWidth = constraints.maxWidth.clamp(0.0, 720.0).toDouble();
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: SizedBox(
+                  width: contentWidth,
+                  child: ListView(
+                    controller: _scrollController,
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(18, 22, 18, 126),
+                    children: [
+
+          Builder(builder: (_) {
+            final publisherName = article.publisher.trim().isEmpty ? 'BrowseIt News' : article.publisher.trim();
+            final avatarUrl = article.authorAvatarUrl?.trim() ?? '';
+            return Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: pill,
+                  foregroundImage: avatarUrl.startsWith('http') ? NetworkImage(avatarUrl) : null,
+                  child: avatarUrl.startsWith('http') ? null : Text(
+                    publisherName.isNotEmpty ? publisherName.substring(0, 1).toUpperCase() : 'B',
+                    style: TextStyle(color: text, fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    publisherName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: text, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            );
+          }),
+          const SizedBox(height: 17),
           Text(
-            article.title,
+            article.title.trim().isEmpty ? appText('untitled_news', context) : article.title,
             style: TextStyle(color: text, fontSize: 22, height: 1.31, fontWeight: FontWeight.w700, letterSpacing: -.55),
           ),
           if (_loadingBody && article.content.trim().length < 240 && !article.url.startsWith('browseit://local-news/')) ...[
@@ -599,9 +633,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             spacing: 8,
             runSpacing: 3,
             children: [
-              Text(article.publisher.trim().isEmpty ? 'BrowseIt News' : article.publisher.trim(),
-                  style: TextStyle(color: muted.withOpacity(.96), fontSize: 13, fontWeight: FontWeight.w400)),
-              Text('·', style: TextStyle(color: muted, fontSize: 13)),
               Text(dateLabel, style: TextStyle(color: muted, fontSize: 13)),
               Text('·', style: TextStyle(color: muted, fontSize: 13)),
               Text('$_views $viewLabel', style: TextStyle(color: muted, fontSize: 13)),
@@ -628,24 +659,34 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           Divider(height: 28, thickness: .8, color: divider.withOpacity(.75)),
           const SizedBox(height: 3),
           _commentsSection(context, text, muted, surface),
-        ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: _CommentComposer(
-        controller: _commentController,
-        focusNode: _commentFocusNode,
-        focused: _commentFocused,
-        saving: _savingComment,
-        onChanged: () => setState(() {}),
-        onSubmit: _postComment,
+        
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _CommentComposer(
+                  controller: _commentController,
+                  focusNode: _commentFocusNode,
+                  focused: _commentFocused,
+                  saving: _savingComment,
+                  onChanged: () => setState(() {}),
+                  onSubmit: _postComment,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 /// Campo inferior igual ao HTML: 86%/48px em repouso, 93%/52px focado.
-/// O Scaffold desloca o bottomNavigationBar para cima do teclado automaticamente.
+/// O compositor é ancorado ao fundo do corpo e acompanha o teclado automaticamente.
 class _CommentComposer extends StatelessWidget {
   const _CommentComposer({
     required this.controller,
@@ -675,90 +716,97 @@ class _CommentComposer extends StatelessWidget {
     final layoutWidth = MediaQuery.sizeOf(context).width.clamp(0.0, 720.0).toDouble();
     final width = layoutWidth * (focused ? .93 : .86);
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final barHeight = focused ? 78.0 : 72.0;
 
-    return Align(
-      alignment: Alignment.center,
-      child: SizedBox(
-        width: layoutWidth,
-        child: ClipRect(
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeInOutCubic,
-              height: focused ? 78 : 72,
-              width: double.infinity,
-              padding: EdgeInsets.only(top: 7, bottom: bottomInset > 0 ? 7 + bottomInset : 7),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, .20, .56, 1],
-                  colors: [
-                    bg.withOpacity(0),
-                    bg.withOpacity(.34),
-                    bg.withOpacity(.78),
-                    bg,
-                  ],
-                ),
-              ),
-              child: Center(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeInOutCubic,
-                  width: width,
-                  height: focused ? 52 : 48,
-                  padding: const EdgeInsets.only(left: 17, right: 5),
-                  decoration: BoxDecoration(
-                    color: focused ? focusedSurface : inputSurface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: focused ? Border.all(color: borderColor, width: .8) : null,
+    // The composer is a fixed-height overlay anchored to the bottom of the
+    // resized body, so it stays above the keyboard without consuming the feed.
+    return SizedBox(
+      width: double.infinity,
+      height: barHeight + bottomInset,
+      child: Align(
+        alignment: Alignment.center,
+        child: SizedBox(
+          width: layoutWidth,
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeInOutCubic,
+                height: barHeight + bottomInset,
+                width: double.infinity,
+                padding: EdgeInsets.only(top: 7, bottom: 7 + bottomInset),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, .20, .56, 1],
+                    colors: [
+                      bg.withOpacity(0),
+                      bg.withOpacity(.34),
+                      bg.withOpacity(.78),
+                      bg,
+                    ],
                   ),
-                  child: Row(children: [
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        focusNode: focusNode,
-                        minLines: 1,
-                        maxLines: 1,
-                        textCapitalization: TextCapitalization.sentences,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => onSubmit(),
-                        onChanged: (_) => onChanged(),
-                        style: TextStyle(color: text, fontSize: 15.5, height: 1.15),
-                        cursorColor: accent,
-                        decoration: InputDecoration(
-                          hintText: appText('write_comment', context),
-                          hintStyle: TextStyle(color: muted.withOpacity(.98), fontSize: 14, height: 1.15),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
+                ),
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeInOutCubic,
+                    width: width,
+                    height: focused ? 52 : 48,
+                    padding: const EdgeInsets.only(left: 17, right: 5),
+                    decoration: BoxDecoration(
+                      color: focused ? focusedSurface : inputSurface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: focused ? Border.all(color: borderColor, width: .8) : null,
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          minLines: 1,
+                          maxLines: 1,
+                          textCapitalization: TextCapitalization.sentences,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => onSubmit(),
+                          onChanged: (_) => onChanged(),
+                          style: TextStyle(color: text, fontSize: 15.5, height: 1.15),
+                          cursorColor: accent,
+                          decoration: InputDecoration(
+                            hintText: appText('write_comment', context),
+                            hintStyle: TextStyle(color: muted.withOpacity(.98), fontSize: 14, height: 1.15),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 7),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: controller.text.trim().isEmpty || saving ? null : onSubmit,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: controller.text.trim().isEmpty ? muted.withOpacity(.15) : accent,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: saving
-                              ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 1.8, color: muted))
-                              : AppSvgIcon('send', size: 23, color: controller.text.trim().isEmpty ? muted : Colors.white),
+                      const SizedBox(width: 7),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: controller.text.trim().isEmpty || saving ? null : onSubmit,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: controller.text.trim().isEmpty ? muted.withOpacity(.15) : accent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: saving
+                                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 1.8, color: muted))
+                                : AppSvgIcon('send', size: 23, color: controller.text.trim().isEmpty ? muted : Colors.white),
+                          ),
                         ),
                       ),
-                    ),
-                  ]),
+                    ]),
+                  ),
                 ),
               ),
             ),

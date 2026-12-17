@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import '../localization.dart';
 import 'app_svg_icon.dart';
 import 'looply_loader.dart';
 
@@ -1455,7 +1456,7 @@ class _RichAiChartCard extends StatelessWidget {
       if (values.length >= 2)
         SizedBox(height: 140, width: double.infinity, child: CustomPaint(painter: _RichAiLinePainter(values: values, color: colors.primary, gridColor: colors.outline.withOpacity(.2)))),
       if (values.length < 2)
-        Text('Não há pontos suficientes para desenhar o gráfico.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+        Text(appText('rich_no_chart_points', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
       if (labels.isNotEmpty) ...[
         const SizedBox(height: 5),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -1519,7 +1520,7 @@ class _RichAiStepsCard extends StatelessWidget {
               Padding(padding: const EdgeInsets.only(top: 2), child: Text(_richValue(steps[i]['description'] ?? steps[i]['detail']), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5, height: 1.4))),
           ])),
         ])),
-      if (steps.isEmpty) Text('Nenhuma etapa foi fornecida.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (steps.isEmpty) Text(appText('rich_no_steps_provided', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1569,7 +1570,7 @@ class _RichAiComparisonCard extends StatelessWidget {
       _RichAiCardHeading(icon: Icons.compare_arrows_rounded, title: _richValue(json['title'], fallback: 'Comparação'), subtitle: _richValue(json['subtitle']), colors: colors),
       const SizedBox(height: 12),
       if (items.isEmpty)
-        Text('Não foram fornecidos elementos suficientes para comparar.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12.5)),
+        Text(appText('rich_compare_items_missing', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12.5)),
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) Divider(height: 18, color: colors.outline.withOpacity(.25)),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1661,7 +1662,7 @@ class _RichAiChecklistCard extends StatelessWidget {
             if (_richValue(item['description'] ?? item['detail']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(_richValue(item['description'] ?? item['detail']), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5, height: 1.35))),
           ])),
         ])),
-      if (items.isEmpty) Text('Nenhum item foi indicado.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_no_items_indicated', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1686,7 +1687,7 @@ class _RichAiTimelineCard extends StatelessWidget {
             if (_richValue(items[i]['description'] ?? items[i]['detail']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(_richValue(items[i]['description'] ?? items[i]['detail']), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11.5, height: 1.4))),
           ]))),
         ]),
-      if (items.isEmpty) Text('Não há eventos para apresentar.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_no_events_to_show', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1730,7 +1731,7 @@ class _RichAiFaqCard extends StatelessWidget {
           title: Text(_richValue(items[i]['question'] ?? items[i]['title'], fallback: 'Pergunta'), style: TextStyle(color: colors.onSurface, fontSize: 12.5, fontWeight: FontWeight.w600)),
           children: [Align(alignment: Alignment.centerLeft, child: Text(_richValue(items[i]['answer'] ?? items[i]['content'], fallback: 'Resposta não fornecida.'), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.45)))],
         )),
-      if (items.isEmpty) Text('Não foram fornecidas perguntas.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_questions_missing', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1757,7 +1758,7 @@ class _RichAiSourcesCard extends StatelessWidget {
             if (_richSafeUrl(items[i]['url'] ?? items[i]['link']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: SelectableText(_richSafeUrl(items[i]['url'] ?? items[i]['link']), style: TextStyle(color: colors.primary, fontSize: 10.5, decoration: TextDecoration.underline))),
           ])),
         ])),
-      if (items.isEmpty) Text('O servidor não forneceu referências verificáveis.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_sources_missing', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1847,7 +1848,7 @@ class _RichAiNewsCard extends StatelessWidget {
           ])),
         ]),
       ],
-      if (items.isEmpty) Text('Não há notícias disponíveis para apresentar.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_no_news_to_show', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1925,7 +1926,7 @@ class _RichAiKeyValuesCard extends StatelessWidget {
         const SizedBox(width: 12),
         Flexible(child: Text(_richValue(entries[i]['value'], fallback: '—'), textAlign: TextAlign.end, style: TextStyle(color: colors.onSurface, fontSize: 12, fontWeight: FontWeight.w700))),
       ])),
-      if (entries.isEmpty) Text('Não foram fornecidos dados.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (entries.isEmpty) Text(appText('rich_data_missing', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -1950,7 +1951,7 @@ class _RichAiBarChartCard extends StatelessWidget {
           ClipRRect(borderRadius: BorderRadius.circular(999), child: LinearProgressIndicator(value: fraction, minHeight: 8, backgroundColor: colors.outline.withOpacity(.15), valueColor: AlwaysStoppedAnimation<Color>(colors.primary))),
         ]));
       }),
-      if (items.isEmpty) Text('Não há valores para representar.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_no_values_to_show', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }
@@ -2011,7 +2012,7 @@ class _RichAiImageGalleryCard extends StatelessWidget {
           },
         ),
       ),
-      if (items.isEmpty) Text('Não há imagens para apresentar.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+      if (items.isEmpty) Text(appText('rich_no_images_to_show', context), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
     ]));
   }
 }

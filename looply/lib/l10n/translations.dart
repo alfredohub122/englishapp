@@ -1,4 +1,4 @@
-// Catálogos de idioma do BrowseIt. Cada idioma é mantido num ficheiro separado.
+// Ponto único de entrada dos 12 catálogos completos do BrowseIt.
 import 'pt.dart' as pt;
 import 'en.dart' as en;
 import 'es.dart' as es;
