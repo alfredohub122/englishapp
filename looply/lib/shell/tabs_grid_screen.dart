@@ -316,23 +316,23 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
           ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: bg,
+              statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.light,
               systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarContrastEnforced: false,
-    )
+            )
           : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: bg,
+              statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.dark,
               statusBarBrightness: Brightness.light,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.dark,
               systemNavigationBarDividerColor: Colors.transparent,
               systemNavigationBarContrastEnforced: false,
-    ),
+            ),
       child: Material(
       color: bg,
       child: SafeArea(
@@ -363,26 +363,18 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                         tabsController.tabs.where((tab) => !tab.isIncognito && tab.kind != TabKind.appScreen).length,
                       ),
                       const Spacer(),
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF242528) : const Color(0xFFE9EAED),
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: LooplyPopupMenuButton<String>(
-                          tooltip: appText('more_options', context),
-                          iconColor: text,
-                          menuWidth: 190,
-                          actions: <LooplyPopupAction<String>>[
-                            LooplyPopupAction(value: 'home', icon: AppIcons.house, label: appText('home', context)),
-                            LooplyPopupAction(value: 'incognito', icon: AppIcons.eyeSlash, label: appText('open_private_tab', context)),
-                            LooplyPopupAction(value: 'new', icon: AppIcons.plus, label: appText('new_tab', context)),
-                            LooplyPopupAction(value: 'select', icon: AppIcons.listChecks, label: appText('select_tabs', context)),
-                            LooplyPopupAction(value: 'close_all', icon: AppIcons.trash, label: appText('close_all_tabs', context)),
-                          ],
-                          onSelected: _handleMenu,
-                        ),
+                      LooplyPopupMenuButton<String>(
+                        tooltip: appText('more_options', context),
+                        iconColor: text,
+                        menuWidth: 190,
+                        actions: <LooplyPopupAction<String>>[
+                          LooplyPopupAction(value: 'home', icon: AppIcons.house, label: appText('home', context)),
+                          LooplyPopupAction(value: 'incognito', icon: AppIcons.eyeSlash, label: appText('open_private_tab', context)),
+                          LooplyPopupAction(value: 'new', icon: AppIcons.plus, label: appText('new_tab', context)),
+                          LooplyPopupAction(value: 'select', icon: AppIcons.listChecks, label: appText('select_tabs', context)),
+                          LooplyPopupAction(value: 'close_all', icon: AppIcons.trash, label: appText('close_all_tabs', context)),
+                        ],
+                        onSelected: _handleMenu,
                       ),
                     ],
                   ),

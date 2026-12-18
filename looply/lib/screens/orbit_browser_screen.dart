@@ -364,11 +364,24 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
 
     final routeTabId = widget.tabId;
     final isSearchPage = page is SearchScreen;
-    // The browser address field uses the same SearchScreen transition as Home.
-    // The native WebView Activity remains retained underneath this route.
-    final route = isSearchPage
-        ? BrowseItSlideUpRoute<void>(builder: (_) => page)
-        : MaterialPageRoute<void>(builder: (_) => page);
+    final isSettingsPage = page is SettingsScreen;
+
+    // Search keeps the normal Flutter slide used from Home. Settings is shown
+    // by sliding the retained native Activity as one surface; a second Flutter
+    // slide here used to stack two animations and made the browser stutter.
+    final PageRoute<void> route;
+    if (isSearchPage) {
+      route = BrowseItSlideUpRoute<void>(builder: (_) => page);
+    } else if (isSettingsPage) {
+      route = PageRouteBuilder<void>(
+        pageBuilder: (context, animation, secondaryAnimation) => page,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) => child,
+      );
+    } else {
+      route = MaterialPageRoute<void>(builder: (_) => page);
+    }
     await Navigator.of(context).push<void>(route);
 
     // A SearchScreen pode ter ativado outra aba. Não reabra a antiga por cima
@@ -377,18 +390,22 @@ class _OrbitBrowserScreenState extends State<OrbitBrowserScreen> {
         widget.isActive &&
         tabsController.activeTabId == routeTabId &&
         tabsController.getTab(routeTabId) != null) {
-      await _reopen(fadeTransition: isSearchPage);
+      await _reopen(
+        fadeTransition: isSearchPage,
+        delay: isSettingsPage ? Duration.zero : const Duration(milliseconds: 120),
+      );
     }
   }
 
-  Future<void> _reopen({bool fadeTransition = false}) async {
+  Future<void> _reopen({
+    bool fadeTransition = false,
+    Duration delay = const Duration(milliseconds: 120),
+  }) async {
     _opening = false;
 
     if (!mounted || _disposed) return;
 
-    await Future<void>.delayed(
-      const Duration(milliseconds: 120),
-    );
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
 
     if (mounted) {
       await _openNativeBrowser(fadeTransition: fadeTransition);
