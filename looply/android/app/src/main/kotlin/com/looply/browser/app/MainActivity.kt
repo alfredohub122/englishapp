@@ -87,6 +87,8 @@ import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
 class MainActivity : FlutterFragmentActivity() {
+    private var pendingOrbitBrowserPopTransition = false
+
     companion object {
         private const val CHANNEL = "looply/native_ui"
         private const val PREFS_NAME = "FlutterSharedPreferences"
@@ -205,6 +207,10 @@ class MainActivity : FlutterFragmentActivity() {
         // is temporarily placed above it. The retained WebView returns through
         // this exact Activity instead of being destroyed and re-created.
         activeMainActivity = WeakReference(this)
+        pendingOrbitBrowserPopTransition = intent.getBooleanExtra(
+            OrbitBrowserActivity.EXTRA_SETTINGS_RETURN_ANIMATION,
+            false,
+        )
         NativeCrashReporter.install(applicationContext)
         NativeCrashReporter.capturePreviousExit(applicationContext)
 
@@ -660,6 +666,10 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         activeMainActivity = WeakReference(this)
         setIntent(intent)
+        pendingOrbitBrowserPopTransition = intent.getBooleanExtra(
+            OrbitBrowserActivity.EXTRA_SETTINGS_RETURN_ANIMATION,
+            false,
+        )
         val continuedUrl = intent.getStringExtra(EXTRA_CONTINUE_EXTERNAL_URL)
             ?.takeIf { isSafeExternalWebUrl(it) }
         if (continuedUrl != null) {
@@ -1491,7 +1501,12 @@ class MainActivity : FlutterFragmentActivity() {
             try {
                 NativeCrashReporter.setActiveArea(applicationContext, "browser")
                 startActivity(retainedIntent)
-                overridePendingTransition(0, 0)
+                if (pendingOrbitBrowserPopTransition) {
+                    overridePendingTransition(R.anim.browser_settings_pop_enter, R.anim.browser_settings_pop_exit)
+                    pendingOrbitBrowserPopTransition = false
+                } else {
+                    overridePendingTransition(0, 0)
+                }
             } catch (error: Exception) {
                 pendingOrbitBrowserResult = null
                 pendingOrbitBrowserInstanceId = null
@@ -1524,8 +1539,14 @@ class MainActivity : FlutterFragmentActivity() {
         try {
             startActivityForResult(intent, ORBIT_BROWSER_REQUEST_CODE)
             when {
-                intent.getBooleanExtra("com.looply.browser.app.orbit.SKIP_ENTER_ANIMATION", false) ->
+                intent.getBooleanExtra("com.looply.browser.app.orbit.SKIP_ENTER_ANIMATION", false) -> {
+                    pendingOrbitBrowserPopTransition = false
                     overridePendingTransition(0, 0)
+                }
+                pendingOrbitBrowserPopTransition -> {
+                    overridePendingTransition(R.anim.browser_settings_pop_enter, R.anim.browser_settings_pop_exit)
+                    pendingOrbitBrowserPopTransition = false
+                }
                 else ->
                     overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             }
