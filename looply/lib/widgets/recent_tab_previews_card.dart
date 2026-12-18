@@ -2,6 +2,7 @@ import 'dart:ui' show Rect;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../localization.dart';
 import '../models.dart';
 import '../shell/shell_tab_request.dart';
 import '../theme.dart';
@@ -12,9 +13,13 @@ class RecentTabPreviewsCard extends StatefulWidget {
   const RecentTabPreviewsCard({
     super.key,
     required this.previewKeys,
+    this.compact = false,
+    this.height,
   });
 
   final Map<String, GlobalKey> previewKeys;
+  final bool compact;
+  final double? height;
 
   @override
   State<RecentTabPreviewsCard> createState() => _RecentTabPreviewsCardState();
@@ -57,59 +62,82 @@ class _RecentTabPreviewsCardState extends State<RecentTabPreviewsCard> {
             ..sort((a, b) => b.lastActivity.compareTo(a.lastActivity));
           final tabs = visible.take(10).toList(growable: false);
           widget.previewKeys.removeWhere((id, _) => !tabs.any((tab) => tab.id == id));
-          if (tabs.isEmpty) return const SizedBox.shrink();
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(5, 1, 5, 9),
-                child: Text(
-                  'Recentes',
-                  style: TextStyle(
-                    color: mainText(context),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+          final titleHeight = widget.compact ? 28.0 : 30.0;
+          final outerPadding = widget.compact ? 9.0 : 13.0;
+          final previewHeight = widget.height == null
+              ? (widget.compact ? 108.0 : 122.0)
+              : (widget.height! - titleHeight - outerPadding * 2).clamp(72.0, 360.0).toDouble();
+
+          return SizedBox(
+            height: widget.height,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(5, 1, 5, widget.compact ? 7 : 9),
+                  child: Text(
+                    appText('recent', context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: mainText(context),
+                      fontSize: widget.compact ? 14.5 : 16,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: settingsCardColor(context),
-                  borderRadius: BorderRadius.circular(29),
-                ),
-                child: SizedBox(
-                  height: 122,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: tabs.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 11),
-                    itemBuilder: (context, index) {
-                      final tab = tabs[index];
-                      final key = widget.previewKeys.putIfAbsent(tab.id, GlobalKey.new);
-                      return GestureDetector(
-                        key: key,
-                        onTap: () => _open(tab),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: SizedBox(
-                            width: 92,
-                            child: Image.memory(
-                              tab.thumbnail!,
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              filterQuality: FilterQuality.medium,
+                Container(
+                  padding: EdgeInsets.all(outerPadding),
+                  decoration: BoxDecoration(
+                    color: settingsCardColor(context),
+                    borderRadius: BorderRadius.circular(widget.compact ? 23 : 29),
+                  ),
+                  child: SizedBox(
+                    height: previewHeight,
+                    child: tabs.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(
+                                appText('no_tabs', context),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: mutedText(context), fontSize: 11.5),
+                              ),
                             ),
+                          )
+                        : ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(),
+                            itemCount: tabs.length,
+                            separatorBuilder: (_, __) => SizedBox(width: widget.compact ? 8 : 11),
+                            itemBuilder: (context, index) {
+                              final tab = tabs[index];
+                              final key = widget.previewKeys.putIfAbsent(tab.id, GlobalKey.new);
+                              return GestureDetector(
+                                key: key,
+                                onTap: () => _open(tab),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(widget.compact ? 11 : 13),
+                                  child: SizedBox(
+                                    width: widget.compact ? 78 : 92,
+                                    child: Image.memory(
+                                      tab.thumbnail!,
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                      filterQuality: FilterQuality.medium,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                        ),
-                      );
-                    },
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       );

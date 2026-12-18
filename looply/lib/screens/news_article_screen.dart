@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -75,9 +74,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     _commentController = TextEditingController();
     _commentFocusNode.addListener(_handleCommentFocus);
 
-    // Esta página corresponde ao HTML sem as barras nativas do Android.
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-
     _loadLocalState();
     if (widget.openComments) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToComments());
@@ -97,8 +93,6 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
       ..removeListener(_handleCommentFocus)
       ..dispose();
     _scrollController.dispose();
-    // Devolve as barras ao restante BrowseIt quando esta página é fechada.
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -480,13 +474,26 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     final hasMainImage = _mainImageUrl.isNotEmpty;
     final viewLabel = appText(_views == 1 ? 'view' : 'views', context);
 
-    return Scaffold(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final systemOverlay = (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+      statusBarColor: bg,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: bg,
+      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemOverlay,
+      child: Scaffold(
       backgroundColor: bg,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        toolbarHeight: 66,
+        toolbarHeight: 62,
         automaticallyImplyLeading: false,
-        primary: false,
+        primary: true,
         backgroundColor: bg,
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
@@ -681,12 +688,13 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           );
         },
       ),
+      ),
     );
   }
 }
 
-/// Campo inferior igual ao HTML: 86%/48px em repouso, 93%/52px focado.
-/// O compositor é ancorado ao fundo do corpo e acompanha o teclado automaticamente.
+/// Compositor fixo e independente do fade: o fundo desaparece progressivamente
+/// no sentido vertical, mas o campo permanece sólido e nítido em qualquer tema.
 class _CommentComposer extends StatelessWidget {
   const _CommentComposer({
     required this.controller,
@@ -710,108 +718,132 @@ class _CommentComposer extends StatelessWidget {
     final text = mainText(context);
     final bg = pageBg(context);
     final inputSurface = inputBarTone(context);
-    final focusedSurface = pillColor(context);
     final borderColor = lineColor(context);
     final accent = accentColor(context);
     final layoutWidth = MediaQuery.sizeOf(context).width.clamp(0.0, 720.0).toDouble();
-    final width = layoutWidth * (focused ? .93 : .86);
-    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final barHeight = focused ? 78.0 : 72.0;
+    final width = layoutWidth * (focused ? .96 : .92);
+    final barHeight = focused ? 54.0 : 52.0;
+    final bottomPadding = 12.0;
 
-    // The composer is a fixed-height overlay anchored to the bottom of the
-    // resized body, so it stays above the keyboard without consuming the feed.
     return SizedBox(
       width: double.infinity,
-      height: barHeight + bottomInset,
-      child: Align(
-        alignment: Alignment.center,
-        child: SizedBox(
-          width: layoutWidth,
-          child: ClipRect(
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeInOutCubic,
-                height: barHeight + bottomInset,
-                width: double.infinity,
-                padding: EdgeInsets.only(top: 7, bottom: 7 + bottomInset),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, .20, .56, 1],
-                    colors: [
-                      bg.withOpacity(0),
-                      bg.withOpacity(.34),
-                      bg.withOpacity(.78),
-                      bg,
-                    ],
-                  ),
+      height: 104,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Apenas o espaço atrás do composer recebe o fade. Não há blur nem
+          // BackdropFilter; o próprio input continua totalmente opaco.
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, .24, .62, 1],
+                  colors: [
+                    bg.withOpacity(0),
+                    bg.withOpacity(.38),
+                    bg.withOpacity(.84),
+                    bg,
+                  ],
                 ),
-                child: Center(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeInOutCubic,
-                    width: width,
-                    height: focused ? 52 : 48,
-                    padding: const EdgeInsets.only(left: 17, right: 5),
-                    decoration: BoxDecoration(
-                      color: focused ? focusedSurface : inputSurface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: focused ? Border.all(color: borderColor, width: .8) : null,
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottomPadding),
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: width,
+                  height: barHeight,
+                  padding: const EdgeInsets.only(left: 17, right: 5),
+                  decoration: BoxDecoration(
+                    color: inputSurface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: borderColor.withOpacity(focused ? .9 : .58),
+                      width: focused ? 1.0 : .75,
                     ),
-                    child: Row(children: [
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
                       Expanded(
                         child: TextField(
                           controller: controller,
                           focusNode: focusNode,
                           minLines: 1,
                           maxLines: 1,
+                          textAlignVertical: TextAlignVertical.center,
                           textCapitalization: TextCapitalization.sentences,
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => onSubmit(),
                           onChanged: (_) => onChanged(),
-                          style: TextStyle(color: text, fontSize: 15.5, height: 1.15),
+                          style: TextStyle(
+                            color: text,
+                            fontSize: 15,
+                            height: 1.2,
+                          ),
                           cursorColor: accent,
                           decoration: InputDecoration(
                             hintText: appText('write_comment', context),
-                            hintStyle: TextStyle(color: muted.withOpacity(.98), fontSize: 14, height: 1.15),
+                            hintStyle: TextStyle(
+                              color: muted.withOpacity(.9),
+                              fontSize: 14.5,
+                              height: 1.2,
+                            ),
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
-                            isDense: true,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
+                            isCollapsed: true,
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 7),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: controller.text.trim().isEmpty || saving ? null : onSubmit,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOutCubic,
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: controller.text.trim().isEmpty ? muted.withOpacity(.15) : accent,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: saving
-                                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 1.8, color: muted))
-                                : AppSvgIcon('send', size: 23, color: controller.text.trim().isEmpty ? muted : Colors.white),
+                      const SizedBox(width: 9),
+                      Material(
+                        color: controller.text.trim().isEmpty ? pillColor(context) : accent,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: controller.text.trim().isEmpty || saving ? null : onSubmit,
+                          child: SizedBox(
+                            width: 42,
+                            height: 42,
+                            child: Center(
+                              child: saving
+                                  ? SizedBox(
+                                      width: 17,
+                                      height: 17,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.8,
+                                        color: muted,
+                                      ),
+                                    )
+                                  : AppSvgIcon(
+                                      'send',
+                                      size: 21,
+                                      color: controller.text.trim().isEmpty ? muted : Colors.white,
+                                    ),
+                            ),
                           ),
                         ),
                       ),
-                    ]),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -32,7 +32,13 @@ final GlobalKey<NavigatorState> browseItNavigatorKey = GlobalKey<NavigatorState>
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   DiagnosticsService.installFlutterHandlers();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Mantém a status bar visível e oculta a system navigation bar.
+  // No Android, um gesto a partir da borda inferior permite revelar temporariamente
+  // os controlos do sistema, sem reservar permanentemente essa faixa no ecrã.
+  await SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.manual,
+    overlays: const <SystemUiOverlay>[SystemUiOverlay.top],
+  );
 
   DiagnosticReport? startupCrash = await DiagnosticsService.consumePendingStartupCrash();
 
@@ -282,6 +288,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   bool _restoreChecked = false;
   int _lastObservedTabCount = 0;
   late final List<Listenable> _cloudSyncSources;
+  Timer? _systemUiRestoreTimer;
   static const MethodChannel _defaultBrowserIntentChannel = MethodChannel('browseit/default_browser');
 
   void _onCloudSyncSourceChanged() {
@@ -357,7 +364,18 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   }
 
   @override
+  void didChangeMetrics() {
+    // O Android pode voltar a mostrar a navigation bar enquanto o teclado
+    // está aberto. Restaura o modo configurado pelo app depois do fecho.
+    _systemUiRestoreTimer?.cancel();
+    _systemUiRestoreTimer = Timer(const Duration(milliseconds: 1150), () {
+      if (mounted) unawaited(SystemChrome.restoreSystemUIOverlays());
+    });
+  }
+
+  @override
   void dispose() {
+    _systemUiRestoreTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     for (final source in _cloudSyncSources) {
       source.removeListener(_onCloudSyncSourceChanged);
@@ -389,6 +407,12 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
       unawaited(AdBlockStats.instance.flushPersistence());
       unawaited(BrowseItCloudSync.syncAppBackup().catchError((_) {}));
     } else if (state == AppLifecycleState.resumed) {
+      // Algumas Activities externas/restauração do teclado podem repor as
+      // barras do sistema. Reaplica o modo apenas com a status bar visível.
+      unawaited(SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: const <SystemUiOverlay>[SystemUiOverlay.top],
+      ));
       unawaited(BrowseItCloudSync.syncAppBackup().catchError((_) {}));
     }
   }
@@ -1475,6 +1499,9 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
                 child: IgnorePointer(
                   ignoring: _activeBrowserTabId != null,
                   child: SafeArea(
+                    // Não inserir o conteúdo abaixo da status bar: o Home pinta
+                    // a imagem até à extremidade superior, por trás dos ícones.
+                    top: false,
                     bottom: false,
                     child: SizedBox.expand(
                       child: RepaintBoundary(

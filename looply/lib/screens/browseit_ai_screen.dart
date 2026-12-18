@@ -2258,23 +2258,59 @@ class _AiOverlayWavePainter extends CustomPainter {
       oldDelegate.crest != crest || oldDelegate.opacity != opacity || oldDelegate.drift != drift;
 }
 
-/// Rota de overlay transparente: mantém o ecrã anterior visível por baixo.
-class BrowseItAiOverlayRoute<T> extends PageRouteBuilder<T> {
-  BrowseItAiOverlayRoute({required WidgetBuilder builder, RouteSettings? settings})
-      : super(
-          settings: settings,
-          opaque: false,
-          barrierColor: Colors.transparent,
-          barrierDismissible: false,
-          maintainState: true,
-          transitionDuration: const Duration(milliseconds: 360),
-          reverseTransitionDuration: const Duration(milliseconds: 280),
-          pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-            return FadeTransition(opacity: curved, child: child);
-          },
-        );
+/// Modal transparente da IA.
+///
+/// É uma PopupRoute não opaca: bloqueia a interação com a página anterior,
+/// mantém essa página visível por trás e deixa o próprio overlay controlar
+/// o toque exterior, o drawer e os efeitos de gradiente.
+class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
+  BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
+      : super(settings: settings);
+
+  final WidgetBuilder builder;
+
+  @override
+  Color? get barrierColor => Colors.transparent;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get opaque => false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 360);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(opacity: curved, child: child);
+  }
 }
 
 class _AiSourceFavicon extends StatelessWidget {
