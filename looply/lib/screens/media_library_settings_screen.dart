@@ -177,7 +177,6 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                 ],
               ),
       ),
-      systemNavigationBarContrastEnforced: false,
     );
   }
 }
