@@ -50,6 +50,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
   bool _initialScrollScheduled = false;
   bool _gridPositionReady = false;
   bool _positionReadyNotified = false;
+  double _modeDragDelta = 0;
   final ScrollController _gridScrollController = ScrollController();
   final Set<String> _selectedIds = <String>{};
   int _visibleTabsHash = 0;
@@ -113,6 +114,9 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
 
   void _handleMenu(String action) {
     switch (action) {
+      case 'home':
+        widget.onHome();
+        break;
       case 'incognito':
         widget.onNewIncognitoTab();
         break;
@@ -132,6 +136,138 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
         widget.onCloseAllTabs(_showIncognitoTabs);
         break;
     }
+  }
+
+  void _setIncognitoMode(bool value) {
+    if (_showIncognitoTabs == value) return;
+    setState(() {
+      _showIncognitoTabs = value;
+      _initialScrollScheduled = false;
+      _gridPositionReady = false;
+      _positionReadyNotified = false;
+      _visibleTabsHash = 0;
+      _visibleTabsCount = -1;
+      _selectedIds.clear();
+      _selectionMode = false;
+    });
+    // A grelha muda de conjunto primeiro; só reposicionamos o scroll depois
+    // de o novo viewport estar montado. Evita usar uma ScrollPosition antiga
+    // durante as alterações de métricas causadas pela barra de navegação.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_gridScrollController.hasClients) return;
+      final position = _gridScrollController.position;
+      if (!position.hasContentDimensions) return;
+      _gridScrollController.jumpTo(0);
+    });
+    if (!value) {
+      for (final tab in tabsController.tabs) {
+        if (!tab.isIncognito && tab.kind != TabKind.appScreen) {
+          unawaited(browserFaviconCache.fetchForUrl(tab.url));
+        }
+      }
+    }
+  }
+
+  Widget _buildModeSwitcher(BuildContext context, int normalTabCount) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final track = isDark ? const Color(0xFF242528) : const Color(0xFFE9EAED);
+    final selectedSurface = isDark ? const Color(0xFF3A3C40) : Colors.white;
+    final activeColor = mainText(context);
+    final inactiveColor = mutedText(context);
+
+    return SizedBox(
+      width: 170,
+      height: 54,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segmentWidth = (constraints.maxWidth - 8) / 2;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) => _modeDragDelta = 0,
+            onHorizontalDragUpdate: (details) => _modeDragDelta += details.delta.dx,
+            onHorizontalDragEnd: (_) {
+              final delta = _modeDragDelta;
+              _modeDragDelta = 0;
+              if (delta < -18) _setIncognitoMode(false);
+              if (delta > 18) _setIncognitoMode(true);
+            },
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: track,
+                borderRadius: BorderRadius.circular(19),
+              ),
+              child: Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    left: _showIncognitoTabs ? segmentWidth : 0,
+                    top: 0,
+                    bottom: 0,
+                    width: segmentWidth,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selectedSurface,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF505257) : const Color(0xFFE2E4E8),
+                          width: .7,
+                        ),
+                        boxShadow: isDark
+                            ? const <BoxShadow>[]
+                            : <BoxShadow>[
+                                BoxShadow(color: Colors.black.withOpacity(.055), blurRadius: 7, offset: const Offset(0, 2)),
+                              ],
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: !_showIncognitoTabs,
+                          label: appText('normal_tabs', context),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _setIncognitoMode(false),
+                            child: Center(
+                              child: _TabsCountBadge(
+                                count: normalTabCount,
+                                color: _showIncognitoTabs ? inactiveColor : activeColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: _showIncognitoTabs,
+                          label: appText('incognito_tabs', context),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _setIncognitoMode(true),
+                            child: Center(
+                              child: AppMaterialIcon(
+                                AppIcons.incognito,
+                                size: 24,
+                                color: _showIncognitoTabs ? activeColor : inactiveColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _openOrSelect(BrowserTab tab) {
@@ -183,104 +319,63 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
               statusBarColor: bg,
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
-              systemNavigationBarColor: bg,
+              systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.light,
-            )
+              systemNavigationBarDividerColor: Colors.transparent,
+              systemNavigationBarContrastEnforced: false,
+    )
           : SystemUiOverlayStyle.dark.copyWith(
               statusBarColor: bg,
               statusBarIconBrightness: Brightness.dark,
               statusBarBrightness: Brightness.light,
-              systemNavigationBarColor: bg,
+              systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.dark,
-            ),
+              systemNavigationBarDividerColor: Colors.transparent,
+              systemNavigationBarContrastEnforced: false,
+    ),
       child: Material(
       color: bg,
       child: SafeArea(
+        top: true,
+        bottom: false,
         child: Stack(
           children: [
             Column(
               children: [
-                Container(
-                  color: bg,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-                    child: Row(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                  child: Row(
                     children: [
                       IconButton(
-                        tooltip: appText('back', context),
+                        tooltip: appText(_showIncognitoTabs ? 'new_private_tab' : 'new_tab', context),
                         padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(width: 42, height: 42),
+                        constraints: const BoxConstraints.tightFor(width: 46, height: 46),
                         style: IconButton.styleFrom(
                           foregroundColor: text,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                         ),
-                        icon: AppMaterialIcon(AppIcons.arrowLeft, size: 22, color: text),
-                        onPressed: widget.onClose,
-                      ),
-                      IconButton(
-                        tooltip: appText('home', context),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(width: 42, height: 42),
-                        style: IconButton.styleFrom(
-                          foregroundColor: text,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                        ),
-                        icon: AppMaterialIcon(AppIcons.house, size: 20, color: text),
-                        onPressed: widget.onHome,
+                        icon: AppMaterialIcon(AppIcons.plus, size: 27, color: text),
+                        onPressed: _showIncognitoTabs ? widget.onNewIncognitoTab : widget.onNewTab,
                       ),
                       const Spacer(),
-                      IconButton(
-                        tooltip: appText(_showIncognitoTabs ? 'normal_tabs' : 'incognito_tabs', context),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() {
-                          _showIncognitoTabs = !_showIncognitoTabs;
-                          _initialScrollScheduled = false;
-                          _gridPositionReady = false;
-                          _positionReadyNotified = false;
-                          _visibleTabsHash = 0;
-                          _visibleTabsCount = -1;
-                          if (_gridScrollController.hasClients) {
-                            _gridScrollController.jumpTo(0);
-                          }
-                          _selectedIds.clear();
-                          _selectionMode = false;
-                          if (!_showIncognitoTabs) {
-                            for (final tab in tabsController.tabs) {
-                              if (!tab.isIncognito && tab.kind != TabKind.appScreen) {
-                                unawaited(browserFaviconCache.fetchForUrl(tab.url));
-                              }
-                            }
-                          }
-                        }),
-                        icon: AppMaterialIcon(
-                          AppIcons.incognito,
-                          size: 22,
-                          color: text,
-                        ),
+                      _buildModeSwitcher(
+                        context,
+                        tabsController.tabs.where((tab) => !tab.isIncognito && tab.kind != TabKind.appScreen).length,
                       ),
-                      const SizedBox(width: 2),
-                      // O contador representa apenas o conjunto atualmente visível.
-                      _TabsCountBadge(count: tabs.length, color: text),
-                      const SizedBox(width: 6),
-                      if (_selectionMode) ...[
-                        IconButton(
-                          tooltip: _selectedIds.isEmpty ? appText('select_tabs', context) : appText('delete', context),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _selectedIds.isEmpty ? null : _removeSelected,
-                          icon: AppMaterialIcon(AppIcons.trash, color: _selectedIds.isEmpty ? muted : text),
+                      const Spacer(),
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF242528) : const Color(0xFFE9EAED),
+                          borderRadius: BorderRadius.circular(15),
                         ),
-                        IconButton(
-                          tooltip: appText('finish_selection', context),
-                          visualDensity: VisualDensity.compact,
-                          icon: AppMaterialIcon(AppIcons.check, color: text),
-                          onPressed: _toggleSelectionMode,
-                        ),
-                      ] else
-                        LooplyPopupMenuButton<String>(
+                        child: LooplyPopupMenuButton<String>(
                           tooltip: appText('more_options', context),
                           iconColor: text,
-                          menuWidth: 180,
+                          menuWidth: 190,
                           actions: <LooplyPopupAction<String>>[
+                            LooplyPopupAction(value: 'home', icon: AppIcons.house, label: appText('home', context)),
                             LooplyPopupAction(value: 'incognito', icon: AppIcons.eyeSlash, label: appText('open_private_tab', context)),
                             LooplyPopupAction(value: 'new', icon: AppIcons.plus, label: appText('new_tab', context)),
                             LooplyPopupAction(value: 'select', icon: AppIcons.listChecks, label: appText('select_tabs', context)),
@@ -288,8 +383,8 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                           ],
                           onSelected: _handleMenu,
                         ),
+                      ),
                     ],
-                    ),
                   ),
                 ),
                 Expanded(
@@ -363,20 +458,6 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                         ),
                 ),
               ],
-            ),
-            Positioned(
-              right: 18,
-              bottom: 18,
-              child: FloatingActionButton(
-                heroTag: 'looply-tabs-new-tab-fab',
-                tooltip: appText(_showIncognitoTabs ? 'new_private_tab' : 'new_tab', context),
-                backgroundColor: _showIncognitoTabs ? Colors.white : looplyPrimary,
-                foregroundColor: _showIncognitoTabs ? Colors.black : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                elevation: 3,
-                onPressed: _showIncognitoTabs ? widget.onNewIncognitoTab : widget.onNewTab,
-                child: AppMaterialIcon(AppIcons.plus, size: 24, color: _showIncognitoTabs ? Colors.black : Colors.white),
-              ),
             ),
           ],
         ),
@@ -606,6 +687,10 @@ class TabGridCard extends StatelessWidget {
     final bg = softColor(context);
     final muted = mutedText(context);
     final text = mainText(context);
+    final cardSurface = isDark ? const Color(0xFFF0F1F2) : panel;
+    final cardText = isDark ? const Color(0xFF17191D) : text;
+    final cardMuted = isDark ? const Color(0xFF646A73) : muted;
+    final previewSurface = isDark ? const Color(0xFF17191C) : bg;
     final isApp = tab.kind == TabKind.appScreen;
     final host = Uri.tryParse(tab.url)?.host ?? '';
     final label = isApp
@@ -614,7 +699,7 @@ class TabGridCard extends StatelessWidget {
 
     return Material(
       key: cardKey,
-      color: accentColor(context).withOpacity(.15),
+      color: cardSurface,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -628,12 +713,12 @@ class TabGridCard extends StatelessWidget {
                 if (isApp)
                   Padding(
                     padding: const EdgeInsets.only(right: 7),
-                    child: AppMaterialIcon(tab.appScreenIcon ?? AppIcons.squaresFour, size: 17, color: muted),
+                    child: AppMaterialIcon(tab.appScreenIcon ?? AppIcons.squaresFour, size: 17, color: cardMuted),
                   )
                 else if (tab.isIncognito)
                   Padding(
                     padding: const EdgeInsets.only(right: 7),
-                    child: AppMaterialIcon(AppIcons.incognito, size: 18, color: muted),
+                    child: AppMaterialIcon(AppIcons.incognito, size: 18, color: cardMuted),
                   )
                 else
                   AnimatedBuilder(
@@ -657,16 +742,16 @@ class TabGridCard extends StatelessWidget {
                       }
                     },
                   ),
-                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 11, fontWeight: FontWeight.w600))),
+                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cardText, fontSize: 11, fontWeight: FontWeight.w600))),
                 if (selectionMode)
-                  AppMaterialIcon(selected ? AppIcons.checkCircle : AppIcons.circle, color: selected ? accentColor(context) : muted, size: 20)
+                  AppMaterialIcon(selected ? AppIcons.checkCircle : AppIcons.circle, color: selected ? accentColor(context) : cardMuted, size: 20)
                 else if (onClose != null)
                   SizedBox(
                     width: 28, height: 28,
                     child: IconButton(
                       padding: EdgeInsets.zero,
                       tooltip: appText('close_tab', context),
-                      style: IconButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: muted, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7))),
+                      style: IconButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: cardMuted, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7))),
                       icon: const AppMaterialIcon(AppIcons.x, size: 15),
                       onPressed: onClose,
                     ),
@@ -681,11 +766,11 @@ class TabGridCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(13),
                   child: Container(
                     width: double.infinity,
-                    color: bg,
+                    color: previewSurface,
                     child: tab.thumbnail != null
                         ? Image.memory(tab.thumbnail!, fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.low, cacheWidth: 520, cacheHeight: 760,
-                            errorBuilder: (_, __, ___) => Center(child: AppMaterialIcon(AppIcons.globe, size: 32, color: muted.withOpacity(.55))))
-                        : Center(child: AppMaterialIcon(isApp ? (tab.appScreenIcon ?? AppIcons.squaresFour) : AppIcons.globe, size: 34, color: muted.withOpacity(.40))),
+                            errorBuilder: (_, __, ___) => Center(child: AppMaterialIcon(AppIcons.globe, size: 32, color: cardMuted.withOpacity(.55))))
+                        : Center(child: AppMaterialIcon(isApp ? (tab.appScreenIcon ?? AppIcons.squaresFour) : AppIcons.globe, size: 34, color: cardMuted.withOpacity(.40))),
                   ),
                 ),
               ),

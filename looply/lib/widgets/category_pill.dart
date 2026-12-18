@@ -171,6 +171,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
     required this.onSelected,
     this.height = 40,
     this.fontSize = 12.5,
+    this.borderRadius = 12,
   });
 
   final List<String> labels;
@@ -178,6 +179,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final double height;
   final double fontSize;
+  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +199,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: track,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(color: trackBorder, width: .8),
       ),
       child: LayoutBuilder(
@@ -215,7 +217,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: activeSurface,
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(borderRadius > 3 ? borderRadius - 3 : borderRadius),
                     border: Border.all(color: activeBorder, width: .75),
                   ),
                 ),

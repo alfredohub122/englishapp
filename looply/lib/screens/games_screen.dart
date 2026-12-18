@@ -74,17 +74,19 @@ class _GamesScreenState extends State<GamesScreen> {
         ? SystemUiOverlayStyle.light.copyWith(
             statusBarColor: bg,
             statusBarIconBrightness: Brightness.light,
-            systemNavigationBarColor: bg,
+            systemNavigationBarColor: Colors.transparent,
             systemNavigationBarIconBrightness: Brightness.light,
             systemNavigationBarDividerColor: Colors.transparent,
-          )
+      systemNavigationBarContrastEnforced: false,
+    )
         : SystemUiOverlayStyle.dark.copyWith(
             statusBarColor: bg,
             statusBarIconBrightness: Brightness.dark,
-            systemNavigationBarColor: bg,
+            systemNavigationBarColor: Colors.transparent,
             systemNavigationBarIconBrightness: Brightness.dark,
             systemNavigationBarDividerColor: Colors.transparent,
-          );
+      systemNavigationBarContrastEnforced: false,
+    );
     final games = _visibleGames;
     final offlineGames = games.where((game) => game.offlineFiles.isNotEmpty).toList(growable: false);
     final onlineGames = games.where((game) => game.offlineFiles.isEmpty).toList(growable: false);

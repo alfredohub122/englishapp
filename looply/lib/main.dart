@@ -29,16 +29,20 @@ import 'widgets/material_symbols.dart';
 /// Navigator raiz da aplicação, partilhado por rotas globais do BrowseIt.
 final GlobalKey<NavigatorState> browseItNavigatorKey = GlobalKey<NavigatorState>();
 
+Future<void> _applyBrowseItSystemUiMode() async {
+  // Mantém a status bar visível e esconde a navigation bar. O Android pode
+  // revelá-la temporariamente por gesto; a app remove o inset inferior para
+  // que essa revelação não altere a geometria de nenhum ecrã.
+  await SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.immersiveSticky,
+    overlays: const <SystemUiOverlay>[SystemUiOverlay.top],
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   DiagnosticsService.installFlutterHandlers();
-  // Mantém a status bar visível e oculta a system navigation bar.
-  // No Android, um gesto a partir da borda inferior permite revelar temporariamente
-  // os controlos do sistema, sem reservar permanentemente essa faixa no ecrã.
-  await SystemChrome.setEnabledSystemUIMode(
-    SystemUiMode.manual,
-    overlays: const <SystemUiOverlay>[SystemUiOverlay.top],
-  );
+  await _applyBrowseItSystemUiMode();
 
   DiagnosticReport? startupCrash = await DiagnosticsService.consumePendingStartupCrash();
 
@@ -140,11 +144,11 @@ class LooplyApp extends StatelessWidget {
                         statusBarColor: systemBackground,
                         statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
                         statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-                        systemNavigationBarColor: systemBackground,
+                        systemNavigationBarColor: Colors.transparent,
                         systemNavigationBarDividerColor: Colors.transparent,
-                        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
                         systemNavigationBarContrastEnforced: false,
-                                              );
+                        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+                      );
 
                       return AnnotatedRegion<SystemUiOverlayStyle>(
                         value: systemOverlay,
@@ -155,9 +159,13 @@ class LooplyApp extends StatelessWidget {
                             children: [
                               // Cada rota controla a sua própria SafeArea e pinta
                               // o fundo até à barra de navegação do Android.
-                              AppLanguageScope(
-                                languageCode: language.code,
-                                child: child ?? const SizedBox.shrink(),
+                              MediaQuery.removePadding(
+                                context: overlayContext,
+                                removeBottom: true,
+                                child: AppLanguageScope(
+                                  languageCode: language.code,
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
                               ),
                             ],
                           ),
@@ -288,7 +296,6 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   bool _restoreChecked = false;
   int _lastObservedTabCount = 0;
   late final List<Listenable> _cloudSyncSources;
-  Timer? _systemUiRestoreTimer;
   static const MethodChannel _defaultBrowserIntentChannel = MethodChannel('browseit/default_browser');
 
   void _onCloudSyncSourceChanged() {
@@ -364,18 +371,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
   }
 
   @override
-  void didChangeMetrics() {
-    // O Android pode voltar a mostrar a navigation bar enquanto o teclado
-    // está aberto. Restaura o modo configurado pelo app depois do fecho.
-    _systemUiRestoreTimer?.cancel();
-    _systemUiRestoreTimer = Timer(const Duration(milliseconds: 1150), () {
-      if (mounted) unawaited(SystemChrome.restoreSystemUIOverlays());
-    });
-  }
-
-  @override
   void dispose() {
-    _systemUiRestoreTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     for (final source in _cloudSyncSources) {
       source.removeListener(_onCloudSyncSourceChanged);
@@ -409,10 +405,7 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
     } else if (state == AppLifecycleState.resumed) {
       // Algumas Activities externas/restauração do teclado podem repor as
       // barras do sistema. Reaplica o modo apenas com a status bar visível.
-      unawaited(SystemChrome.setEnabledSystemUIMode(
-        SystemUiMode.manual,
-        overlays: const <SystemUiOverlay>[SystemUiOverlay.top],
-      ));
+      unawaited(_applyBrowseItSystemUiMode());
       unawaited(BrowseItCloudSync.syncAppBackup().catchError((_) {}));
     }
   }
@@ -1482,15 +1475,15 @@ class _LooplyShellState extends State<LooplyShell> with TickerProviderStateMixin
 
     final shellPage = AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: bg, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: bg,
         extendBody: false,
         body: SafeArea(
           top: false,
-          bottom: true,
+          bottom: false,
           child: Stack(
           children: [
             Positioned.fill(

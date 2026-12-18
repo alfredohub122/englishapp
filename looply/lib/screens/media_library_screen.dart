@@ -495,7 +495,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     final useDarkIcons = _playerColor.computeLuminance() > .58;
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: _playerColor,
-      systemNavigationBarColor: _playerColor,
+      systemNavigationBarColor: Colors.transparent,
       statusBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
       statusBarBrightness: useDarkIcons ? Brightness.light : Brightness.dark,
       systemNavigationBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
@@ -710,7 +710,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
     final useDarkIcons = _playerColor.computeLuminance() > .58;
     final systemStyle = SystemUiOverlayStyle(
       statusBarColor: _playerColor,
-      systemNavigationBarColor: _playerColor,
+      systemNavigationBarColor: Colors.transparent,
       statusBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,
       statusBarBrightness: useDarkIcons ? Brightness.light : Brightness.dark,
       systemNavigationBarIconBrightness: useDarkIcons ? Brightness.dark : Brightness.light,

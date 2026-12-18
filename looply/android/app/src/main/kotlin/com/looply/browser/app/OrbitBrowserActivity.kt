@@ -122,6 +122,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         const val EXTRA_MENU_LABELS_JSON = "com.looply.browser.app.orbit.MENU_LABELS_JSON"
         private const val EXTRA_RESUME_RETAINED_SESSION = "com.looply.browser.app.orbit.RESUME_RETAINED_SESSION"
         const val EXTRA_INSTANCE_ID = "com.looply.browser.app.orbit.INSTANCE_ID"
+        const val EXTRA_SETTINGS_RETURN_ANIMATION = "com.looply.browser.app.orbit.SETTINGS_RETURN_ANIMATION"
 
         const val RESULT_URL = "com.looply.browser.app.orbit.RESULT_URL"
         const val RESULT_TITLE = "com.looply.browser.app.orbit.RESULT_TITLE"
@@ -495,6 +496,14 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private var lastTouchX = 0f
     private var lastTouchY = 0f
     @Volatile private var pullRefreshBlockedByNestedScroll = false
+    @Volatile private var pullRefreshProbePending = false
+    private var pullRefreshGestureActive = false
+    private var pullRefreshGestureHorizontal = false
+    private var pullRefreshGestureId = 0
+    private var pullRefreshGestureStartX = 0f
+    private var pullRefreshGestureStartY = 0f
+    private val pullRefreshGuardHandler = Handler(Looper.getMainLooper())
+    private var pullRefreshProbeTimeout: Runnable? = null
     private var lastLinkProbeAtMs = 0L
     private var latestPageMetrics: OrbitPageLoadMetrics? = null
     private var imagesEnabled = true
@@ -1067,6 +1076,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             setOnChildScrollUpCallback { _, _ ->
                 webView.canScrollVertically(-1) ||
                     webView.scrollY > dp(1) ||
+                    pullRefreshProbePending ||
                     pullRefreshBlockedByNestedScroll
             }
             isEnabled = !previewOnly
@@ -1081,7 +1091,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         applySystemBars()
 
         attachToolbarScrollHandling(webView)
-        attachPullRefreshGuard(webView)
     }
 
     /**
@@ -1157,6 +1166,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
+            // The Activity can sit underneath Flutter while Settings/Search is
+            // open. Resume this exact WebView instead of recreating or reloading
+            // its document, preserving DOM, JS state and the current scroll.
+            webView.onResume()
+            webView.resumeTimers()
             applyWebsiteDarkMode(webView.settings)
             webView.settings.cacheMode = when {
                 incognito -> WebSettings.LOAD_NO_CACHE
@@ -1249,39 +1263,102 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun attachPullRefreshGuard(view: WebView) {
-        view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    // Não herdar o resultado assíncrono do gesto anterior.
-                    pullRefreshBlockedByNestedScroll = false
-                    val scale = view.scale.takeIf { it > 0f } ?: 1f
-                    val x = (event.x / scale).toInt().coerceAtLeast(0)
-                    val y = (event.y / scale).toInt().coerceAtLeast(0)
-                    val script = """(() => {
-                      try {
-                        let node = document.elementFromPoint($x, $y);
-                        while (node && node !== document.body && node !== document.documentElement) {
-                          if (node.tagName === 'IFRAME') return true;
-                          const style = getComputedStyle(node);
-                          const canScroll = /(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 2;
-                          if (canScroll) return true;
-                          node = node.parentElement;
-                        }
-                      } catch (_) {}
-                      return false;
-                    })()"""
-                    view.evaluateJavascript(script) { value ->
-                        pullRefreshBlockedByNestedScroll = value == "true"
+    /**
+     * Track the DOM element that owns the current pointer gesture.  This is
+     * called from the single WebView touch listener (the previous version
+     * installed a second listener earlier, which was later overwritten by
+     * the pre-connect listener and silently disabled the protection).
+     *
+     * While the DOM probe is pending, SwipeRefreshLayout is told that the child
+     * can scroll up.  That prevents its interception race on quick gestures.
+     */
+    private fun updatePullRefreshGuard(view: WebView, event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pullRefreshGestureId += 1
+                val gestureId = pullRefreshGestureId
+                pullRefreshGestureActive = true
+                pullRefreshGestureHorizontal = false
+                pullRefreshGestureStartX = event.x
+                pullRefreshGestureStartY = event.y
+                pullRefreshProbePending = true
+                // Fail closed until the async DOM hit-test finishes.
+                pullRefreshBlockedByNestedScroll = true
+                pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
+                val timeout = Runnable {
+                    if (pullRefreshGestureId == gestureId && pullRefreshGestureActive && pullRefreshProbePending) {
+                        // Keep this one gesture protected if the page is too
+                        // busy to answer. The next gesture gets a fresh probe.
+                        pullRefreshProbePending = false
+                        pullRefreshBlockedByNestedScroll = true
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    // Keep the guard until the gesture has ended; the next
-                    // ACTION_DOWN will probe the new touch target.
-                    pullRefreshBlockedByNestedScroll = false
+                pullRefreshProbeTimeout = timeout
+                pullRefreshGuardHandler.postDelayed(timeout, 260L)
+
+                val density = resources.displayMetrics.density.coerceAtLeast(1f)
+                val pageScale = view.scale.takeIf { it > 0f } ?: 1f
+                val cssX = (event.x / density / pageScale).toInt().coerceAtLeast(0)
+                val cssY = (event.y / density / pageScale).toInt().coerceAtLeast(0)
+                val script = """(() => {
+                  try {
+                    let node = document.elementFromPoint($cssX, $cssY);
+                    while (node && node !== document.body && node !== document.documentElement) {
+                      if (node.tagName === 'IFRAME') return true;
+                      const style = getComputedStyle(node);
+                      const overflowY = /(auto|scroll|overlay)/.test(style.overflowY);
+                      const overflowX = /(auto|scroll|overlay)/.test(style.overflowX);
+                      const verticalScroller = overflowY && node.scrollHeight > node.clientHeight + 2;
+                      const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 2;
+                      const gestureSurface = /(^|\s)(pan-x|none)(\s|$)/.test(style.touchAction || '') ||
+                        node.matches('[role="slider"],input[type="range"],[aria-roledescription="carousel"],.swiper,.slick-slider,.owl-carousel,[data-horizontal-scroll]');
+                      if (verticalScroller || horizontalScroller || gestureSurface) return true;
+                      if (node.parentElement) {
+                        node = node.parentElement;
+                      } else {
+                        const tree = node.getRootNode && node.getRootNode();
+                        node = tree && tree.host ? tree.host : null;
+                      }
+                    }
+                    return false;
+                  } catch (_) { return true; }
+                })()"""
+                runCatching {
+                    view.evaluateJavascript(script) { value ->
+                        if (pullRefreshGestureId != gestureId || !pullRefreshGestureActive) return@evaluateJavascript
+                        pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
+                        pullRefreshProbeTimeout = null
+                        pullRefreshProbePending = false
+                        pullRefreshBlockedByNestedScroll = value == "true"
+                    }
+                }.onFailure {
+                    if (pullRefreshGestureId == gestureId) {
+                        pullRefreshProbePending = false
+                        pullRefreshBlockedByNestedScroll = true
+                    }
                 }
             }
-            false
+
+            MotionEvent.ACTION_MOVE -> {
+                if (pullRefreshGestureActive && !pullRefreshGestureHorizontal) {
+                    val dx = abs(event.x - pullRefreshGestureStartX)
+                    val dy = abs(event.y - pullRefreshGestureStartY)
+                    if (dx > dp(8) && dx > dy * .82f) {
+                        // Never steal a carousel/tab-strip/horizontal slider.
+                        pullRefreshGestureHorizontal = true
+                        pullRefreshBlockedByNestedScroll = true
+                    }
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                pullRefreshGestureActive = false
+                pullRefreshProbePending = false
+                pullRefreshBlockedByNestedScroll = false
+                pullRefreshGestureHorizontal = false
+                pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
+                pullRefreshProbeTimeout = null
+            }
         }
     }
 
@@ -1644,7 +1721,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 swipeRefreshLayout.addView(webView, ViewGroup.LayoutParams(-1, -1))
                 configureWebView()
                 attachToolbarScrollHandling(webView)
-        attachPullRefreshGuard(webView)
 
                 if (rendererRecoveryAttempts > 1) {
                     showInternalErrorPage(
@@ -1927,13 +2003,16 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         )
 
         webView.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN ||
-                event.actionMasked == android.view.MotionEvent.ACTION_MOVE
+            // Keep pull-to-refresh, horizontal-scroll protection and link
+            // preconnect in one listener so none of them can replace another.
+            updatePullRefreshGuard(webView, event)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN ||
+                event.actionMasked == MotionEvent.ACTION_MOVE
             ) {
                 lastTouchX = event.x
                 lastTouchY = event.y
             }
-            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 preconnectLinkAtTouch(event.x, event.y)
             }
             false
@@ -4922,7 +5001,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         // Keep the native Activity/WebView alive while the tabs grid is shown.
         // Reopening an existing tab then brings this same Activity forward
         // instead of recreating the WebView and replaying the last URL.
-        if ((action == "home" || action == "tabs" || action == "search") && canRetainLiveSession()) {
+        if ((action == "home" || action == "tabs" || action == "search" || action == "settings") && canRetainLiveSession()) {
             suspendLiveBrowserToFlutter(action)
             return
         }
@@ -4960,8 +5039,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         if (retainedForFlutter || suspendingToFlutter || isFinishing || isFinishingWithResult) return
         suspendingToFlutter = true
         persistTabState()
-        captureCurrentScreen { thumbnail, screenshot ->
-            if (isFinishing) return@captureCurrentScreen
+
+        fun continueToFlutter(thumbnail: ByteArray?, screenshot: ByteArray?) {
+            if (isFinishing) return
             val payload = hashMapOf<String, Any?>(
                 "url" to currentUrl,
                 "title" to currentTitle,
@@ -4975,21 +5055,38 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             retainedForFlutter = true
             retainLiveActivity(this)
             try {
-                // Keep the same Activity/WebView under the Flutter shell.
-                // ACTION_VIEW HTML documents may not have a pending MethodChannel
-                // result; in that case returning to MainActivity still works.
+                // Keep the exact Activity/WebView below the Flutter shell. The
+                // DOM, history, scroll position and running page stay alive.
                 startActivity(
                     Intent(this, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra(EXTRA_SETTINGS_RETURN_ANIMATION, returnAction == "settings")
                     }
                 )
-                overridePendingTransition(0, 0)
+                if (returnAction == "settings") {
+                    overridePendingTransition(R.anim.browser_settings_enter, R.anim.browser_settings_exit)
+                } else {
+                    // Search owns its original Flutter overlay animation. Avoid
+                    // both a platform transition and a screenshot-capture pause.
+                    overridePendingTransition(0, 0)
+                }
                 MainActivity.completeRetainedOrbitBrowser(payload)
             } catch (_: Exception) {
                 retainedForFlutter = false
                 suspendingToFlutter = false
                 releaseRetainedActivity(this)
                 completeFinishToFlutter("home", null, thumbnail, screenshot)
+            }
+        }
+
+        if (returnAction == "search" || returnAction == "settings") {
+            // Neither route displays a browser thumbnail. Deliver immediately
+            // so the Flutter search/settings transition starts without waiting
+            // for PixelCopy of the live WebView.
+            continueToFlutter(null, null)
+        } else {
+            captureCurrentScreen { thumbnail, screenshot ->
+                continueToFlutter(thumbnail, screenshot)
             }
         }
     }
@@ -5215,10 +5312,19 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         persistTabState()
+        if (::webView.isInitialized) {
+            // Pause renderer timers while covered by Flutter, then resume them
+            // in onResume without losing the live WebView instance.
+            webView.onPause()
+        }
         super.onPause()
     }
 
     override fun onDestroy() {
+        pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
+        pullRefreshProbeTimeout = null
+        pullRefreshProbePending = false
+        pullRefreshGestureActive = false
         releaseRetainedActivity(this)
         retainedForFlutter = false
         suspendingToFlutter = false

@@ -97,9 +97,17 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
     final text = mainText(context);
     final muted = mutedText(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: Theme.of(context).brightness == Brightness.dark
-          ? SystemUiOverlayStyle.light.copyWith(statusBarColor: pageBg(context), systemNavigationBarColor: pageBg(context))
-          : SystemUiOverlayStyle.dark.copyWith(statusBarColor: pageBg(context), systemNavigationBarColor: pageBg(context)),
+      value: (Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark)
+          .copyWith(
+        statusBarColor: pageBg(context),
+        statusBarIconBrightness: Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
       child: Scaffold(
         backgroundColor: pageBg(context),
         appBar: AppBar(
@@ -169,6 +177,7 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                 ],
               ),
       ),
+      systemNavigationBarContrastEnforced: false,
     );
   }
 }

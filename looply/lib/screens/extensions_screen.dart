@@ -622,7 +622,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
         value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
           statusBarColor: bg,
           statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-          systemNavigationBarColor: bg,
+          systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
           systemNavigationBarDividerColor: Colors.transparent,
           systemNavigationBarContrastEnforced: false,

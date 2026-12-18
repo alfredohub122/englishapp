@@ -1446,47 +1446,72 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
   Widget _buildTopBar(BuildContext context) {
     final color = mainText(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      height: 58,
-      padding: const EdgeInsets.fromLTRB(13, 10, 10, 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(isDark ? .50 : .62), width: .7)),
-      ),
-      child: Row(children: [
-        Semantics(
-          button: true,
-          label: appText('open_conversations', context),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => unawaited(_openDrawer()),
-            child: Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: pillColor(context), shape: BoxShape.circle),
-              child: AppSvgIcon('comment', size: 19, color: color),
+    final surface = pillColor(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final tabsWidth = math.max(144.0, math.min(screenWidth - 118.0, 246.0)).toDouble();
+
+    Widget roundedAction({required Widget icon, required String label, required VoidCallback onTap}) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: surface,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(18),
+            child: SizedBox(
+              width: 43,
+              height: 43,
+              child: Center(child: icon),
             ),
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(child: Center(child: _buildAiTabs(context))),
-        const SizedBox(width: 7),
-        LooplyPopupMenuButton<String>(
-            tooltip: appText('conversation_options', context),
-            svgIcon: 'more-vertical',
-            iconColor: color,
-            menuWidth: 220,
-            actions: <LooplyPopupAction<String>>[
-              LooplyPopupAction(value: 'new', label: appText('new_conversation', context), svgIcon: 'new-chat'),
-              LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? appText('unpin_conversation', context) : appText('pin_conversation', context), svgIcon: 'pin'),
-              LooplyPopupAction(value: 'search', label: appText('search_conversation_action', context), svgIcon: 'search'),
-              LooplyPopupAction(value: 'share', label: appText('share_action', context), svgIcon: 'share'),
-              LooplyPopupAction(value: 'close', label: appText('close_chat', context), svgIcon: 'close'),
-            ],
-            onSelected: (value) => unawaited(_handleConversationMenu(value)),
-        ),
-      ]),
+      );
+    }
+
+    return SizedBox(
+      height: 45,
+      child: Row(
+        children: [
+          roundedAction(
+            label: appText('open_conversations', context),
+            onTap: () => unawaited(_openDrawer()),
+            icon: AppSvgIcon('menu', size: 22, color: color),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: tabsWidth,
+            height: 43,
+            child: _buildAiTabs(context),
+          ),
+          const Spacer(),
+          Container(
+            width: 43,
+            height: 43,
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            alignment: Alignment.center,
+            child: LooplyPopupMenuButton<String>(
+              tooltip: appText('conversation_options', context),
+              svgIcon: 'more-vertical',
+              iconColor: color,
+              menuWidth: 220,
+              actions: <LooplyPopupAction<String>>[
+                LooplyPopupAction(value: 'new', label: appText('new_conversation', context), svgIcon: 'new-chat'),
+                LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? appText('unpin_conversation', context) : appText('pin_conversation', context), svgIcon: 'pin'),
+                LooplyPopupAction(value: 'search', label: appText('search_conversation_action', context), svgIcon: 'search'),
+                LooplyPopupAction(value: 'share', label: appText('share_action', context), svgIcon: 'share'),
+                LooplyPopupAction(value: 'close', label: appText('close_chat', context), svgIcon: 'close'),
+              ],
+              onSelected: (value) => unawaited(_handleConversationMenu(value)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1494,8 +1519,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     return BrowseItSlidingTabs(
       labels: <String>[appText('ai_tab_answer', context), appText('ai_tab_images', context), appText('ai_tab_sources', context)],
       selectedIndex: _activeAiTab,
-      height: 36,
-      fontSize: 12.5,
+      height: 43,
+      fontSize: 11.5,
+      borderRadius: 999,
       onSelected: (index) {
         if (_activeAiTab != index) setState(() => _activeAiTab = index);
       },
@@ -1729,20 +1755,20 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       );
     }
 
-    final surface = isDark ? settingsCardColor(context) : Colors.white;
-    final border = lineColor(context).withOpacity(isDark ? .72 : .78);
+    final surface = isDark ? const Color(0xFF202124) : Colors.white;
+    final border = lineColor(context).withOpacity(isDark ? .62 : .72);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(8, isMultiline ? 9 : 7, 8, 7),
+      padding: EdgeInsets.fromLTRB(10, isMultiline ? 10 : 8, 9, 8),
       decoration: BoxDecoration(
         color: surface,
         border: Border.all(color: border, width: 1),
-        borderRadius: BorderRadius.circular(isMultiline ? 26 : 9999),
+        borderRadius: BorderRadius.circular(isMultiline ? 27 : 9999),
         boxShadow: isDark
-            ? <BoxShadow>[BoxShadow(color: Colors.black.withOpacity(.22), blurRadius: 22, offset: const Offset(0, 8))]
+            ? <BoxShadow>[BoxShadow(color: Colors.black.withOpacity(.30), blurRadius: 26, offset: const Offset(0, 9))]
             : <BoxShadow>[
-                BoxShadow(color: const Color(0xFF185399).withOpacity(.13), blurRadius: 34, offset: const Offset(0, 13)),
-                BoxShadow(color: const Color(0xFF1E4C85).withOpacity(.06), blurRadius: 12, offset: const Offset(0, 3)),
+                BoxShadow(color: const Color(0xFF185399).withOpacity(.12), blurRadius: 30, offset: const Offset(0, 11)),
+                BoxShadow(color: const Color(0xFF1E4C85).withOpacity(.045), blurRadius: 10, offset: const Offset(0, 2)),
               ],
       ),
       child: AnimatedSize(
@@ -1753,7 +1779,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           Row(crossAxisAlignment: isMultiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
             Expanded(
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: isMultiline ? 54 : 46, maxHeight: isMultiline ? 132 : 46),
+                constraints: BoxConstraints(minHeight: isMultiline ? 54 : 48, maxHeight: isMultiline ? 132 : 48),
                 child: TextField(
                   controller: _controller,
                   focusNode: _inputFocus,
@@ -1764,16 +1790,16 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),
                   onSubmitted: _submit,
-                  style: TextStyle(color: mainText(context), fontSize: 15, letterSpacing: -.15, height: 1.4),
+                  style: TextStyle(color: mainText(context), fontSize: 15.5, letterSpacing: -.15, height: 1.4),
                   cursorColor: accentColor(context),
                   decoration: InputDecoration(
                     hintText: appText('ai_prompt_anything', context),
-                    hintStyle: TextStyle(color: muted, fontSize: 15),
+                    hintStyle: TextStyle(color: muted.withOpacity(.92), fontSize: 15.5),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     isDense: true,
-                    contentPadding: EdgeInsets.fromLTRB(4, isMultiline ? 9 : 12, 4, 8),
+                    contentPadding: EdgeInsets.fromLTRB(5, isMultiline ? 9 : 13, 5, 8),
                   ),
                 ),
               ),
@@ -1917,7 +1943,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
   double _responseCardHeight(BuildContext context) {
     final media = MediaQuery.of(context);
-    final maxHeight = math.max(112.0, math.min(math.min(media.size.height * .78, 680.0), media.size.height - media.viewInsets.bottom - 160.0)).toDouble();
+    final maxHeight = math.max(150.0, math.min(math.min(media.size.height * .56, 620.0), media.size.height - media.viewInsets.bottom - 210.0)).toDouble();
     if (_activeAiTab != 0) return maxHeight;
     final usableWidth = math.max(180.0, math.min(media.size.width - 76.0, 430.0)).toDouble();
     final charsPerLine = math.max(22.0, usableWidth / 7.3).toDouble();
@@ -1930,7 +1956,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     }
     if (_isLoading) estimatedBody += 42;
     final minHeight = math.min(150.0, maxHeight).toDouble();
-    return (58.0 + estimatedBody + 18.0).clamp(minHeight, maxHeight).toDouble();
+    return (estimatedBody + 18.0).clamp(minHeight, maxHeight).toDouble();
   }
 
   Widget _buildResponseCard(BuildContext context) {
@@ -1945,7 +1971,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       decoration: BoxDecoration(
         color: surface,
         border: Border.all(color: lineColor(context).withOpacity(isDark ? .65 : .78), width: .8),
-        borderRadius: BorderRadius.circular(27),
+        borderRadius: BorderRadius.circular(30),
         boxShadow: isDark
             ? <BoxShadow>[BoxShadow(color: Colors.black.withOpacity(.28), blurRadius: 34, offset: const Offset(0, 14))]
             : <BoxShadow>[
@@ -1955,10 +1981,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
-        _buildTopBar(context),
         Expanded(
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(27)),
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
             child: _activeAiTab == 1
                 ? _buildAiImages(context, 0, 14)
                 : _activeAiTab == 2
@@ -2044,7 +2069,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final drawerWidth = MediaQuery.sizeOf(context).width;
+    final screenHeight = MediaQuery.sizeOf(context).height;
     final showResponse = _messages.isNotEmpty || _isLoading || _aiImages.isNotEmpty || _aiSources.isNotEmpty;
+    final bottomClearance = keyboardInset > 0
+        ? keyboardInset + 10
+        : math.max(18.0, safeBottom + 18.0).toDouble();
+    // bottomClearance já inclui o teclado; subtraí-lo apenas uma vez evita
+    // encolher o overlay em excesso quando o campo recebe foco.
+    final availableHeight = math.max(210.0, screenHeight - bottomClearance - 8).toDouble();
 
     final overlayStack = Stack(
       clipBehavior: Clip.none,
@@ -2071,59 +2103,49 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
             child: AnimatedPadding(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
-              padding: EdgeInsets.fromLTRB(
-                18,
-                18,
-                18,
-                keyboardInset > 0 ? keyboardInset + 12 : math.max(24.0, safeBottom).toDouble(),
-              ),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomClearance),
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 470, maxHeight: math.max(190.0, MediaQuery.sizeOf(context).height - keyboardInset - 32).toDouble()),
+                constraints: BoxConstraints(maxWidth: 470, maxHeight: availableHeight),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 520),
-                      reverseDuration: const Duration(milliseconds: 260),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        final slide = Tween<Offset>(begin: const Offset(0, .035), end: Offset.zero).animate(
-                          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-                        );
-                        final scale = Tween<double>(begin: .985, end: 1).animate(
-                          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-                        );
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: slide,
-                            child: ScaleTransition(scale: scale, child: child),
-                          ),
-                        );
-                      },
-                      child: showResponse
-                          ? KeyedSubtree(key: const ValueKey<String>('ai-response-visible'), child: _buildResponseCard(context))
-                          : const SizedBox.shrink(key: ValueKey<String>('ai-response-hidden')),
+                    Center(
+                      child: Container(
+                        width: 34,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: mainText(context).withOpacity(.28),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
                     ),
-                    if (showResponse) const SizedBox(height: 13),
+                    const SizedBox(height: 10),
+                    _buildTopBar(context),
+                    if (showResponse) ...[
+                      const SizedBox(height: 10),
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: KeyedSubtree(
+                          key: const ValueKey<String>('ai-response-visible'),
+                          child: _buildResponseCard(context),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ] else
+                      const SizedBox(height: 12),
                     AnimatedBuilder(
                       animation: _composerEntranceController,
                       child: _buildComposer(context),
                       builder: (context, child) {
                         final t = Curves.easeOutCubic.transform(_composerEntranceController.value);
-                        final blur = 6 * (1 - t);
                         return Opacity(
                           opacity: t,
                           child: Transform.translate(
-                            offset: Offset(0, 25 * (1 - t)),
+                            offset: Offset(0, 18 * (1 - t)),
                             child: Transform.scale(
-                              scale: .985 + .015 * t,
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                                child: child,
-                              ),
+                              scale: .99 + .01 * t,
+                              child: child,
                             ),
                           ),
                         );
@@ -2149,7 +2171,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
                   onHorizontalDragStart: (_) => _drawerController.stop(),
                   onHorizontalDragUpdate: _updateDrawerDrag,
                   onHorizontalDragEnd: _settleDrawerDrag,
-                  child: ColoredBox(color: Colors.black.withOpacity(.30 * t)),
+                  child: ColoredBox(color: Colors.black.withOpacity(.22 * t)),
                 ),
               ),
             );
@@ -2198,6 +2220,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       },
     );
   }
+
 }
 
 class _AiOverlayWavePainter extends CustomPainter {
@@ -2270,7 +2293,7 @@ class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
   final WidgetBuilder builder;
 
   @override
-  Color? get barrierColor => Colors.transparent;
+  Color? get barrierColor => const Color(0x12000000);
 
   @override
   bool get barrierDismissible => false;

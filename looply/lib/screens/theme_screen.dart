@@ -22,7 +22,7 @@ class ThemeScreen extends StatelessWidget {
               ? SystemUiOverlayStyle.light.copyWith(
                   statusBarColor: pageBg(context),
                   statusBarIconBrightness: Brightness.light,
-                  systemNavigationBarColor: navBarColor,
+                  systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness: Brightness.light,
                   systemNavigationBarDividerColor: Colors.transparent,
                   systemNavigationBarContrastEnforced: false,
@@ -30,7 +30,7 @@ class ThemeScreen extends StatelessWidget {
               : SystemUiOverlayStyle.dark.copyWith(
                   statusBarColor: pageBg(context),
                   statusBarIconBrightness: Brightness.dark,
-                  systemNavigationBarColor: navBarColor,
+                  systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness: Brightness.dark,
                   systemNavigationBarDividerColor: Colors.transparent,
                   systemNavigationBarContrastEnforced: false,

@@ -366,7 +366,7 @@ class _LooplyModalSystemBarState extends State<LooplyModalSystemBar> {
       statusBarColor: widget.navigationBarColor ?? popupSurfaceColor(context),
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: widget.navigationBarColor ?? popupSurfaceColor(context),
+      systemNavigationBarColor: Colors.transparent,
       systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       systemNavigationBarDividerColor: Colors.transparent,
       systemNavigationBarContrastEnforced: false,
