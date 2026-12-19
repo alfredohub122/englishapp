@@ -46,6 +46,7 @@ class SettingsScreen extends StatelessWidget {
           .copyWith(
         statusBarColor: bg,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         systemNavigationBarDividerColor: Colors.transparent,
@@ -166,6 +167,39 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: appText('manage_scripts_subtitle', context),
                   onTap: () => Navigator.of(context).push(
                     BrowseItSlideUpRoute<void>(builder: (_) => const ExtensionsScreen()),
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: browserAutoHideToolbarEnabled,
+                  builder: (context, enabled, _) => _SettingsTile(
+                    icon: 'browser',
+                    label: appText('browser_auto_hide_toolbar', context),
+                    subtitle: appText('browser_auto_hide_toolbar_subtitle', context),
+                    trailing: AbsorbPointer(
+                      child: M3ExpressiveSwitch(
+                        value: enabled,
+                        onChanged: (value) => browserAutoHideToolbarEnabled.value = value,
+                      ),
+                    ),
+                    showChevron: false,
+                    onTap: () => browserAutoHideToolbarEnabled.value = !browserAutoHideToolbarEnabled.value,
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: browserPullToRefreshEnabled,
+                  builder: (context, enabled, _) => _SettingsTile(
+                    icon: 'refresh',
+                    label: appText('browser_pull_to_refresh', context),
+                    subtitle: appText('browser_pull_to_refresh_subtitle', context),
+                    trailing: AbsorbPointer(
+                      child: M3ExpressiveSwitch(
+                        value: enabled,
+                        onChanged: (value) => browserPullToRefreshEnabled.value = value,
+                      ),
+                    ),
+
+                    showChevron: false,
+                    onTap: () => browserPullToRefreshEnabled.value = !browserPullToRefreshEnabled.value,
                   ),
                 ),
               ],

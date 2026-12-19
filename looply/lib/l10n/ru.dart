@@ -786,4 +786,8 @@ const Map<String, String> ruTranslations = <String, String>{
   'write_comment': 'Написать комментарий…',
   'yesterday': 'Вчера',
   'you': 'Вы',
+  'browser_auto_hide_toolbar': "Автоматически скрывать панель браузера",
+  'browser_auto_hide_toolbar_subtitle': "Скрывать панель браузера при прокрутке страницы вниз.",
+  'browser_pull_to_refresh': "Потяните для обновления",
+  'browser_pull_to_refresh_subtitle': "Обновлять страницу жестом вниз в её верхней части.",
 };

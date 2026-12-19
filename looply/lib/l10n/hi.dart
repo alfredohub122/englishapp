@@ -786,4 +786,8 @@ const Map<String, String> hiTranslations = <String, String>{
   'write_comment': 'टिप्पणी लिखें…',
   'yesterday': 'कल',
   'you': 'आप',
+  'browser_auto_hide_toolbar': "ब्राउज़र टूलबार अपने आप छिपाएँ",
+  'browser_auto_hide_toolbar_subtitle': "पेज नीचे स्क्रॉल करने पर ब्राउज़र टूलबार छिपाएँ।",
+  'browser_pull_to_refresh': "रीफ़्रेश करने के लिए नीचे खींचें",
+  'browser_pull_to_refresh_subtitle': "पेज के शीर्ष से नीचे खींचकर रीफ़्रेश करें।",
 };

@@ -119,16 +119,6 @@ String appText(String key, [BuildContext? context]) {
 }
 
 String newsCategoryText(String category, BuildContext context) {
-  final key = switch (category) {
-    'Para si' => 'for_you',
-    'África' => 'africa',
-    'Europa' => 'europe',
-    'Ásia' => 'asia',
-    'Tecnologia' => 'technology',
-    'Futebol' => 'football',
-    'Política' => 'politics',
-    'Sociedade' => 'society',
-    _ => category,
-  };
-  return appText(key, context);
+  if (category == 'Para si') return appText('for_you', context);
+  return category;
 }

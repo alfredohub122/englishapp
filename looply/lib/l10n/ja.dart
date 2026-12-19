@@ -786,4 +786,8 @@ const Map<String, String> jaTranslations = <String, String>{
   'write_comment': 'コメントを書く…',
   'yesterday': '昨日',
   'you': 'あなた',
+  'browser_auto_hide_toolbar': "ブラウザバーを自動的に隠す",
+  'browser_auto_hide_toolbar_subtitle': "ページを下にスクロールするとブラウザバーを隠します。",
+  'browser_pull_to_refresh': "プルして更新",
+  'browser_pull_to_refresh_subtitle': "ページ上部から下に引いて更新します。",
 };

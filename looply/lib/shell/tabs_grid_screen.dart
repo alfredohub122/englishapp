@@ -170,102 +170,93 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
 
   Widget _buildModeSwitcher(BuildContext context, int normalTabCount) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final track = isDark ? const Color(0xFF242528) : const Color(0xFFE9EAED);
-    final selectedSurface = isDark ? const Color(0xFF3A3C40) : Colors.white;
-    final activeColor = mainText(context);
-    final inactiveColor = mutedText(context);
+    final track = isDark ? const Color(0xFF202020) : const Color(0xFFE9EAED);
+    final selectedSurface = isDark ? const Color(0xFF414141) : Colors.white;
+    final activeColor = isDark ? const Color(0xFFEEEEEE) : mainText(context);
+    final inactiveColor = isDark ? const Color(0xFFB8B8B8) : mutedText(context);
 
     return SizedBox(
-      width: 170,
-      height: 54,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final segmentWidth = (constraints.maxWidth - 8) / 2;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) => _modeDragDelta = 0,
-            onHorizontalDragUpdate: (details) => _modeDragDelta += details.delta.dx,
-            onHorizontalDragEnd: (_) {
-              final delta = _modeDragDelta;
-              _modeDragDelta = 0;
-              if (delta < -18) _setIncognitoMode(false);
-              if (delta > 18) _setIncognitoMode(true);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: track,
-                borderRadius: BorderRadius.circular(19),
+      width: 98,
+      height: 44,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) => _modeDragDelta = 0,
+        onHorizontalDragUpdate: (details) => _modeDragDelta += details.delta.dx,
+        onHorizontalDragEnd: (_) {
+          final delta = _modeDragDelta;
+          _modeDragDelta = 0;
+          if (delta < -12) _setIncognitoMode(false);
+          if (delta > 12) _setIncognitoMode(true);
+        },
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: track,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 280),
+                curve: const Cubic(0.22, 0.8, 0.25, 1),
+                left: _showIncognitoTabs ? 47 : 0,
+                top: 0,
+                width: 43,
+                height: 36,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: selectedSurface,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
               ),
-              child: Stack(
+              Row(
                 children: [
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
-                    left: _showIncognitoTabs ? segmentWidth : 0,
-                    top: 0,
-                    bottom: 0,
-                    width: segmentWidth,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: selectedSurface,
-                        borderRadius: BorderRadius.circular(15),
-                        border: Border.all(
-                          color: isDark ? const Color(0xFF505257) : const Color(0xFFE2E4E8),
-                          width: .7,
+                  SizedBox(
+                    width: 43,
+                    height: 36,
+                    child: Semantics(
+                      button: true,
+                      selected: !_showIncognitoTabs,
+                      label: appText('normal_tabs', context),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _setIncognitoMode(false),
+                        child: Center(
+                          child: _TabsCountBadge(
+                            count: normalTabCount,
+                            color: _showIncognitoTabs ? inactiveColor : activeColor,
+                          ),
                         ),
-                        boxShadow: isDark
-                            ? const <BoxShadow>[]
-                            : <BoxShadow>[
-                                BoxShadow(color: Colors.black.withOpacity(.055), blurRadius: 7, offset: const Offset(0, 2)),
-                              ],
                       ),
                     ),
                   ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: !_showIncognitoTabs,
-                          label: appText('normal_tabs', context),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _setIncognitoMode(false),
-                            child: Center(
-                              child: _TabsCountBadge(
-                                count: normalTabCount,
-                                color: _showIncognitoTabs ? inactiveColor : activeColor,
-                              ),
-                            ),
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: 43,
+                    height: 36,
+                    child: Semantics(
+                      button: true,
+                      selected: _showIncognitoTabs,
+                      label: appText('incognito_tabs', context),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _setIncognitoMode(true),
+                        child: Center(
+                          child: AppMaterialIcon(
+                            AppIcons.incognito,
+                            size: 24,
+                            color: _showIncognitoTabs ? activeColor : inactiveColor,
                           ),
                         ),
                       ),
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: _showIncognitoTabs,
-                          label: appText('incognito_tabs', context),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _setIncognitoMode(true),
-                            child: Center(
-                              child: AppMaterialIcon(
-                                AppIcons.incognito,
-                                size: 24,
-                                color: _showIncognitoTabs ? activeColor : inactiveColor,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       ),
     );
   }

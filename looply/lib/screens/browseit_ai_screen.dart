@@ -42,11 +42,13 @@ class _AiChatMessage {
     required this.role,
     required this.text,
     this.isStreaming = false,
-  });
+    List<Map<String, dynamic>> sources = const <Map<String, dynamic>>[],
+  }) : sources = sources;
 
   final _AiChatRole role;
   String text;
   bool isStreaming;
+  List<Map<String, dynamic>> sources;
 }
 
 /// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
@@ -97,6 +99,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
   String? _remoteConversationId;
   List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
+  bool _isLoadingAiImages = false;
+  String? _imagesQueryLoaded;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
@@ -218,6 +222,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       _messageDisliked.clear();
       _aiImages = <Map<String, dynamic>>[];
       _aiSources = <Map<String, dynamic>>[];
+      _imagesQueryLoaded = null;
+      _isLoadingAiImages = false;
       _activeAiTab = 0;
       _isLoading = false;
     });
@@ -261,7 +267,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
         'remoteConversationId': _remoteConversationId,
         'images': _aiImages,
         'sources': _aiSources,
-        'messages': entries.map((m) => <String, String>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList(growable: false),
+        'messages': entries.map((m) => <String, Object?>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text, 'sources': m.sources}).toList(growable: false),
       };
       list.removeWhere((value) {
         try {
@@ -283,23 +289,43 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     if (!mounted) return;
     final rawMessages = item['messages'];
     if (rawMessages is! List) return;
+    final restoredSources = (item['sources'] as List? ?? const <dynamic>[])
+        .whereType<Map>()
+        .map((value) => Map<String, dynamic>.from(value))
+        .toList(growable: false);
+    final restoredMessages = rawMessages.whereType<Map>().map((message) {
+      final messageSources = (message['sources'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList(growable: false);
+      return _AiChatMessage(
+        role: message['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user,
+        text: message['text']?.toString() ?? '',
+        sources: messageSources,
+      );
+    }).toList(growable: false);
+    // Históricos antigos guardavam as fontes apenas no nível da conversa.
+    if (restoredSources.isNotEmpty && restoredMessages.every((message) => message.sources.isEmpty)) {
+      for (final message in restoredMessages.reversed) {
+        if (message.role == _AiChatRole.assistant) {
+          message.sources = restoredSources;
+          break;
+        }
+      }
+    }
     setState(() {
       _messageLiked.clear();
       _messageDisliked.clear();
       _messages
         ..clear()
-        ..addAll(rawMessages.whereType<Map>().map((message) => _AiChatMessage(
-          role: message['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user,
-          text: message['text']?.toString() ?? '',
-        )));
+        ..addAll(restoredMessages);
       _aiImages = (item['images'] as List? ?? const <dynamic>[])
           .whereType<Map>()
           .map((value) => Map<String, dynamic>.from(value))
           .toList(growable: false);
-      _aiSources = (item['sources'] as List? ?? const <dynamic>[])
-          .whereType<Map>()
-          .map((value) => Map<String, dynamic>.from(value))
-          .toList(growable: false);
+      _aiSources = restoredSources;
+      _imagesQueryLoaded = null;
+      _isLoadingAiImages = false;
       _activeAiTab = 0;
       _isLoading = false;
     });
@@ -1289,6 +1315,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       _activeAiTab = 0;
       _aiImages = <Map<String, dynamic>>[];
       _aiSources = <Map<String, dynamic>>[];
+      _imagesQueryLoaded = null;
+      _isLoadingAiImages = false;
       _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
@@ -1322,12 +1350,17 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       setState(() {
         _aiImages = images;
         _aiSources = sources;
+        _imagesQueryLoaded = images.isNotEmpty ? clean : null;
         _messages.last.text = answer;
+        _messages.last.sources = sources;
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
       unawaited(_saveConversation());
       unawaited(BrowseItNotifications.aiResponse(clean, answer));
+      if (_activeAiTab == 1 && images.isEmpty) {
+        unawaited(_loadAiImagesForCurrentQuery());
+      }
     } catch (error, stackTrace) {
       if (!mounted || request != _requestId) return;
       await DiagnosticsService.record(
@@ -1427,15 +1460,17 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
             Row(mainAxisSize: MainAxisSize.min, children: [const BrowseItLoader(size: 23, strokeWidth: 2.4), const SizedBox(width: 10), Text(appText('searching_answer', context), style: TextStyle(color: mutedText(context), fontSize: 13))])
           else
             RichAiText(text: message.text, bodyTextStyle: TextStyle(color: mainText(context), fontSize: 15, height: 1.45)),
+          if (!message.isStreaming && message.sources.isNotEmpty)
+            _buildMessageSources(context, message.sources),
           if (!message.isStreaming && message.text.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 9),
             Row(children: [
               _messageAction('thumbs_up', () => setState(() { final next = !(_messageLiked[index] ?? false); _messageLiked[index] = next; if (next) _messageDisliked[index] = false; }), selected: _messageLiked[index] ?? false),
-              const SizedBox(width: 4),
+              const SizedBox(width: 7),
               _messageAction('thumbs_down', () => setState(() { final next = !(_messageDisliked[index] ?? false); _messageDisliked[index] = next; if (next) _messageLiked[index] = false; }), selected: _messageDisliked[index] ?? false),
-              const SizedBox(width: 4),
+              const SizedBox(width: 7),
               _messageAction('copy', () => Clipboard.setData(ClipboardData(text: message.text))),
-              const SizedBox(width: 4),
+              const SizedBox(width: 7),
               _messageAction('refresh', () => unawaited(_regenerateAssistant(index))),
             ]),
           ],
@@ -1444,28 +1479,51 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     );
   }
 
+  Widget _buildMessageSources(BuildContext context, List<Map<String, dynamic>> sources) {
+    if (sources.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(appText('ai_tab_sources', context), style: TextStyle(color: mutedText(context), fontSize: 11.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          for (final source in sources.take(5)) ...[
+            _AiInlineSourceCard(source: source),
+            const SizedBox(height: 7),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildTopBar(BuildContext context) {
     final color = mainText(context);
     final surface = pillColor(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final tabsWidth = math.max(144.0, math.min(screenWidth - 118.0, 246.0)).toDouble();
+    final tabsWidth = math.max(130.0, math.min(screenWidth - 118.0, 220.0)).toDouble();
 
     Widget roundedAction({required Widget icon, required String label, required VoidCallback onTap}) {
       return Semantics(
         button: true,
         label: label,
-        child: Material(
-          color: surface,
-          borderRadius: BorderRadius.circular(18),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
-            child: SizedBox(
-              width: 43,
-              height: 43,
-              child: Center(child: icon),
-            ),
+        child: Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(17),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.13), blurRadius: 12, offset: const Offset(0, 3))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Stack(children: [
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 17)))),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(17), child: Center(child: icon)),
+              ),
+            ]),
           ),
         ),
       );
@@ -1473,59 +1531,94 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
     return SizedBox(
       height: 45,
-      child: Row(
-        children: [
-          roundedAction(
-            label: appText('open_conversations', context),
-            onTap: () => unawaited(_openDrawer()),
-            icon: AppSvgIcon('menu', size: 22, color: color),
+      child: Row(children: [
+        roundedAction(
+          label: appText('open_conversations', context),
+          onTap: () => unawaited(_openDrawer()),
+          icon: AppSvgIcon('menu', size: 22, color: color),
+        ),
+        const Spacer(),
+        SizedBox(width: tabsWidth, height: 44, child: _buildAiTabs(context)),
+        const Spacer(),
+        Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(17),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.13), blurRadius: 12, offset: const Offset(0, 3))],
           ),
-          const Spacer(),
-          SizedBox(
-            width: tabsWidth,
-            height: 43,
-            child: _buildAiTabs(context),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Stack(children: [
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 17)))),
+              Center(child: LooplyPopupMenuButton<String>(
+                tooltip: appText('conversation_options', context),
+                svgIcon: 'more-vertical',
+                iconColor: color,
+                menuWidth: 220,
+                actions: <LooplyPopupAction<String>>[
+                  LooplyPopupAction(value: 'new', label: appText('new_conversation', context), svgIcon: 'new-chat'),
+                  LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? appText('unpin_conversation', context) : appText('pin_conversation', context), svgIcon: 'pin'),
+                  LooplyPopupAction(value: 'search', label: appText('search_conversation_action', context), svgIcon: 'search'),
+                  LooplyPopupAction(value: 'share', label: appText('share_action', context), svgIcon: 'share'),
+                  LooplyPopupAction(value: 'close', label: appText('close_chat', context), svgIcon: 'close'),
+                ],
+                onSelected: (value) => unawaited(_handleConversationMenu(value)),
+              )),
+            ]),
           ),
-          const Spacer(),
-          Container(
-            width: 43,
-            height: 43,
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            alignment: Alignment.center,
-            child: LooplyPopupMenuButton<String>(
-              tooltip: appText('conversation_options', context),
-              svgIcon: 'more-vertical',
-              iconColor: color,
-              menuWidth: 220,
-              actions: <LooplyPopupAction<String>>[
-                LooplyPopupAction(value: 'new', label: appText('new_conversation', context), svgIcon: 'new-chat'),
-                LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? appText('unpin_conversation', context) : appText('pin_conversation', context), svgIcon: 'pin'),
-                LooplyPopupAction(value: 'search', label: appText('search_conversation_action', context), svgIcon: 'search'),
-                LooplyPopupAction(value: 'share', label: appText('share_action', context), svgIcon: 'share'),
-                LooplyPopupAction(value: 'close', label: appText('close_chat', context), svgIcon: 'close'),
-              ],
-              onSelected: (value) => unawaited(_handleConversationMenu(value)),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ]),
     );
   }
 
   Widget _buildAiTabs(BuildContext context) {
     return BrowseItSlidingTabs(
-      labels: <String>[appText('ai_tab_answer', context), appText('ai_tab_images', context), appText('ai_tab_sources', context)],
+      labels: <String>[appText('ai_tab_answer', context), appText('ai_tab_images', context)],
       selectedIndex: _activeAiTab,
-      height: 43,
+      height: 44,
       fontSize: 11.5,
-      borderRadius: 999,
-      onSelected: (index) {
-        if (_activeAiTab != index) setState(() => _activeAiTab = index);
-      },
+      borderRadius: 14,
+      onSelected: _selectAiTab,
     );
+  }
+
+  void _selectAiTab(int index) {
+    if (_activeAiTab == index) return;
+    setState(() => _activeAiTab = index);
+    if (index == 1 && _aiImages.isEmpty) unawaited(_loadAiImagesForCurrentQuery());
+  }
+
+  Future<void> _loadAiImagesForCurrentQuery() async {
+    if (_isLoadingAiImages || _isLoading) return;
+    String query = '';
+    for (final message in _messages.reversed) {
+      if (message.role == _AiChatRole.user) { query = message.text.trim(); break; }
+    }
+    if (query.isEmpty || _imagesQueryLoaded == query) return;
+    final requestId = _requestId;
+    setState(() => _isLoadingAiImages = true);
+    try {
+      final images = await BrowseItCloudSync.searchAiImages(query, conversationId: _remoteConversationId);
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _aiImages = images;
+        _imagesQueryLoaded = query;
+        _isLoadingAiImages = false;
+      });
+      unawaited(_saveConversation());
+    } catch (error, stackTrace) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() => _isLoadingAiImages = false);
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: appText('diag_ai_message_action_title', context),
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'phase': 'serper_images'},
+      ));
+    }
   }
 
   Future<void> _recordVoicePrompt({bool autoSubmit = false}) async {
@@ -1757,25 +1850,29 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
     final surface = isDark ? const Color(0xFF202124) : Colors.white;
     final border = lineColor(context).withOpacity(isDark ? .62 : .72);
+    final composerRadius = isMultiline ? 27.0 : 9999.0;
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(10, isMultiline ? 10 : 8, 9, 8),
       decoration: BoxDecoration(
         color: surface,
         border: Border.all(color: border, width: 1),
-        borderRadius: BorderRadius.circular(isMultiline ? 27 : 9999),
-        boxShadow: isDark
-            ? <BoxShadow>[BoxShadow(color: Colors.black.withOpacity(.30), blurRadius: 26, offset: const Offset(0, 9))]
-            : <BoxShadow>[
-                BoxShadow(color: const Color(0xFF185399).withOpacity(.12), blurRadius: 30, offset: const Offset(0, 11)),
-                BoxShadow(color: const Color(0xFF1E4C85).withOpacity(.045), blurRadius: 10, offset: const Offset(0, 2)),
-              ],
+        borderRadius: BorderRadius.circular(composerRadius),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .32 : .14), blurRadius: 27, offset: const Offset(0, 9)),
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .12 : .045), blurRadius: 8, offset: const Offset(0, 2)),
+        ],
       ),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(composerRadius),
+        child: Stack(children: [
+          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), composerRadius)))),
+          Padding(
+            padding: EdgeInsets.fromLTRB(10, isMultiline ? 10 : 8, 9, 8),
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(crossAxisAlignment: isMultiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
             Expanded(
               child: ConstrainedBox(
@@ -1822,6 +1919,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
               ]),
             ),
           ],
+              ]),
+            ),
+          ),
         ]),
       ),
     );
@@ -1845,7 +1945,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       return Center(
         child: Padding(
           padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
-          child: Text(
+          child: _isLoadingAiImages
+              ? const BrowseItLoader(size: 25, strokeWidth: 2.4)
+              : Text(
             appText('ai_images_placeholder', context),
             textAlign: TextAlign.center,
             style: TextStyle(color: mutedText(context), fontSize: 13),
@@ -1893,53 +1995,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     );
   }
 
-  Widget _buildAiSources(BuildContext context, double headerHeight, double bottomPadding) {
-    if (_aiSources.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
-          child: Text(
-            appText('ai_sources_empty', context),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: mutedText(context), fontSize: 13),
-          ),
-        ),
-      );
-    }
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(15, headerHeight, 15, bottomPadding),
-      itemCount: _aiSources.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 9),
-      itemBuilder: (context, index) {
-        final source = _aiSources[index];
-        final url = source['link']?.toString() ?? source['url']?.toString() ?? '';
-        final title = source['title']?.toString() ?? url;
-        return GestureDetector(
-          onTap: url.isEmpty ? null : () => openOrbitTab(context, url, title: title),
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: _AiSourceFavicon(url: url),
-                ),
-                const SizedBox(width: 9),
-                Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800))),
-              ]),
-              const SizedBox(height: 7),
-              Text(source['snippet']?.toString() ?? source['description']?.toString() ?? url, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.4)),
-              if (url.isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Text(Uri.tryParse(url)?.host ?? url, style: TextStyle(color: accentColor(context), fontSize: 10.5, fontWeight: FontWeight.w700)),
-              ],
-            ]),
-          ),
-        );
-      },
-    );
-  }
 
   double _responseCardHeight(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -1953,6 +2008,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           ? 2
           : math.max(1, (message.text.length / charsPerLine).ceil() + '\n'.allMatches(message.text).length);
       estimatedBody += math.min(lines, 70).toDouble() * 21.5 + (message.role == _AiChatRole.user ? 27.0 : 40.0);
+      if (message.role == _AiChatRole.assistant && message.sources.isNotEmpty) {
+        estimatedBody += 24.0 + math.min(message.sources.length, 5) * 58.0;
+      }
     }
     if (_isLoading) estimatedBody += 42;
     final minHeight = math.min(150.0, maxHeight).toDouble();
@@ -1972,39 +2030,38 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
         color: surface,
         border: Border.all(color: lineColor(context).withOpacity(isDark ? .65 : .78), width: .8),
         borderRadius: BorderRadius.circular(30),
-        boxShadow: isDark
-            ? <BoxShadow>[BoxShadow(color: Colors.black.withOpacity(.28), blurRadius: 34, offset: const Offset(0, 14))]
-            : <BoxShadow>[
-                BoxShadow(color: const Color(0xFF185399).withOpacity(.13), blurRadius: 42, offset: const Offset(0, 16)),
-                BoxShadow(color: const Color(0xFF1E4C85).withOpacity(.06), blurRadius: 11, offset: const Offset(0, 3)),
-              ],
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .34 : .13), blurRadius: 30, offset: const Offset(0, 11)),
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .12 : .045), blurRadius: 8, offset: const Offset(0, 2)),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
-            child: _activeAiTab == 1
-                ? _buildAiImages(context, 0, 14)
-                : _activeAiTab == 2
-                    ? _buildAiSources(context, 0, 14)
-                    : ListView.separated(
-                        controller: _scrollController,
-                        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
-                        itemCount: _messages.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 0),
-                        itemBuilder: (context, index) {
-                          final message = _messages[index];
-                          return RepaintBoundary(
-                            child: message.role == _AiChatRole.user
-                                ? _buildUserBubble(context, message)
-                                : _buildAssistantMessage(context, message, index),
-                          );
-                        },
-                      ),
+      child: Stack(children: [
+        Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 30)))),
+        Column(children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
+              child: _activeAiTab == 1
+                  ? _buildAiImages(context, 0, 14)
+                  : ListView.separated(
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+                      itemCount: _messages.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 0),
+                      itemBuilder: (context, index) {
+                        final message = _messages[index];
+                        return RepaintBoundary(
+                          child: message.role == _AiChatRole.user
+                              ? _buildUserBubble(context, message)
+                              : _buildAssistantMessage(context, message, index),
+                        );
+                      },
+                    ),
+            ),
           ),
-        ),
+        ]),
       ]),
     );
   }
@@ -2242,15 +2299,15 @@ class _AiOverlayWavePainter extends CustomPainter {
     ).shift(Offset((drift - .5) * size.width * (crest ? .028 : .018), 0));
     final colors = crest
         ? <Color>[
-            const Color(0x4D67BEFF),
-            const Color(0x265EA7FF),
-            const Color(0x165B91FF),
+            const Color(0x4D202329),
+            const Color(0x2620242A),
+            const Color(0x16101418),
             Colors.transparent,
           ]
         : <Color>[
-            const Color(0x7A1C7DFF),
-            const Color(0x583291FF),
-            const Color(0x2959A9FF),
+            const Color(0x70202024),
+            const Color(0x52202024),
+            const Color(0x2812161B),
             Colors.transparent,
           ];
     final stops = crest ? const <double>[0, .38, .66, 1] : const <double>[0, .34, .63, 1];
@@ -2333,6 +2390,79 @@ class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
       reverseCurve: Curves.easeInCubic,
     );
     return FadeTransition(opacity: curved, child: child);
+  }
+}
+
+class _AiInlineSourceCard extends StatelessWidget {
+  const _AiInlineSourceCard({required this.source});
+  final Map<String, dynamic> source;
+
+  @override
+  Widget build(BuildContext context) {
+    final rawUrl = (source['link'] ?? source['url'] ?? '').toString().trim();
+    final parsedUri = Uri.tryParse(rawUrl);
+    final Uri? uri = parsedUri != null &&
+            (parsedUri.scheme == 'https' || parsedUri.scheme == 'http') &&
+            parsedUri.host.isNotEmpty
+        ? parsedUri
+        : null;
+    final title = (source['title'] ?? (uri?.host ?? appText('ai_tab_sources', context))).toString().trim();
+    final snippet = (source['snippet'] ?? source['description'] ?? '').toString().trim();
+    final host = (uri?.host ?? '').replaceFirst(RegExp(r'^www\.'), '');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: uri == null ? null : () => openOrbitTab(context, uri!.toString(), title: title),
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: settingsCardColor(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: lineColor(context).withOpacity(.55), width: .7),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(.055), blurRadius: 8, offset: const Offset(0, 2)),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: SizedBox(width: 28, height: 28, child: _AiSourceFavicon(url: uri?.toString() ?? '')),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title.isEmpty ? host : title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: mainText(context), fontSize: 12.2, fontWeight: FontWeight.w600, height: 1.2)),
+                      if (snippet.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(snippet, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: mutedText(context), fontSize: 11, height: 1.25)),
+                      ],
+                      if (host.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: mutedText(context).withOpacity(.82), fontSize: 10.5)),
+                      ],
+                    ],
+                  ),
+                ),
+                if (uri != null) ...[
+                  const SizedBox(width: 7),
+                  Icon(Icons.open_in_new_rounded, size: 16, color: mutedText(context)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -2677,6 +2807,38 @@ class _BrowseItDrawerQuickActionState extends State<_BrowseItDrawerQuickAction> 
   }
 }
 
+class _InsetAccentGlowPainter extends CustomPainter {
+  const _InsetAccentGlowPainter(this.color, this.radius);
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final bounds = Offset.zero & size;
+    final outerRadius = math.min(radius, size.shortestSide / 2).toDouble();
+    final clip = RRect.fromRectAndRadius(bounds, Radius.circular(outerRadius));
+    final inset = math.min(13.0, size.shortestSide * .23).toDouble();
+    final innerRect = bounds.deflate(inset);
+    if (innerRect.width <= 0 || innerRect.height <= 0) return;
+    final innerRadius = math.max(0.0, outerRadius - inset).toDouble();
+    final glowPath = RRect.fromRectAndRadius(innerRect, Radius.circular(innerRadius));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = inset * 2 + 5
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, inset * .9);
+    canvas.save();
+    canvas.clipRRect(clip);
+    canvas.drawRRect(glowPath, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _InsetAccentGlowPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
 class _BrowseItMessageAction extends StatefulWidget {
   const _BrowseItMessageAction({
     required this.asset,
@@ -2724,16 +2886,18 @@ class _BrowseItMessageActionState extends State<_BrowseItMessageAction> {
       onTapUp: (_) => _setPressed(false),
       onTap: () => unawaited(_invokeTap()),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        width: 28,
-        height: 28,
+        width: 34,
+        height: 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: _pressed ? pillColor(context) : Colors.transparent,
+          color: _pressed || widget.selected ? accentColor(context).withOpacity(.13) : pillColor(context).withOpacity(.72),
           shape: BoxShape.circle,
+          border: Border.all(color: lineColor(context).withOpacity(.68), width: .7),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.09), blurRadius: 7, offset: const Offset(0, 2))],
         ),
-        child: _iconForAction(widget.asset, color),
+        child: _iconForAction(widget.asset, widget.selected ? accentColor(context) : color),
       ),
     );
   }

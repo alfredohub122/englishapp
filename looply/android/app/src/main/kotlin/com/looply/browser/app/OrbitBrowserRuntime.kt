@@ -142,6 +142,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         private const val PREF_FORCE_DARK = "flutter.looply_force_dark_websites"
         private const val PREF_SITE_THEME_FOLLOWS_APP = "flutter.looply_site_theme_follows_app"
         private const val PREF_ADAPTIVE_TOOLBAR = "flutter.looply_adaptive_toolbar_color"
+        private const val PREF_BROWSER_AUTO_HIDE_TOOLBAR = "flutter.looply_browser_auto_hide_toolbar"
+        private const val PREF_BROWSER_PULL_TO_REFRESH = "flutter.looply_browser_pull_to_refresh_enabled"
         private const val PREF_ADBLOCK_STATS = "flutter.looply_adblock_daily_history_v2"
 
         private const val STATE_WEBVIEW = "orbit.webview.state"
@@ -499,6 +501,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     @Volatile private var pullRefreshProbePending = false
     private var pullRefreshGestureActive = false
     private var pullRefreshGestureHorizontal = false
+    // If the DOM hit-test has not completed before the finger starts moving,
+    // keep this gesture protected. This prevents SwipeRefreshLayout from
+    // taking over a nested carousel/list halfway through the gesture.
     private var pullRefreshGestureId = 0
     private var pullRefreshGestureStartX = 0f
     private var pullRefreshGestureStartY = 0f
@@ -1074,15 +1079,21 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             setColorSchemeColors(accent)
             setProgressBackgroundColorSchemeColor(toolbarPillColor())
             setOnChildScrollUpCallback { _, _ ->
-                webView.canScrollVertically(-1) ||
+                !prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true) ||
+                    webView.canScrollVertically(-1) ||
                     webView.scrollY > dp(1) ||
                     pullRefreshProbePending ||
                     pullRefreshBlockedByNestedScroll
             }
-            isEnabled = !previewOnly
+            isEnabled = !previewOnly && prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)
             setOnRefreshListener {
-                if (::webView.isInitialized) reloadCurrentPage()
-                else isRefreshing = false
+                if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
+                    isRefreshing = false
+                } else if (::webView.isInitialized) {
+                    reloadCurrentPage()
+                } else {
+                    isRefreshing = false
+                }
             }
             addView(webView, ViewGroup.LayoutParams(-1, -1))
         }
@@ -1165,6 +1176,12 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::swipeRefreshLayout.isInitialized) {
+            swipeRefreshLayout.isEnabled = !previewOnly && prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)
+        }
+        if (!prefs.getBoolean(PREF_BROWSER_AUTO_HIDE_TOOLBAR, true) && toolbarHidden) {
+            hideToolbar(false)
+        }
         if (::webView.isInitialized) {
             // The Activity can sit underneath Flutter while Settings/Search is
             // open. Resume this exact WebView instead of recreating or reloading
@@ -1273,6 +1290,14 @@ open class OrbitBrowserActivity : AppCompatActivity() {
      * can scroll up.  That prevents its interception race on quick gestures.
      */
     private fun updatePullRefreshGuard(view: WebView, event: MotionEvent) {
+        if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
+            pullRefreshGestureActive = false
+            pullRefreshProbePending = false
+            pullRefreshBlockedByNestedScroll = true
+            pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
+            pullRefreshProbeTimeout = null
+            return
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pullRefreshGestureId += 1
@@ -1303,15 +1328,17 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 val script = """(() => {
                   try {
                     let node = document.elementFromPoint($cssX, $cssY);
+                    const nestedSurface = '[role="slider"],input[type="range"],textarea,[contenteditable="true"],[aria-roledescription="carousel"],[data-horizontal-scroll],[data-scroll-container],.swiper,.swiper-container,.slick-slider,.slick-list,.owl-carousel,.splide,.splide__track,.glide,.embla,.flickity-viewport,.carousel,.slider,.horizontal-scroll,.overflow-auto,.overflow-y-auto,.overflow-x-auto';
                     while (node && node !== document.body && node !== document.documentElement) {
-                      if (node.tagName === 'IFRAME') return true;
+                      if (node.tagName === 'IFRAME' || (node.matches && node.matches(nestedSurface))) return true;
                       const style = getComputedStyle(node);
-                      const overflowY = /(auto|scroll|overlay)/.test(style.overflowY);
-                      const overflowX = /(auto|scroll|overlay)/.test(style.overflowX);
-                      const verticalScroller = overflowY && node.scrollHeight > node.clientHeight + 2;
-                      const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 2;
-                      const gestureSurface = /(^|\s)(pan-x|none)(\s|$)/.test(style.touchAction || '') ||
-                        node.matches('[role="slider"],input[type="range"],[aria-roledescription="carousel"],.swiper,.slick-slider,.owl-carousel,[data-horizontal-scroll]');
+                      const overflowY = /(auto|scroll|overlay|hidden)/.test(style.overflowY);
+                      const overflowX = /(auto|scroll|overlay|hidden)/.test(style.overflowX);
+                      const verticalScroller = overflowY && node.scrollHeight > node.clientHeight + 1;
+                      const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 1;
+                      const touchAction = style.touchAction || '';
+                      const scrollSnap = style.scrollSnapType && style.scrollSnapType !== 'none';
+                      const gestureSurface = /(^|\s)(pan-x|pan-y|none)(\s|$)/.test(touchAction) || !!scrollSnap;
                       if (verticalScroller || horizontalScroller || gestureSurface) return true;
                       if (node.parentElement) {
                         node = node.parentElement;
@@ -1325,11 +1352,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 })()"""
                 runCatching {
                     view.evaluateJavascript(script) { value ->
-                        if (pullRefreshGestureId != gestureId || !pullRefreshGestureActive) return@evaluateJavascript
+                        if (pullRefreshGestureId != gestureId || !pullRefreshGestureActive || !pullRefreshProbePending) return@evaluateJavascript
                         pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
                         pullRefreshProbeTimeout = null
                         pullRefreshProbePending = false
-                        pullRefreshBlockedByNestedScroll = value == "true"
+                        pullRefreshBlockedByNestedScroll = value != "false" || pullRefreshGestureHorizontal
                     }
                 }.onFailure {
                     if (pullRefreshGestureId == gestureId) {
@@ -1340,10 +1367,17 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (pullRefreshGestureActive && !pullRefreshGestureHorizontal) {
+                if (pullRefreshGestureActive) {
                     val dx = abs(event.x - pullRefreshGestureStartX)
                     val dy = abs(event.y - pullRefreshGestureStartY)
-                    if (dx > dp(8) && dx > dy * .82f) {
+                    if (pullRefreshProbePending && maxOf(dx, dy) > dp(8)) {
+                        // Keep the parent out while the async DOM hit-test is
+                        // pending. The callback releases a normal vertical
+                        // pull once it confirms that the touched target is not
+                        // a nested scroll surface.
+                        pullRefreshBlockedByNestedScroll = true
+                    }
+                    if (!pullRefreshGestureHorizontal && dx > dp(8) && dx > dy * .82f) {
                         // Never steal a carousel/tab-strip/horizontal slider.
                         pullRefreshGestureHorizontal = true
                         pullRefreshBlockedByNestedScroll = true
@@ -1366,6 +1400,13 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < 23) return
         view.setOnScrollChangeListener {
                     _, _, scrollY, _, oldScrollY ->
+                if (!prefs.getBoolean(PREF_BROWSER_AUTO_HIDE_TOOLBAR, true)) {
+                    if (toolbarHidden) hideToolbar(false)
+                    lastScrollDirection = 0
+                    accumulatedScrollDelta = 0
+                    reverseScrollDelta = 0
+                    return@setOnScrollChangeListener
+                }
                 val delta = scrollY - oldScrollY
                 if (delta == 0) return@setOnScrollChangeListener
 

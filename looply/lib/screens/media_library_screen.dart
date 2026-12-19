@@ -443,6 +443,7 @@ Future<void> showMusicPlayerModal(
   BuildContext context, {
   required MediaFileEntry track,
   required List<MediaFileEntry> queue,
+  bool slideUp = false,
 }) async {
   await Navigator.of(context, rootNavigator: true).push<void>(
     PageRouteBuilder<void>(
@@ -453,6 +454,12 @@ Future<void> showMusicPlayerModal(
       pageBuilder: (_, __, ___) => MusicPlayerScreen(track: track, queue: queue),
       transitionsBuilder: (_, animation, secondary, child) {
         final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        if (slideUp) {
+          return SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(curved),
+            child: child,
+          );
+        }
         return SlideTransition(position: Tween<Offset>(begin: const Offset(0, .08), end: Offset.zero).animate(curved), child: FadeTransition(opacity: curved, child: child));
       },
     ),
@@ -806,7 +813,7 @@ class _MusicLibraryMiniPlayerState extends State<_MusicLibraryMiniPlayer> {
             borderRadius: BorderRadius.circular(32),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => unawaited(showMusicPlayerModal(context, track: track, queue: MediaLibraryService.currentQueue)),
+              onTap: () => unawaited(showMusicPlayerModal(context, track: track, queue: MediaLibraryService.currentQueue, slideUp: true)),
               child: SizedBox(height: 64, child: Row(children: [
                 const SizedBox(width: 6),
                 ClipRRect(borderRadius: BorderRadius.circular(28), child: SizedBox(width: 52, height: 52, child: track.artwork == null ? const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 22))) : Image.memory(track.artwork!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.white12, child: Center(child: AppSvgIcon('music', color: Colors.white, size: 22)))))),

@@ -114,10 +114,20 @@ class NewsArticle {
       );
 }
 
-/// News reader backed by the BrowseIt normalized JSON aggregator.
-/// RSS/Atom ingestion and GDELT discovery run on the server, never on the phone.
-/// The Android client only downloads compact article metadata; article bodies
-/// remain on the publisher and are requested only when the user opens a story.
+class _CommunityPageData {
+  const _CommunityPageData({
+    required this.articles,
+    required this.cursor,
+    required this.hasMore,
+  });
+
+  final List<NewsArticle> articles;
+  final int? cursor;
+  final bool hasMore;
+}
+
+/// News reader backed by the BrowseIt Worker. RSS/GDELT remains a fallback;
+/// Worker categories and published community articles are the primary feed.
 class NewsService {
   NewsService._();
 
@@ -143,12 +153,36 @@ class NewsService {
   static final StreamController<List<NewsArticle>> _feedUpdates =
       StreamController<List<NewsArticle>>.broadcast();
   static Stream<List<NewsArticle>> get feedUpdates => _feedUpdates.stream;
-  static Future<void>? _communityRefreshInFlight;
-
   static const String _feedCacheKey = 'browseit_news_feed_cache_v2';
   static const String _openedArticlesKey = 'browseit_news_opened_articles_v2';
+  static const int _communityPageSize = 50;
+  static const List<String> categories = <String>[
+    'Para si',
+    'Ambiente',
+    'Ciência',
+    'Cultura',
+    'Desporto',
+    'Direitos Digitais',
+    'Economia',
+    'Educação',
+    'Energia',
+    'Espaço',
+    'Internacional',
+    'Negócios',
+    'Política',
+    'Saúde',
+    'Segurança',
+    'Tecnologia',
+    'Transportes',
+  ];
   static List<NewsArticle> _cachedArticles = const <NewsArticle>[];
   static bool _cacheRestored = false;
+  static int? _communityCursor;
+  static bool _communityHasMore = false;
+  static Future<bool>? _communityRefreshInFlight;
+  static Future<List<NewsArticle>>? _communityPageInFlight;
+  static bool get hasMoreCommunityPosts => _communityHasMore;
+  static bool get isLoadingCommunityPage => _communityPageInFlight != null;
 
   static bool _includeReaderArticle(NewsArticle article) =>
       !article.url.startsWith('browseit://local-news/') &&
@@ -188,9 +222,12 @@ class NewsService {
     if (publishedRaw is num) {
       publishedAt = DateTime.fromMillisecondsSinceEpoch(publishedRaw.toInt() * 1000, isUtc: true).toLocal();
     } else if (publishedRaw != null) {
-      publishedAt = DateTime.tryParse(publishedRaw.toString())?.toLocal();
+      final epoch = int.tryParse(publishedRaw.toString().trim());
+      publishedAt = epoch != null
+          ? DateTime.fromMillisecondsSinceEpoch(epoch * 1000, isUtc: true).toLocal()
+          : DateTime.tryParse(publishedRaw.toString())?.toLocal();
     }
-    final image = raw['image_url']?.toString();
+    final image = (raw['image_url'] ?? raw['imageUrl'])?.toString();
     final plain = text.trim();
     final html = plain.split(RegExp(r'\n{2,}')).map((part) => '<p>${const HtmlEscape().convert(part).replaceAll('\n', '<br>')}</p>').join();
     return NewsArticle(
@@ -218,48 +255,137 @@ class NewsService {
     );
   }
 
-  static Future<List<NewsArticle>?> _fetchCommunityPosts() async {
+  static int? _publishedAtSeconds(Object? value) {
+    if (value is num) return value.toInt();
+    if (value == null) return null;
+    final raw = value.toString().trim();
+    final epoch = int.tryParse(raw);
+    if (epoch != null) return epoch;
+    final parsed = DateTime.tryParse(raw);
+    return parsed == null ? null : parsed.millisecondsSinceEpoch ~/ 1000;
+  }
+
+  /// The Worker caps a page at 50 and uses a timestamp cursor. Do not split a
+  /// timestamp group across pages: reduce the requested limit to the number of
+  /// newer records, then let the next request retrieve the complete older group.
+  /// This preserves every article even when a bulk import shares one timestamp.
+  static Future<_CommunityPageData?> _fetchCommunityPosts({int? before}) async {
     try {
-      final publicPosts = await BrowseItCloudSync.fetchCommunityFeed(limit: 50)
-          .timeout(const Duration(seconds: 4));
-      return publicPosts
+      var requestedLimit = _communityPageSize;
+      var rawPosts = await BrowseItCloudSync.fetchCommunityFeed(
+        limit: requestedLimit,
+        before: before,
+      );
+      if (rawPosts.length == _communityPageSize) {
+        final oldestTimestamp = _publishedAtSeconds(rawPosts.last['published_at']);
+        if (oldestTimestamp != null) {
+          final newerCount = rawPosts.where((post) {
+            final timestamp = _publishedAtSeconds(post['published_at']);
+            // Legacy rows with an unparseable timestamp are stored as text by
+            // SQLite and sort before numeric timestamps in descending order.
+            return timestamp == null || timestamp > oldestTimestamp;
+          }).length;
+          if (newerCount > 0 && newerCount < _communityPageSize) {
+            requestedLimit = newerCount;
+            rawPosts = await BrowseItCloudSync.fetchCommunityFeed(
+              limit: requestedLimit,
+              before: before,
+            );
+          }
+        }
+      }
+
+      final articles = rawPosts
           .where((post) => post['status'] == null || post['status'] == 'published')
           .where((post) => post['visibility'] == null || post['visibility'] == 'public')
           .map(_parseCommunityPost)
           .where((post) => post.id.isNotEmpty && post.title.isNotEmpty)
           .toList(growable: false);
+      final cursor = rawPosts.isEmpty
+          ? null
+          : _publishedAtSeconds(rawPosts.last['published_at']);
+      return _CommunityPageData(
+        articles: articles,
+        cursor: cursor,
+        hasMore: rawPosts.length == requestedLimit && cursor != null,
+      );
     } catch (_) {
       return null;
     }
   }
 
-  static Future<void> _refreshCommunityPosts() async {
+  static Future<bool> _refreshCommunityPosts() async {
     final pending = _communityRefreshInFlight;
     if (pending != null) return pending;
 
     final request = () async {
-      final posts = await _fetchCommunityPosts();
-      // A failed/timed-out request is not authoritative. Keep the current
-      // community items instead of making them disappear on a weak connection.
-      if (posts == null) return;
+      final page = await _fetchCommunityPosts();
+      // A failed request is not authoritative. Keep the previous feed intact.
+      if (page == null) return false;
 
-      final nonCommunity = _cachedArticles
+      _communityCursor = page.cursor;
+      _communityHasMore = page.hasMore;
+      // Replace the previously loaded Worker posts on a refresh. A deleted
+      // or archived post must not survive merely because it was in memory;
+      // keep only independent RSS/GDELT fallback articles from the old list.
+      final nonCommunityArticles = _cachedArticles
           .where((article) => !article.isCommunityPost)
           .toList(growable: false);
       _cachedArticles = List<NewsArticle>.unmodifiable(
-        _mergeArticles(posts, nonCommunity)
-            .where(_includeReaderArticle)
-            .take(100),
+        _mergeArticles(page.articles, nonCommunityArticles)
+            .where(_includeReaderArticle),
       );
-      if (!_feedUpdates.isClosed) _feedUpdates.add(_cachedArticles);
+      // Do not publish an empty intermediate update. fetchLatest may still
+      // need to request the fallback feed; emitting [] here made the UI flash
+      // an error state just before fallback headlines arrived.
+      if (_cachedArticles.isNotEmpty && !_feedUpdates.isClosed) {
+        _feedUpdates.add(_cachedArticles);
+      }
+      return true;
     }();
 
     _communityRefreshInFlight = request;
     try {
-      await request;
+      return await request;
     } finally {
       if (identical(_communityRefreshInFlight, request)) {
         _communityRefreshInFlight = null;
+      }
+    }
+  }
+
+  /// Loads the next Worker page only when the reader approaches the end of
+  /// the currently loaded stories. Returned records are merged by canonical URL.
+  static Future<List<NewsArticle>> fetchNextCommunityPage() async {
+    await _restorePersistedCache();
+    final pending = _communityPageInFlight;
+    if (pending != null) return pending;
+    if (!_communityHasMore || _communityCursor == null) return _cachedArticles;
+
+    final request = () async {
+      final page = await _fetchCommunityPosts(before: _communityCursor);
+      if (page == null) return _cachedArticles;
+      _communityCursor = page.cursor;
+      _communityHasMore = page.hasMore;
+      if (page.articles.isNotEmpty) {
+        _cachedArticles = List<NewsArticle>.unmodifiable(
+          _mergeArticles(page.articles, _cachedArticles)
+              .where(_includeReaderArticle),
+        );
+        if (!_feedUpdates.isClosed) _feedUpdates.add(_cachedArticles);
+        unawaited(_persistFeedCache());
+      } else {
+        _communityHasMore = false;
+      }
+      return _cachedArticles;
+    }();
+
+    _communityPageInFlight = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_communityPageInFlight, request)) {
+        _communityPageInFlight = null;
       }
     }
   }
@@ -315,23 +441,29 @@ class NewsService {
     }
 
     _lastRequestStartedAt = DateTime.now();
-    final request = _fetchAllFeeds(forceRefresh: forceRefresh);
-    _inFlight = request;
-    try {
-      final fetched = await request;
-      if (fetched.isNotEmpty) {
-        _cachedArticles = List<NewsArticle>.unmodifiable(
-          _mergeArticles(fetched.where(_includeReaderArticle).toList(growable: false), _cachedArticles).where(_includeReaderArticle).take(100),
-        );
+    final request = () async {
+      // Request the real Worker feed first. Waiting for this first page avoids
+      // showing a temporary connection error and then replacing it with news
+      // from the background refresh a few seconds later.
+      final workerLoaded = await _refreshCommunityPosts();
+      if (!workerLoaded || !_cachedArticles.any((article) => article.isCommunityPost)) {
+        final fallback = await _fetchGdelt();
+        if (fallback.isNotEmpty) {
+          _cachedArticles = List<NewsArticle>.unmodifiable(
+            _mergeArticles(fallback, _cachedArticles)
+                .where(_includeReaderArticle),
+          );
+        }
+      }
+      if (_cachedArticles.isNotEmpty) {
         _lastSuccessfulFetch = DateTime.now();
-        // Persist asynchronously: rendering fresh articles must not wait for
-        // SharedPreferences disk I/O after the network response has arrived.
         unawaited(_persistFeedCache());
       }
-      // The editorial feed is already ready. Fetch community posts separately
-      // so a slower account/session endpoint cannot delay the news cards.
-      unawaited(_refreshCommunityPosts());
       return _cachedArticles;
+    }();
+    _inFlight = request;
+    try {
+      return await request;
     } finally {
       if (identical(_inFlight, request)) _inFlight = null;
     }
@@ -360,7 +492,7 @@ class NewsService {
               decoded.whereType<Map>()
                   .map((item) => NewsArticle.fromMap(Map<String, dynamic>.from(item)))
                   .where((article) => article.url.isNotEmpty && article.title.isNotEmpty && !article.isCommunityPost)
-                  .take(100),
+                  .take(300),
             );
           }
         }
@@ -432,7 +564,7 @@ class NewsService {
       final prefs = await SharedPreferences.getInstance();
       final offlineArticles = _cachedArticles
           .where((article) => !article.isCommunityPost)
-          .take(100)
+          .take(300)
           .toList(growable: false);
       await prefs.setString(
         _feedCacheKey,
@@ -776,12 +908,15 @@ class NewsService {
 
   static String _inferArticleCategory(String title) {
     final value = title.toLowerCase();
-    if (RegExp(r'\b(football|soccer|fifa|uefa|premier league|champions league|afcon)\b').hasMatch(value)) return 'sports';
-    if (RegExp(r'\b(technology|artificial intelligence|software|smartphone|cybersecurity|startup)\b').hasMatch(value)) return 'technology';
-    if (RegExp(r'\b(election|parliament|president|government|minister|politics|policy)\b').hasMatch(value)) return 'politics';
-    if (RegExp(r'\b(economy|markets|business|trade|inflation|finance)\b').hasMatch(value)) return 'business';
-    if (RegExp(r'\b(science|research|climate|health|space|environment)\b').hasMatch(value)) return 'science';
-    return 'world';
+    if (RegExp(r'\b(football|soccer|fifa|uefa|premier league|champions league|afcon)\b').hasMatch(value)) return 'Desporto';
+    if (RegExp(r'\b(artificial intelligence|technology|software|smartphone|cybersecurity|startup)\b').hasMatch(value)) return 'Tecnologia';
+    if (RegExp(r'\b(election|parliament|president|government|minister|politics|policy|diplomacy)\b').hasMatch(value)) return 'Política';
+    if (RegExp(r'\b(economy|markets|business|trade|inflation|finance)\b').hasMatch(value)) return 'Economia';
+    if (RegExp(r'\b(spacecraft|asteroid|planet|nasa|esa|space|telescope)\b').hasMatch(value)) return 'Espaço';
+    if (RegExp(r'\b(climate|environment|wildlife|pollution|weather|carbon)\b').hasMatch(value)) return 'Ambiente';
+    if (RegExp(r'\b(health|hospital|disease|vaccine|medical)\b').hasMatch(value)) return 'Saúde';
+    if (RegExp(r'\b(education|school|university|students)\b').hasMatch(value)) return 'Educação';
+    return 'Internacional';
   }
 
   static bool _isLowQualityHeadline(String title) {

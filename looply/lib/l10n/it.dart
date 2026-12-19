@@ -786,4 +786,8 @@ const Map<String, String> itTranslations = <String, String>{
   'write_comment': 'Scrivi un commento…',
   'yesterday': 'Ieri',
   'you': 'Tu',
+  'browser_auto_hide_toolbar': "Nascondi automaticamente la barra",
+  'browser_auto_hide_toolbar_subtitle': "Nasconde la barra del browser quando scorri verso il basso.",
+  'browser_pull_to_refresh': "Trascina per aggiornare",
+  'browser_pull_to_refresh_subtitle': "Aggiorna la pagina trascinando verso il basso dall’inizio.",
 };

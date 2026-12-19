@@ -786,4 +786,8 @@ const Map<String, String> arTranslations = <String, String>{
   'write_comment': 'اكتب تعليقًا…',
   'yesterday': 'أمس',
   'you': 'أنت',
+  'browser_auto_hide_toolbar': "إخفاء شريط المتصفح تلقائيًا",
+  'browser_auto_hide_toolbar_subtitle': "إخفاء شريط المتصفح أثناء التمرير إلى الأسفل.",
+  'browser_pull_to_refresh': "اسحب للتحديث",
+  'browser_pull_to_refresh_subtitle': "حدّث الصفحة بالسحب إلى الأسفل من أعلى الصفحة.",
 };

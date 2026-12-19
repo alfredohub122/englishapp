@@ -20,6 +20,38 @@ import '../widgets/category_pill.dart';
 import '../widgets/looply_loader.dart';
 
 import 'package:flutter/material.dart' as flutter_material show SnackBar;
+String siteCategoryIcon(SiteCategory category) => switch (category) {
+      SiteCategory.downloads => 'downloads',
+      SiteCategory.social => 'comment',
+      SiteCategory.entretenimento => 'video',
+      SiteCategory.noticias => 'article',
+      SiteCategory.destaque => 'search',
+      SiteCategory.produtividade => 'document-text',
+      SiteCategory.desenvolvimento => 'code',
+      SiteCategory.ia => 'ai-models',
+      SiteCategory.apostas => 'games',
+      SiteCategory.compras => 'shopping-bag',
+      SiteCategory.viagens => 'map-pin',
+      SiteCategory.financas => 'analytics',
+      SiteCategory.personalizados => 'folder',
+    };
+
+Color siteCategoryAccent(SiteCategory category) => switch (category) {
+      SiteCategory.downloads => const Color(0xFF4C78E8),
+      SiteCategory.social => const Color(0xFF35B45C),
+      SiteCategory.entretenimento => const Color(0xFF8060D7),
+      SiteCategory.noticias => const Color(0xFFC02E72),
+      SiteCategory.destaque => const Color(0xFF4C78E8),
+      SiteCategory.produtividade => const Color(0xFF269E9A),
+      SiteCategory.desenvolvimento => const Color(0xFF4389D5),
+      SiteCategory.ia => const Color(0xFF9566D8),
+      SiteCategory.apostas => const Color(0xFF38A169),
+      SiteCategory.compras => const Color(0xFFE38A32),
+      SiteCategory.viagens => const Color(0xFF279DB7),
+      SiteCategory.financas => const Color(0xFF37A36C),
+      SiteCategory.personalizados => const Color(0xFF8792A2),
+    };
+
 class AllSitesScreen extends StatefulWidget {
   const AllSitesScreen({super.key});
 
@@ -160,6 +192,9 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
                 final selected = category == _selectedCategory;
                 return BrowseItCategoryPill(
                   label: siteCategoryLabel(category),
+                  icon: siteCategoryIcon(category),
+                  iconColor: siteCategoryAccent(category),
+                  outlined: true,
                   selected: selected,
                   onTap: () => _selectCategory(category),
                 );
@@ -204,7 +239,23 @@ class _CategorySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = mainText(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(2, 0, 2, 11), child: Text(siteCategoryLabel(category), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800))),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(2, 0, 2, 12),
+        child: Row(
+          children: [
+            AppSvgIcon(
+              siteCategoryIcon(category),
+              size: 20,
+              color: siteCategoryAccent(category),
+            ),
+            const SizedBox(width: 9),
+            Text(
+              siteCategoryLabel(category),
+              style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
       LayoutBuilder(
         builder: (context, constraints) {
           final columns = constraints.maxWidth < 350 ? 1 : 2;
@@ -215,8 +266,8 @@ class _CategorySection extends StatelessWidget {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               crossAxisSpacing: 9,
-              mainAxisSpacing: 9,
-              mainAxisExtent: 64,
+              mainAxisSpacing: 10,
+              mainAxisExtent: 58,
             ),
             itemBuilder: (context, index) {
               final site = sites[index];
@@ -224,18 +275,18 @@ class _CategorySection extends StatelessWidget {
           final asset = faviconAssetForUrl(site.url);
           return Material(
             color: settingsCardColor(context),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               onTap: () => onOpen(site),
-              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7), child: Row(children: [
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), child: Row(children: [
                 ClipOval(child: Container(width: 34, height: 34, color: pillColor(context), alignment: Alignment.center, child: site.url == 'browseit://ai'
                   ? const AppSvgIcon('ai-models', size: 21)
                   : site.iconBase64 != null
                   ? Image.memory(base64Decode(site.iconBase64!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => _siteFallback(context, site))
                   : Image.asset(asset, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Image.network('https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128', fit: BoxFit.contain, errorBuilder: (_, __, ___) => _siteFallback(context, site))))),
                 const SizedBox(width: 9),
-                Expanded(child: Text(site.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 12.8, fontWeight: FontWeight.w500, height: 1.16))),
+                Expanded(child: Text(site.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14.2, fontWeight: FontWeight.w500, height: 1.12))),
                 GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onPin(site), child: Padding(padding: const EdgeInsets.all(5), child: AppSvgIcon(isPinned(site) ? 'check' : 'plus', size: 22, color: isPinned(site) ? accentColor(context) : mutedText(context)))),
               ])),
             ),

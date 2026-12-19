@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/m3_switch.dart';
 
 class MediaLibrarySettingsScreen extends StatefulWidget {
   const MediaLibrarySettingsScreen({super.key, required this.kind, required this.title});
@@ -95,14 +96,15 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
   @override
   Widget build(BuildContext context) {
     final text = mainText(context);
-    final muted = mutedText(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (Theme.of(context).brightness == Brightness.dark
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark)
           .copyWith(
         statusBarColor: pageBg(context),
-        statusBarIconBrightness: Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
         systemNavigationBarDividerColor: Colors.transparent,
@@ -129,14 +131,12 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                   _SectionLabel(appText('sorting', context)),
                   _SettingsCard(
                     children: [
-                      for (var i = 0; i < _sortOptions.length; i++) ...[
+                      for (final option in _sortOptions)
                         _TextChoiceRow(
-                          title: _sortOptions[i].$2,
-                          selected: _sortMode == _sortOptions[i].$1,
-                          onTap: () => _setSort(_sortOptions[i].$1),
+                          title: option.$2,
+                          selected: _sortMode == option.$1,
+                          onTap: () => _setSort(option.$1),
                         ),
-                        if (i != _sortOptions.length - 1) Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
-                      ],
                     ],
                   ),
                   if (!_audio) ...[
@@ -145,17 +145,13 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                     _SettingsCard(
                       children: [
                         _TextChoiceRow(title: appText('columns_two', context), selected: _gridColumns == 2, onTap: () => _setGridColumns(2)),
-                        Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
                         _TextChoiceRow(title: appText('columns_three', context), selected: _gridColumns == 3, onTap: () => _setGridColumns(3)),
-                        if (_video) ...[
-                          Divider(height: 1, indent: 16, endIndent: 16, color: lineColor(context)),
-                          SwitchListTile.adaptive(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                            title: Text(appText('show_video_file_names', context), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w500)),
+                        if (_video)
+                          _MediaSwitchRow(
+                            title: appText('show_video_file_names', context),
                             value: _showVideoNames,
                             onChanged: _setVideoNames,
                           ),
-                        ],
                       ],
                     ),
                   ],
@@ -164,10 +160,9 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                     _SectionLabel(appText('playback_settings', context)),
                     _SettingsCard(
                       children: [
-                        SwitchListTile.adaptive(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                          title: Text(appText('show_mini_player', context), style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w500)),
-                          subtitle: Text(appText('show_mini_player_description', context), style: TextStyle(color: muted, fontSize: 11.5)),
+                        _MediaSwitchRow(
+                          title: appText('show_mini_player', context),
+                          subtitle: appText('show_mini_player_description', context),
                           value: _miniPlayer,
                           onChanged: _setMiniPlayer,
                         ),
@@ -194,11 +189,74 @@ class _SectionLabel extends StatelessWidget {
 class _SettingsCard extends StatelessWidget {
   const _SettingsCard({required this.children});
   final List<Widget> children;
+
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: ColoredBox(color: settingsCardColor(context), child: Column(children: children)),
-      );
+  Widget build(BuildContext context) {
+    final radius = children.length == 1 ? 30.0 : 22.0;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: settingsCardColor(context),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) Container(height: 3, color: pageBg(context)),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaSwitchRow extends StatelessWidget {
+  const _MediaSwitchRow({
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
+    return SizedBox(
+      width: double.infinity,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: hasSubtitle ? 64 : 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: TextStyle(color: mainText(context), fontSize: 14, fontWeight: FontWeight.w500)),
+                    if (hasSubtitle) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.2)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              M3ExpressiveSwitch(value: value, onChanged: onChanged),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TextChoiceRow extends StatelessWidget {
@@ -212,7 +270,7 @@ class _TextChoiceRow extends StatelessWidget {
         child: SizedBox(
           height: 52,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             child: Row(children: [
               Expanded(child: Text(title, style: TextStyle(color: selected ? accentColor(context) : mainText(context), fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500))),
             ]),

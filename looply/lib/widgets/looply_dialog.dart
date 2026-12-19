@@ -48,9 +48,8 @@ Future<T?> showLooplyDialog<T>({
           color: surface,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: lineColor(sheetContext).withOpacity(.65), width: .8),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
           ),
           clipBehavior: Clip.antiAlias,
           child: SafeArea(
@@ -276,9 +275,8 @@ class BrowseItModalSurface extends StatelessWidget {
       child: Material(
         color: surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: lineColor(context).withOpacity(.65), width: .8),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
         ),
         clipBehavior: Clip.antiAlias,
         child: content,
@@ -335,12 +333,9 @@ class LooplyFloatingModalFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: margin,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: lineColor(context).withOpacity(.65), width: .8),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-          ),
-          child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(30)), child: child),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+          child: child,
         ),
       );
 }

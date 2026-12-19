@@ -201,7 +201,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         child: BrowseItSlidingTabs(
           labels: <String>[appText('search_action', context), appText('ai_short', context)],
           selectedIndex: _aiMode ? 1 : 0,
-          height: 42,
+          height: 44,
           fontSize: 12.5,
           onSelected: (index) {
             setState(() {

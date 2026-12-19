@@ -40,6 +40,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   final Set<String> _dismissedArticleIds = <String>{};
   bool _loading = true;
   bool _failed = false;
+  bool _loadingMore = false;
   bool _loadMoreScheduled = false;
   StreamSubscription<List<NewsArticle>>? _feedUpdateSubscription;
   int _visibleCount = 12;
@@ -48,16 +49,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   String _cachedCategory = '';
   List<NewsArticle> _cachedVisibleArticles = const <NewsArticle>[];
 
-  static const List<String> _categories = <String>[
-    'Para si',
-    'África',
-    'Europa',
-    'Ásia',
-    'Tecnologia',
-    'Futebol',
-    'Política',
-    'Sociedade',
-  ];
+  static const List<String> _categories = NewsService.categories;
 
   String get _activeCategory => widget.category ?? _category;
 
@@ -79,40 +71,46 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
 
   bool _matchesCategory(NewsArticle article) {
     if (_activeCategory == 'Para si') return true;
-    final text =
-        '${article.title} ${article.summary} ${article.publisher} ${article.content}'
-            .toLowerCase();
-    switch (_activeCategory) {
-      case 'África':
-        return RegExp(
-          r'\b(africa|african|africanews|africa report|theafricareport|dailymaverick|afcon|caf|angola|nigeria|kenya|ghana|south africa|moçambique|mozambique|senegal|egito|egypt|tanzania|uganda|rwanda|ethiopia)\b',
-        ).hasMatch(text);
-      case 'Europa':
-        return RegExp(
-          r'\b(europe|european|europa|european union|eu commission|euronews|france|france24|dw|germany|ukraine|britain|british|spain|italy|portugal|poland|sweden|norway)\b',
-        ).hasMatch(text);
-      case 'Ásia':
-        return RegExp(
-          r'\b(asia|asian|china|japan|india|korea|taiwan|singapore|channelnewsasia|thehindu|pakistan|bangladesh|scmp|nikkei|indonesia|vietnam|thailand|malaysia)\b',
-        ).hasMatch(text);
-      case 'Tecnologia':
-        return RegExp(
-          r'\b(technology|tech|artificial intelligence|\bai\b|software|hardware|smartphone|cybersecurity|startup|the verge|theverge|ars technica|arstechnica|technologyreview|wired)\b',
-        ).hasMatch(text);
-      case 'Futebol':
-        return RegExp(
-          r'\b(futebol|football|soccer|liga|seleção|champions|afcon|africa cup|fifa|caf|cafonline|espn|premier league|la liga|bundesliga|serie a|uefa)\b',
-        ).hasMatch(text);
-      case 'Política':
-        return RegExp(
-          r'\b(política|politica|eleição|eleicoes|presidente|governo|parlamento|partido|election|minister)\b',
-        ).hasMatch(text);
-      case 'Sociedade':
-        return RegExp(
-          r'\b(sociedade|community|educação|saúde|hospital|crime|justiça|society|school|people)\b',
-        ).hasMatch(text);
-      default:
-        return true;
+    return article.category?.trim().toLowerCase() == _activeCategory.toLowerCase();
+  }
+
+  @override
+  void didUpdateWidget(covariant NewsFeedSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.category != widget.category) {
+      _visibleCount = 12;
+      _cachedSourceArticles = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureCategoryHasStories();
+      });
+    }
+  }
+
+  Future<void> _ensureCategoryHasStories() async {
+    if (_activeCategory == 'Para si' || _visibleArticles.isNotEmpty) return;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (!mounted || !NewsService.hasMoreCommunityPosts || _loadingMore) return;
+      final before = _articles.length;
+      await _loadNextCommunityPage();
+      if (!mounted || _visibleArticles.isNotEmpty || _articles.length <= before) return;
+    }
+  }
+
+  Future<void> _loadNextCommunityPage() async {
+    if (_loadingMore || !NewsService.hasMoreCommunityPosts) return;
+    setState(() => _loadingMore = true);
+    try {
+      final articles = await NewsService.fetchNextCommunityPage();
+      if (!mounted) return;
+      setState(() {
+        _articles = articles;
+        _cachedSourceArticles = null;
+        _failed = false;
+      });
+    } catch (_) {
+      // Keep every loaded story visible; the next scroll can retry the page.
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -123,8 +121,9 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       if (!mounted) return;
       setState(() {
         _articles = articles;
+        _cachedSourceArticles = null;
         _loading = false;
-        _failed = articles.isEmpty;
+        _failed = articles.isEmpty && !_loadingMore;
       });
     });
     _load();
@@ -139,6 +138,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
         // The live refresh below updates it when the Worker responds.
         setState(() {
           _articles = offline;
+          _cachedSourceArticles = null;
           _loading = false;
           _failed = false;
         });
@@ -148,6 +148,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       if (!mounted) return;
       setState(() {
         _articles = articles;
+        _cachedSourceArticles = null;
         _loading = false;
         _failed = articles.isEmpty;
       });
@@ -196,11 +197,16 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   void loadMoreIfNeeded() {
     if (!mounted || _loading || _failed || _loadMoreScheduled) return;
     final total = _visibleArticles.length;
-    if (_visibleCount >= total) return;
     _loadMoreScheduled = true;
-    setState(() {
-      _visibleCount = (_visibleCount + 12).clamp(0, total).toInt();
-    });
+    if (_visibleCount < total) {
+      setState(() {
+        _visibleCount = (_visibleCount + 12).clamp(0, total).toInt();
+      });
+    }
+    final reachedLoadedEdge = _visibleCount >= math.max(0, total - 8);
+    if (reachedLoadedEdge && NewsService.hasMoreCommunityPosts && !_loadingMore) {
+      _loadNextCommunityPage();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadMoreScheduled = false;
     });
@@ -361,7 +367,9 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                         setState(() {
                           _category = category;
                           _visibleCount = 12;
+                          _cachedSourceArticles = null;
                         });
+                        _ensureCategoryHasStories();
                       },
                       height: 44,
                       labelPadding: const EdgeInsets.symmetric(horizontal: 10),
@@ -460,6 +468,19 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
               childCount: count * 2,
               addAutomaticKeepAlives: false,
               addRepaintBoundaries: true,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_loadingMore) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 26),
+            child: Center(
+              child: BrowseItLoader(size: 26, strokeWidth: 2.2),
             ),
           ),
         ),

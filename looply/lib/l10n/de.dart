@@ -786,4 +786,8 @@ const Map<String, String> deTranslations = <String, String>{
   'write_comment': 'Kommentar schreiben…',
   'yesterday': 'Gestern',
   'you': 'Du',
+  'browser_auto_hide_toolbar': "Browserleiste automatisch ausblenden",
+  'browser_auto_hide_toolbar_subtitle': "Blendet die Browserleiste beim Scrollen nach unten aus.",
+  'browser_pull_to_refresh': "Zum Aktualisieren ziehen",
+  'browser_pull_to_refresh_subtitle': "Aktualisiert die Seite durch Ziehen nach unten am Seitenanfang.",
 };

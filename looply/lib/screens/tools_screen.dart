@@ -445,63 +445,66 @@ class _ExploreSectionSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = mutedText(context);
     final text = mainText(context);
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: pillColor(context),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Stack(
-          children: [
-            AnimatedAlign(
-              alignment: selected == _ExploreSection.files
-                  ? Alignment.centerLeft
-                  : Alignment.centerRight,
-              duration: const Duration(milliseconds: 360),
-              curve: Curves.easeInOutCubicEmphasized,
-              child: SizedBox(
-                width: constraints.maxWidth / 2,
-                height: 40,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: settingsCardColor(context),
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .12 : .055),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+    return SizedBox(
+      width: 200,
+      height: 44,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: pillColor(context),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            children: [
+              AnimatedAlign(
+                alignment: selected == _ExploreSection.files
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
+                duration: const Duration(milliseconds: 280),
+                curve: const Cubic(0.22, 0.8, 0.25, 1),
+                child: SizedBox(
+                  width: constraints.maxWidth / 2,
+                  height: 36,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: settingsCardColor(context),
+                      borderRadius: BorderRadius.circular(11),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .12 : .055),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _ExploreTabLabel(
-                    label: appText('files', context),
-                    selected: selected == _ExploreSection.files,
-                    selectedColor: text,
-                    mutedColor: muted,
-                    onTap: () => onChanged(_ExploreSection.files),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ExploreTabLabel(
+                      label: appText('files', context),
+                      selected: selected == _ExploreSection.files,
+                      selectedColor: text,
+                      mutedColor: muted,
+                      onTap: () => onChanged(_ExploreSection.files),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _ExploreTabLabel(
-                    label: appText('tools', context),
-                    selected: selected == _ExploreSection.tools,
-                    selectedColor: text,
-                    mutedColor: muted,
-                    onTap: () => onChanged(_ExploreSection.tools),
+                  Expanded(
+                    child: _ExploreTabLabel(
+                      label: appText('tools', context),
+                      selected: selected == _ExploreSection.tools,
+                      selectedColor: text,
+                      mutedColor: muted,
+                      onTap: () => onChanged(_ExploreSection.tools),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

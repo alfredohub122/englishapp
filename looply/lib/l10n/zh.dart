@@ -786,4 +786,8 @@ const Map<String, String> zhTranslations = <String, String>{
   'write_comment': '写评论…',
   'yesterday': '昨天',
   'you': '你',
+  'browser_auto_hide_toolbar': "自动隐藏浏览器工具栏",
+  'browser_auto_hide_toolbar_subtitle': "向下滚动页面时隐藏浏览器工具栏。",
+  'browser_pull_to_refresh': "下拉刷新",
+  'browser_pull_to_refresh_subtitle': "在页面顶部向下滑动以刷新页面。",
 };

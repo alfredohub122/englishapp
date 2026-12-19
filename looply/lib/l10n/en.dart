@@ -786,4 +786,8 @@ const Map<String, String> enTranslations = <String, String>{
   'write_comment': 'Write a comment…',
   'yesterday': 'Yesterday',
   'you': 'You',
+  'browser_auto_hide_toolbar': "Auto-hide browser toolbar",
+  'browser_auto_hide_toolbar_subtitle': "Hide the browser toolbar while scrolling down.",
+  'browser_pull_to_refresh': "Pull to refresh",
+  'browser_pull_to_refresh_subtitle': "Refresh the page by pulling down from the top.",
 };

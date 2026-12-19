@@ -786,4 +786,8 @@ const Map<String, String> esTranslations = <String, String>{
   'write_comment': 'Escribe un comentario…',
   'yesterday': 'Ayer',
   'you': 'Tú',
+  'browser_auto_hide_toolbar': "Ocultar automáticamente la barra",
+  'browser_auto_hide_toolbar_subtitle': "Oculta la barra del navegador al desplazarse hacia abajo.",
+  'browser_pull_to_refresh': "Deslizar para actualizar",
+  'browser_pull_to_refresh_subtitle': "Actualiza la página deslizando hacia abajo desde la parte superior.",
 };

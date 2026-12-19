@@ -128,16 +128,21 @@ class BrowseItCloudSync {
     await _secureStorage.delete(key: _editorialSessionKey);
   }
 
-  static Future<List<Map<String, dynamic>>> fetchCommunityFeed({int limit = 40}) async {
+  static Future<List<Map<String, dynamic>>> fetchCommunityFeed({
+    int limit = 40,
+    int? before,
+  }) async {
     if (!isConfigured) return const <Map<String, dynamic>>[];
     final headers = <String, String>{'Accept': 'application/json'};
     if (await hasEditorialSession) {
       headers.addAll(await editorialAuthorizationHeaders());
     }
+    final query = <String, String>{'limit': '${limit.clamp(1, 50)}'};
+    if (before != null && before > 0) query['before'] = '$before';
     final response = await http.get(
-      _uri('/api/v1/feed').replace(queryParameters: {'limit': '$limit'}),
+      _uri('/api/v1/feed').replace(queryParameters: query),
       headers: headers,
-    ).timeout(const Duration(seconds: 15));
+    ).timeout(const Duration(seconds: 10));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError(body['error']?.toString() ?? 'Não foi possível carregar o feed da comunidade.');
@@ -200,14 +205,14 @@ class BrowseItCloudSync {
     if (response.statusCode < 200 || response.statusCode >= 300) return;
   }
 
-  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId}) async {
+  static Future<Map<String, dynamic>> searchAi(String query, {String? conversationId, bool searchWeb = true}) async {
     final value = query.trim();
     if (value.isEmpty) throw StateError('Escreve uma pergunta para pesquisar.');
     final headers = await editorialAuthorizationHeaders();
     final response = await http.post(
       _uri('/api/v1/ai/search'),
       headers: {...headers, 'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode({'query': value, 'researchMode': 'auto', if (conversationId != null) 'conversationId': conversationId}),
+      body: jsonEncode({'query': value, 'researchMode': 'auto', 'searchWeb': searchWeb, if (conversationId != null) 'conversationId': conversationId}),
     ).timeout(const Duration(seconds: 55));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {

@@ -786,4 +786,8 @@ const Map<String, String> trTranslations = <String, String>{
   'write_comment': 'Yorum yaz…',
   'yesterday': 'Dün',
   'you': 'Sen',
+  'browser_auto_hide_toolbar': "Tarayıcı araç çubuğunu otomatik gizle",
+  'browser_auto_hide_toolbar_subtitle': "Sayfayı aşağı kaydırırken tarayıcı araç çubuğunu gizle.",
+  'browser_pull_to_refresh': "Yenilemek için aşağı çek",
+  'browser_pull_to_refresh_subtitle': "Sayfanın üst kısmından aşağı çekerek yenile.",
 };

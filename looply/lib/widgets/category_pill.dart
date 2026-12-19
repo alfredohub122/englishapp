@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'app_svg_icon.dart';
 
 /// Chip horizontal usado nas categorias do feed e da biblioteca de sites.
 class BrowseItCategoryPill extends StatelessWidget {
@@ -10,12 +11,18 @@ class BrowseItCategoryPill extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.compact = false,
+    this.icon,
+    this.iconColor,
+    this.outlined = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final bool compact;
+  final String? icon;
+  final Color? iconColor;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) {
@@ -33,17 +40,36 @@ class BrowseItCategoryPill extends StatelessWidget {
           decoration: BoxDecoration(
             color: selected ? pillColor(context) : Colors.transparent,
             borderRadius: BorderRadius.circular(24),
+            border: outlined
+                ? Border.all(
+                    color: lineColor(context).withOpacity(selected ? .9 : .72),
+                    width: selected ? 1.1 : .9,
+                  )
+                : null,
           ),
           alignment: Alignment.center,
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            style: TextStyle(
-              color: mainText(context).withOpacity(selected ? 1 : .82),
-              fontSize: compact ? 12.5 : 13.5,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            ),
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                AppSvgIcon(
+                  icon!,
+                  size: compact ? 16 : 19,
+                  color: iconColor ?? mainText(context).withOpacity(selected ? 1 : .82),
+                ),
+                SizedBox(width: compact ? 6 : 8),
+              ],
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                style: TextStyle(
+                  color: mainText(context).withOpacity(selected ? 1 : .82),
+                  fontSize: compact ? 12.5 : 13.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ],
           ),
         ),
       ),
@@ -160,18 +186,18 @@ class _BrowseItUnderlineTabsState extends State<BrowseItUnderlineTabs>
 }
 
 
-/// Seletor segmentado com um único indicador deslizante contínuo.
-/// A animação segue o movimento easeOutQuint de 420 ms usado nos seletores
-/// antigos do BrowseIt, evitando que cada segmento anime o próprio fundo.
+/// Seletor segmentado compacto com um único indicador deslizante contínuo.
+/// A cápsula mantém a altura de 44 px e move o indicador em 280 ms, sem
+/// usar fade para trocar a superfície selecionada.
 class BrowseItSlidingTabs extends StatelessWidget {
   const BrowseItSlidingTabs({
     super.key,
     required this.labels,
     required this.selectedIndex,
     required this.onSelected,
-    this.height = 40,
+    this.height = 44,
     this.fontSize = 12.5,
-    this.borderRadius = 12,
+    this.borderRadius = 14,
   });
 
   final List<String> labels;
@@ -196,7 +222,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
 
     return Container(
       height: height,
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: track,
         borderRadius: BorderRadius.circular(borderRadius),
@@ -208,8 +234,8 @@ class BrowseItSlidingTabs extends StatelessWidget {
           return Stack(
             children: [
               AnimatedPositioned(
-                duration: const Duration(milliseconds: 420),
-                curve: Curves.easeOutQuint,
+                duration: const Duration(milliseconds: 280),
+                curve: const Cubic(0.22, 0.8, 0.25, 1),
                 left: segmentWidth * index,
                 top: 0,
                 bottom: 0,
@@ -217,7 +243,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: activeSurface,
-                    borderRadius: BorderRadius.circular(borderRadius > 3 ? borderRadius - 3 : borderRadius),
+                    borderRadius: BorderRadius.circular(11),
                     border: Border.all(color: activeBorder, width: .75),
                   ),
                 ),
@@ -233,8 +259,8 @@ class BrowseItSlidingTabs extends StatelessWidget {
                         },
                         child: Center(
                           child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeOutQuint,
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
                             style: TextStyle(
                               color: i == index ? text : muted,
                               fontSize: fontSize,

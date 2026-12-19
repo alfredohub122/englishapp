@@ -113,7 +113,7 @@ class _HomeLandingState extends State<_HomeLanding> {
   bool _hasScrolled = false;
   String _newsCategory = 'Para si';
   double _headerBackgroundHeight = 560;
-  static const List<String> _newsCategories = <String>['Para si', 'África', 'Europa', 'Ásia', 'Tecnologia', 'Futebol', 'Política', 'Sociedade'];
+  static const List<String> _newsCategories = NewsService.categories;
 
   @override
   void initState() {
