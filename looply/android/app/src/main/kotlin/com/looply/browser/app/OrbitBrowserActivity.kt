@@ -1,6 +1,7 @@
 package com.looply.browser.app
 
 import android.app.Activity
+import android.Manifest
 import android.app.Dialog
 import android.animation.ValueAnimator
 import android.app.DownloadManager
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -19,6 +21,10 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.webkit.MimeTypeMap
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.WebStorage
+import android.webkit.HttpAuthHandler
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -72,6 +78,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -105,6 +112,18 @@ private data class BrowserElementHit(
     val title: String = "",
     val description: String = "",
     val thumbnailUrl: String = "",
+)
+
+private data class PendingWebPermission(
+    val request: PermissionRequest,
+    val origin: String,
+    val resources: Array<String>,
+    val androidPermissions: Array<String>,
+)
+
+private data class PendingGeolocationPermission(
+    val origin: String,
+    val callback: GeolocationPermissions.Callback,
 )
 
 open class OrbitBrowserActivity : AppCompatActivity() {
@@ -157,6 +176,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         private const val MAX_OFFLINE_PROJECT_BYTES = 160L * 1024L * 1024L
         private const val MAX_OFFLINE_PROJECT_ENTRIES = 6000
         private const val OFFLINE_PROJECT_REQUEST_CODE = 0xB18
+        private const val WEB_PERMISSION_REQUEST_CODE = 0xB19
+        private const val GEOLOCATION_PERMISSION_REQUEST_CODE = 0xB1A
 
         private const val MAX_RETAINED_LIVE_TABS = 3
         private val retainedSessions = LinkedHashMap<String, WeakReference<OrbitBrowserActivity>>()
@@ -499,6 +520,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private var lastTouchY = 0f
     @Volatile private var pullRefreshBlockedByNestedScroll = false
     @Volatile private var pullRefreshProbePending = false
+    @Volatile private var pullRefreshProbeAllows = false
+    @Volatile private var pullRefreshCanStart = false
     private var pullRefreshGestureActive = false
     private var pullRefreshGestureHorizontal = false
     // If the DOM hit-test has not completed before the finger starts moving,
@@ -525,6 +548,13 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var uploadFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private val uploadFileRequestCode = 0xB17
+    private var pendingWebPermission: PendingWebPermission? = null
+    private var pendingGeolocationPermission: PendingGeolocationPermission? = null
+    private var webPermissionDialog: Dialog? = null
+    private var geolocationPermissionDialog: Dialog? = null
+    private val sitePermissionPrefs by lazy {
+        getSharedPreferences("browseit_web_permissions", Context.MODE_PRIVATE)
+    }
 
     private val prefs by lazy {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -711,8 +741,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             refreshTitle()
             // restoreState restores the navigation list, not the rendered DOM.
             // Revalidate the active page after Activity/process recreation.
+            applyPageModeForUrl(webView, currentUrl)
             webView.reload()
         } else {
+            applyPageModeForUrl(webView, currentUrl)
             webView.loadUrl(currentUrl)
         }
 
@@ -805,6 +837,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             )
         }
         if (::webView.isInitialized && webView.url.isNullOrBlank()) {
+            applyPageModeForUrl(webView, currentUrl)
             webView.loadUrl(currentUrl)
         }
         hideToolbar(false)
@@ -1075,18 +1108,32 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             overScrollMode = View.OVER_SCROLL_NEVER
         }
 
-        swipeRefreshLayout = SwipeRefreshLayout(this).apply {
+        swipeRefreshLayout = object : SwipeRefreshLayout(this) {
+            // Decide before SwipeRefreshLayout evaluates interception for this event.
+            override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+                if (this@OrbitBrowserActivity::webView.isInitialized) {
+                    updatePullRefreshGuard(webView, event)
+                }
+                return super.onInterceptTouchEvent(event)
+            }
+        }.apply {
             setColorSchemeColors(accent)
             setProgressBackgroundColorSchemeColor(toolbarPillColor())
             setOnChildScrollUpCallback { _, _ ->
                 !prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true) ||
-                    webView.canScrollVertically(-1) ||
-                    webView.scrollY > dp(1) ||
+                    !pullRefreshCanStart ||
                     pullRefreshProbePending ||
-                    pullRefreshBlockedByNestedScroll
+                    pullRefreshBlockedByNestedScroll ||
+                    webView.canScrollVertically(-1) ||
+                    webView.scrollY > dp(1)
             }
             isEnabled = !previewOnly && prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)
             setOnRefreshListener {
+                pullRefreshCanStart = false
+                pullRefreshGestureActive = false
+                pullRefreshProbePending = false
+                pullRefreshProbeAllows = false
+                pullRefreshBlockedByNestedScroll = true
                 if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
                     isRefreshing = false
                 } else if (::webView.isInitialized) {
@@ -1290,14 +1337,37 @@ open class OrbitBrowserActivity : AppCompatActivity() {
      * can scroll up.  That prevents its interception race on quick gestures.
      */
     private fun updatePullRefreshGuard(view: WebView, event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+            lastTouchX = event.x
+            lastTouchY = event.y
+        }
         if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
             pullRefreshGestureActive = false
             pullRefreshProbePending = false
+            pullRefreshProbeAllows = false
+            pullRefreshCanStart = false
             pullRefreshBlockedByNestedScroll = true
             pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
             pullRefreshProbeTimeout = null
             return
         }
+
+        fun refreshEligibility(x: Float, y: Float) {
+            if (!pullRefreshGestureActive || pullRefreshGestureHorizontal ||
+                pullRefreshProbePending || !pullRefreshProbeAllows) {
+                pullRefreshCanStart = false
+                pullRefreshBlockedByNestedScroll = true
+                return
+            }
+            val dx = abs(x - pullRefreshGestureStartX)
+            val dy = y - pullRefreshGestureStartY
+            val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
+            val deliberateDownwardPull = dy > touchSlop && dy > dx * 1.18f
+            val pageIsAtTop = !view.canScrollVertically(-1) && view.scrollY <= dp(1)
+            pullRefreshCanStart = deliberateDownwardPull && pageIsAtTop
+            pullRefreshBlockedByNestedScroll = !pullRefreshCanStart
+        }
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pullRefreshGestureId += 1
@@ -1307,19 +1377,22 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 pullRefreshGestureStartX = event.x
                 pullRefreshGestureStartY = event.y
                 pullRefreshProbePending = true
-                // Fail closed until the async DOM hit-test finishes.
+                pullRefreshProbeAllows = false
+                pullRefreshCanStart = false
+                // Fail closed until the async DOM hit-test finishes. A fast
+                // flick must never let SwipeRefreshLayout steal a carousel.
                 pullRefreshBlockedByNestedScroll = true
                 pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
                 val timeout = Runnable {
                     if (pullRefreshGestureId == gestureId && pullRefreshGestureActive && pullRefreshProbePending) {
-                        // Keep this one gesture protected if the page is too
-                        // busy to answer. The next gesture gets a fresh probe.
                         pullRefreshProbePending = false
+                        pullRefreshProbeAllows = false
+                        pullRefreshCanStart = false
                         pullRefreshBlockedByNestedScroll = true
                     }
                 }
                 pullRefreshProbeTimeout = timeout
-                pullRefreshGuardHandler.postDelayed(timeout, 260L)
+                pullRefreshGuardHandler.postDelayed(timeout, 360L)
 
                 val density = resources.displayMetrics.density.coerceAtLeast(1f)
                 val pageScale = view.scale.takeIf { it > 0f } ?: 1f
@@ -1328,26 +1401,26 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 val script = """(() => {
                   try {
                     let node = document.elementFromPoint($cssX, $cssY);
-                    const nestedSurface = '[role="slider"],input[type="range"],textarea,[contenteditable="true"],[aria-roledescription="carousel"],[data-horizontal-scroll],[data-scroll-container],.swiper,.swiper-container,.slick-slider,.slick-list,.owl-carousel,.splide,.splide__track,.glide,.embla,.flickity-viewport,.carousel,.slider,.horizontal-scroll,.overflow-auto,.overflow-y-auto,.overflow-x-auto';
-                    while (node && node !== document.body && node !== document.documentElement) {
-                      if (node.tagName === 'IFRAME' || (node.matches && node.matches(nestedSurface))) return true;
+                    const nestedSurface = 'iframe,frame,input,textarea,select,button,[contenteditable="true"],[role="slider"],input[type="range"],[aria-roledescription="carousel"],[data-horizontal-scroll],[data-scroll-container],.swiper,.swiper-container,.slick-slider,.slick-list,.owl-carousel,.splide,.splide__track,.glide,.embla,.flickity-viewport,.carousel,.slider,.horizontal-scroll,.overflow-auto,.overflow-y-auto,.overflow-x-auto';
+                    while (node && node !== document.documentElement) {
+                      if (node.matches && node.matches(nestedSurface)) return true;
                       const style = getComputedStyle(node);
                       const overflowY = /(auto|scroll|overlay|hidden)/.test(style.overflowY);
                       const overflowX = /(auto|scroll|overlay|hidden)/.test(style.overflowX);
-                      const verticalScroller = overflowY && node.scrollHeight > node.clientHeight + 1;
-                      const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 1;
+                      const verticalScroller = overflowY && node.scrollHeight > node.clientHeight + 2;
+                      const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 2;
                       const touchAction = style.touchAction || '';
                       const scrollSnap = style.scrollSnapType && style.scrollSnapType !== 'none';
-                      const gestureSurface = /(^|\s)(pan-x|pan-y|none)(\s|$)/.test(touchAction) || !!scrollSnap;
+                      const gestureSurface = /(^|\s)(pan-x|none)(\s|$)/.test(touchAction) || !!scrollSnap;
                       if (verticalScroller || horizontalScroller || gestureSurface) return true;
-                      if (node.parentElement) {
-                        node = node.parentElement;
-                      } else {
+                      if (node.parentElement) node = node.parentElement;
+                      else {
                         const tree = node.getRootNode && node.getRootNode();
                         node = tree && tree.host ? tree.host : null;
                       }
                     }
-                    return false;
+                    const root = document.scrollingElement || document.documentElement;
+                    return !!((root && root.scrollTop > 1) || (document.body && document.body.scrollTop > 1));
                   } catch (_) { return true; }
                 })()"""
                 runCatching {
@@ -1356,11 +1429,14 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                         pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
                         pullRefreshProbeTimeout = null
                         pullRefreshProbePending = false
-                        pullRefreshBlockedByNestedScroll = value != "false" || pullRefreshGestureHorizontal
+                        pullRefreshProbeAllows = value == "false"
+                        refreshEligibility(lastTouchX, lastTouchY)
                     }
                 }.onFailure {
                     if (pullRefreshGestureId == gestureId) {
                         pullRefreshProbePending = false
+                        pullRefreshProbeAllows = false
+                        pullRefreshCanStart = false
                         pullRefreshBlockedByNestedScroll = true
                     }
                 }
@@ -1370,24 +1446,31 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 if (pullRefreshGestureActive) {
                     val dx = abs(event.x - pullRefreshGestureStartX)
                     val dy = abs(event.y - pullRefreshGestureStartY)
-                    if (pullRefreshProbePending && maxOf(dx, dy) > dp(8)) {
-                        // Keep the parent out while the async DOM hit-test is
-                        // pending. The callback releases a normal vertical
-                        // pull once it confirms that the touched target is not
-                        // a nested scroll surface.
-                        pullRefreshBlockedByNestedScroll = true
-                    }
-                    if (!pullRefreshGestureHorizontal && dx > dp(8) && dx > dy * .82f) {
-                        // Never steal a carousel/tab-strip/horizontal slider.
+                    val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
+                    if (!pullRefreshGestureHorizontal && dx > touchSlop && dx > dy * .82f) {
+                        // Horizontal galleries, carousels and tab rails always
+                        // keep their gesture; the parent may not intercept it.
                         pullRefreshGestureHorizontal = true
+                        pullRefreshCanStart = false
                         pullRefreshBlockedByNestedScroll = true
+                    } else {
+                        refreshEligibility(event.x, event.y)
                     }
                 }
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Multi-touch gestures (pinch/zoom) must never become a refresh.
+                pullRefreshGestureHorizontal = true
+                pullRefreshCanStart = false
+                pullRefreshBlockedByNestedScroll = true
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 pullRefreshGestureActive = false
                 pullRefreshProbePending = false
+                pullRefreshProbeAllows = false
+                pullRefreshCanStart = false
                 pullRefreshBlockedByNestedScroll = false
                 pullRefreshGestureHorizontal = false
                 pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
@@ -1560,6 +1643,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
 
         originalUserAgent = settings.userAgentString
+        applyPageModeForUrl(webView, currentUrl)
         configureUserScripts()
 
         CookieManager.getInstance().setAcceptCookie(!incognito)
@@ -1585,7 +1669,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     finishToFlutter("home")
                     return true
                 }
-                if (scheme == "http" || scheme == "https") return false
+                if (scheme == "http" || scheme == "https") {
+                    applyPageModeForUrl(view, uri.toString())
+                    return false
+                }
                 if (localHtmlDocumentUri != null && scheme in setOf("file", "content", "about", "data")) return false
 
                 return openExternalUri(uri)
@@ -1605,7 +1692,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     finishToFlutter("home")
                     return true
                 }
-                if (uri.scheme == "http" || uri.scheme == "https") return false
+                if (uri.scheme == "http" || uri.scheme == "https") {
+                    applyPageModeForUrl(view, uri.toString())
+                    return false
+                }
                 if (localHtmlDocumentUri != null && uri.scheme in setOf("file", "content", "about", "data")) return false
 
                 return openExternalUri(uri)
@@ -1636,6 +1726,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 url: String,
                 favicon: Bitmap?
             ) {
+                pullRefreshCanStart = false
+                pullRefreshProbePending = false
+                pullRefreshProbeAllows = false
+                pullRefreshBlockedByNestedScroll = true
+                applyPageModeForUrl(view, url)
                 if (url.startsWith(INTERNAL_ERROR_BASE)) {
                     showingInternalErrorPage = true
                     if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
@@ -1693,8 +1788,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 refreshTitle()
                 updateToolbarColors()
                 view.evaluateJavascript(MEDIA_COMPATIBILITY_SCRIPT, null)
-                if (desktopMode) view.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
-                else view.evaluateJavascript(MOBILE_VIEWPORT_SCRIPT, null)
+                applyViewportForUrl(view, url)
 
                 // Collect navigation timing after paint work has settled. This
                 // is deliberately asynchronous and never delays the page load.
@@ -1799,6 +1893,15 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 return true
             }
 
+            override fun onReceivedHttpAuthRequest(
+                view: WebView,
+                handler: HttpAuthHandler,
+                host: String,
+                realm: String?,
+            ) {
+                showHttpAuthenticationPrompt(handler, host, realm)
+            }
+
             override fun onReceivedError(
                 view: WebView,
                 request: WebResourceRequest,
@@ -1836,6 +1939,29 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                handleWebPermissionRequest(request)
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                runOnUiThread {
+                    val pending = pendingWebPermission
+                    if (pending?.request === request) {
+                        pendingWebPermission = null
+                        webPermissionDialog?.setOnDismissListener(null)
+                        webPermissionDialog?.dismiss()
+                        webPermissionDialog = null
+                    }
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String,
+                callback: GeolocationPermissions.Callback,
+            ) {
+                handleGeolocationPermissionRequest(origin, callback)
+            }
 
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 setProgressSmooth(newProgress)
@@ -1902,6 +2028,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                                         // External/default-browser mode is a single-page surface:
                                         // target=_blank navigates this WebView instead of leaving
                                         // the caller task or opening the full Flutter shell.
+                                        applyPageModeForUrl(webView, target)
                                         webView.loadUrl(target)
                                     } else {
                                         finishToFlutter("newTab", target)
@@ -2044,9 +2171,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         )
 
         webView.setOnTouchListener { _, event ->
-            // Keep pull-to-refresh, horizontal-scroll protection and link
-            // preconnect in one listener so none of them can replace another.
-            updatePullRefreshGuard(webView, event)
+            // Pull-to-refresh is decided by SwipeRefreshLayout before interception;
+            // this listener only updates touch coordinates and link preconnect.
             if (event.actionMasked == MotionEvent.ACTION_DOWN ||
                 event.actionMasked == MotionEvent.ACTION_MOVE
             ) {
@@ -2063,6 +2189,314 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             inspectElementAtTouch(webView.hitTestResult)
             true
         }
+    }
+
+    /**
+     * Browser-origin permissions are handled in two stages: the site must
+     * explicitly receive consent, and Android must independently grant the
+     * matching runtime permission. Non-secure origins and unsupported WebView
+     * resources are denied instead of being silently forwarded to Android.
+     */
+    private fun isSecurePermissionOrigin(origin: Uri): Boolean {
+        val scheme = origin.scheme?.lowercase(Locale.ROOT).orEmpty()
+        if (scheme == "https") return true
+        if (scheme != "http") return false
+        val host = origin.host.orEmpty().lowercase(Locale.ROOT).removePrefix("[").removeSuffix("]")
+        return host == "localhost" || host.endsWith(".localhost") ||
+            host == "127.0.0.1" || host == "::1"
+    }
+
+    private fun originPermissionKey(prefix: String, origin: String): String {
+        val encoded = Base64.encodeToString(origin.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        return "${prefix}_${encoded}"
+    }
+
+    private fun androidPermissionGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun handleWebPermissionRequest(request: PermissionRequest) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || previewOnly) {
+                runCatching { request.deny() }
+                return@runOnUiThread
+            }
+            val originUri = request.origin
+            val origin = originUri.toString().trimEnd('/')
+            if (!isSecurePermissionOrigin(originUri)) {
+                runCatching { request.deny() }
+                return@runOnUiThread
+            }
+
+            val requested = request.resources.toSet()
+            val supportedResources = buildList {
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in requested) {
+                    add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                }
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in requested) {
+                    add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                }
+            }.toTypedArray()
+            if (supportedResources.isEmpty()) {
+                runCatching { request.deny() }
+                return@runOnUiThread
+            }
+
+            pendingWebPermission?.let { previous -> runCatching { previous.request.deny() } }
+            webPermissionDialog?.dismiss()
+            val androidPermissions = buildList {
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in supportedResources) {
+                    add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in supportedResources) {
+                    add(Manifest.permission.CAMERA)
+                }
+            }.distinct().toTypedArray()
+            val pending = PendingWebPermission(
+                request = request,
+                origin = origin,
+                resources = supportedResources,
+                androidPermissions = androidPermissions,
+            )
+            pendingWebPermission = pending
+
+            val saved = if (incognito) emptySet() else {
+                sitePermissionPrefs.getStringSet(originPermissionKey("media", origin), emptySet())
+                    ?.toSet() ?: emptySet()
+            }
+            if (supportedResources.all { it in saved }) {
+                continueWebPermission(pending)
+                return@runOnUiThread
+            }
+
+            val resourceNames = supportedResources.mapNotNull { resource ->
+                when (resource) {
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE -> localizedBrowserText("microfone", "microphone")
+                    PermissionRequest.RESOURCE_VIDEO_CAPTURE -> localizedBrowserText("câmara", "camera")
+                    else -> null
+                }
+            }
+            val description = resourceNames.joinToString(
+                separator = localizedBrowserText(" e ", " and "),
+            )
+            webPermissionDialog = orbitDialogBuilder()
+                .setTitle(hostOf(origin))
+                .setMessage(
+                    localizedBrowserText(
+                        "Este site pediu acesso ao $description. Só será concedido depois da tua autorização e da permissão do Android.",
+                        "This site requested access to your $description. Access is granted only after your approval and Android's permission.",
+                    ),
+                )
+                .setNegativeButton(localizedBrowserText("Bloquear", "Block")) { _, _ ->
+                    finishWebPermission(pending, false)
+                }
+                .setPositiveButton(localizedBrowserText("Permitir", "Allow")) { _, _ ->
+                    continueWebPermission(pending)
+                }
+                .setOnCancelListener { finishWebPermission(pending, false) }
+                .show()
+        }
+    }
+
+    private fun continueWebPermission(pending: PendingWebPermission) {
+        if (isFinishing || isDestroyed || pendingWebPermission?.request !== pending.request) {
+            finishWebPermission(pending, false)
+            return
+        }
+        val missing = pending.androidPermissions.filterNot(::androidPermissionGranted)
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST_CODE)
+        } else {
+            finishWebPermission(pending, true)
+        }
+    }
+
+    private fun finishWebPermission(pending: PendingWebPermission, granted: Boolean) {
+        if (pendingWebPermission?.request !== pending.request) return
+        pendingWebPermission = null
+        webPermissionDialog?.setOnDismissListener(null)
+        webPermissionDialog?.dismiss()
+        webPermissionDialog = null
+        if (granted && !incognito) {
+            val key = originPermissionKey("media", pending.origin)
+            val updated = (sitePermissionPrefs.getStringSet(key, emptySet())?.toSet() ?: emptySet())
+                .toMutableSet()
+                .apply { addAll(pending.resources.asList()) }
+            sitePermissionPrefs.edit().putStringSet(key, updated).apply()
+        }
+        runCatching {
+            if (granted) pending.request.grant(pending.resources.copyOf()) else pending.request.deny()
+        }
+    }
+
+    private fun handleGeolocationPermissionRequest(
+        origin: String,
+        callback: GeolocationPermissions.Callback,
+    ) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || previewOnly) {
+                callback.invoke(origin, false, false)
+                return@runOnUiThread
+            }
+            val originUri = runCatching { Uri.parse(origin) }.getOrNull()
+            if (originUri == null || !isSecurePermissionOrigin(originUri)) {
+                callback.invoke(origin, false, false)
+                return@runOnUiThread
+            }
+
+            pendingGeolocationPermission?.let { previous ->
+                finishGeolocationPermission(previous, false, persistDecision = null)
+            }
+            geolocationPermissionDialog?.dismiss()
+            val pending = PendingGeolocationPermission(origin.trimEnd('/'), callback)
+            pendingGeolocationPermission = pending
+            val stored = if (incognito) null else {
+                sitePermissionPrefs.getString(originPermissionKey("location", pending.origin), null)
+            }
+            if (stored == "deny") {
+                finishGeolocationPermission(pending, false, persistDecision = null)
+                return@runOnUiThread
+            }
+            if (stored == "allow") {
+                requestAndroidGeolocationPermission(pending)
+            } else {
+                // Show the browser's site-consent sheet before Android's own
+                // runtime-permission dialog, matching camera/microphone flow.
+                showGeolocationConsent(pending)
+            }
+        }
+    }
+
+    private fun hasLocationRuntimePermission(): Boolean =
+        androidPermissionGranted(Manifest.permission.ACCESS_COARSE_LOCATION) ||
+            androidPermissionGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    private fun showGeolocationConsent(pending: PendingGeolocationPermission) {
+        if (pendingGeolocationPermission?.callback !== pending.callback || isFinishing || isDestroyed) {
+            finishGeolocationPermission(pending, false)
+            return
+        }
+        geolocationPermissionDialog = orbitDialogBuilder()
+            .setTitle(hostOf(pending.origin))
+            .setMessage(
+                localizedBrowserText(
+                    "Este site pediu acesso à localização do dispositivo. A localização só será partilhada com este site.",
+                    "This site requested your device location. Your location will only be shared with this site.",
+                ),
+            )
+            .setNegativeButton(localizedBrowserText("Bloquear", "Block")) { _, _ ->
+                finishGeolocationPermission(pending, false)
+            }
+            .setPositiveButton(localizedBrowserText("Permitir", "Allow")) { _, _ ->
+                if (!incognito) {
+                    sitePermissionPrefs.edit()
+                        .putString(originPermissionKey("location", pending.origin), "allow")
+                        .apply()
+                }
+                requestAndroidGeolocationPermission(pending)
+            }
+            .setOnCancelListener { finishGeolocationPermission(pending, false) }
+            .show()
+    }
+
+    private fun requestAndroidGeolocationPermission(pending: PendingGeolocationPermission) {
+        if (pendingGeolocationPermission?.callback !== pending.callback || isFinishing || isDestroyed) {
+            finishGeolocationPermission(pending, false, persistDecision = null)
+            return
+        }
+        if (hasLocationRuntimePermission()) {
+            finishGeolocationPermission(pending, true, persistDecision = "allow")
+            return
+        }
+        val missing = listOf(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ).filterNot(::androidPermissionGranted)
+        requestPermissions(missing.toTypedArray(), GEOLOCATION_PERMISSION_REQUEST_CODE)
+    }
+
+    private fun finishGeolocationPermission(
+        pending: PendingGeolocationPermission,
+        granted: Boolean,
+        persistDecision: String? = if (granted) "allow" else "deny",
+    ) {
+        if (pendingGeolocationPermission?.callback !== pending.callback) return
+        pendingGeolocationPermission = null
+        geolocationPermissionDialog?.setOnDismissListener(null)
+        geolocationPermissionDialog?.dismiss()
+        geolocationPermissionDialog = null
+        if (!incognito && persistDecision != null) {
+            sitePermissionPrefs.edit()
+                .putString(originPermissionKey("location", pending.origin), persistDecision)
+                .apply()
+        }
+        runCatching { pending.callback.invoke(pending.origin, granted, granted && !incognito) }
+    }
+
+    private fun showHttpAuthenticationPrompt(handler: HttpAuthHandler, host: String, realm: String?) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) {
+                handler.cancel()
+                return@runOnUiThread
+            }
+            val username = EditText(this).apply {
+                hint = localizedBrowserText("Nome de utilizador", "Username")
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                setTextColor(primaryText)
+                setHintTextColor(secondaryText)
+            }
+            val password = EditText(this).apply {
+                hint = localizedBrowserText("Palavra-passe", "Password")
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(primaryText)
+                setHintTextColor(secondaryText)
+            }
+            val fields = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                addView(username, LinearLayout.LayoutParams(-1, dp(52)))
+                addView(password, LinearLayout.LayoutParams(-1, dp(52)))
+            }
+            orbitDialogBuilder()
+                .setTitle(host)
+                .setMessage(realm?.takeIf { it.isNotBlank() } ?: localizedBrowserText(
+                    "Esta página requer autenticação.", "This page requires authentication.",
+                ))
+                .setView(fields)
+                .setNegativeButton(localizedBrowserText("Cancelar", "Cancel")) { _, _ -> handler.cancel() }
+                .setPositiveButton(localizedBrowserText("Entrar", "Sign in")) { _, _ ->
+                    handler.proceed(username.text?.toString().orEmpty(), password.text?.toString().orEmpty())
+                }
+                .setOnCancelListener { handler.cancel() }
+                .show()
+        }
+    }
+
+    @Deprecated("Android runtime permission callback")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        when (requestCode) {
+            WEB_PERMISSION_REQUEST_CODE -> {
+                val pending = pendingWebPermission ?: return
+                val granted = pending.androidPermissions.all(::androidPermissionGranted)
+                finishWebPermission(pending, granted)
+                return
+            }
+            GEOLOCATION_PERMISSION_REQUEST_CODE -> {
+                val pending = pendingGeolocationPermission ?: return
+                if (hasLocationRuntimePermission()) {
+                    finishGeolocationPermission(pending, true, persistDecision = "allow")
+                } else {
+                    // Site consent remains granted; Android's OS permission is
+                    // independently denied and can be enabled later in Settings.
+                    finishGeolocationPermission(pending, false, persistDecision = "allow")
+                }
+                return
+            }
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     /**
@@ -2548,6 +2982,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             return
         }
 
+        applyPageModeForUrl(webView, uri.toString())
         webView.loadUrl(uri.toString())
     }
 
@@ -3281,6 +3716,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         failedNavigationUrl = null
         errorPageBackTargetIndex = null
         currentUrl = retryUrl
+        applyPageModeForUrl(webView, retryUrl)
         webView.loadUrl(retryUrl)
     }
 
@@ -3535,7 +3971,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 return
             }
             val delta = target - history.currentIndex
-            if (delta == 0) webView.loadUrl(previousUrl)
+            if (delta == 0) {
+                applyPageModeForUrl(webView, previousUrl)
+                webView.loadUrl(previousUrl)
+            }
             else webView.goBackOrForward(delta)
         } else {
             closeBrowserAfterEmptyErrorHistory()
@@ -3993,6 +4432,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                         activeOfflineProjectId = id
                         currentTitle = indexFile.nameWithoutExtension.ifBlank { "Projeto offline" }
                         currentUrl = startUrl
+                        applyPageModeForUrl(webView, startUrl)
                         webView.loadUrl(startUrl)
                         showBrowserSnackbar(localizedBrowserText("Projeto offline aberto.", "Offline project opened."))
                     }
@@ -4078,6 +4518,48 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             .hideSoftInputFromWindow(findField.windowToken, 0)
     }
 
+    private fun isLocalOrInternalPage(value: String): Boolean {
+        if (value.isBlank() || value.startsWith(INTERNAL_ERROR_BASE, ignoreCase = true)) return true
+        val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return true
+        val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+        if (scheme !in setOf("http", "https")) return true
+        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]")
+            ?: return true
+        if (host == "localhost" || host == "localhost.localdomain" ||
+            host.endsWith(".localhost") || host.endsWith(".local") ||
+            host.endsWith(".test") || host.endsWith(".lan") ||
+            host.endsWith(".home") || host.endsWith(".home.arpa") ||
+            host.endsWith(".internal") || host == "appassets.androidplatform.net" ||
+            host == "games.local") return true
+        // IPv6 loopback, link-local and unique-local addresses are local too.
+        if (host == "::1" || host == "0:0:0:0:0:0:0:1" || host == "0.0.0.0" ||
+            host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) return true
+
+        val octets = host.split('.').mapNotNull { it.toIntOrNull() }
+        if (octets.size == 4 && octets.all { it in 0..255 }) {
+            val a = octets[0]
+            val b = octets[1]
+            if (a == 0 || a == 10 || a == 127 || a == 169 && b == 254 ||
+                a == 172 && b in 16..31 || a == 192 && b == 168) return true
+        }
+        return false
+    }
+
+    private fun applyPageModeForUrl(view: WebView, url: String): Boolean {
+        val useDesktop = desktopMode && !isLocalOrInternalPage(url)
+        val wantedAgent = if (useDesktop) buildDesktopUserAgent()
+            else originalUserAgent ?: WebSettings.getDefaultUserAgent(this)
+        if (view.settings.userAgentString != wantedAgent) view.settings.userAgentString = wantedAgent
+        view.settings.useWideViewPort = true
+        view.settings.loadWithOverviewMode = useDesktop
+        return useDesktop
+    }
+
+    private fun applyViewportForUrl(view: WebView, url: String) {
+        val useDesktop = applyPageModeForUrl(view, url)
+        view.evaluateJavascript(if (useDesktop) DESKTOP_VIEWPORT_SCRIPT else MOBILE_VIEWPORT_SCRIPT, null)
+    }
+
     private fun buildDesktopUserAgent(): String {
         val mobileAgent = originalUserAgent ?: WebSettings.getDefaultUserAgent(this)
         return mobileAgent
@@ -4087,26 +4569,25 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun toggleDesktopMode() {
         desktopMode = !desktopMode
-        webView.settings.userAgentString = if (desktopMode) {
-            buildDesktopUserAgent()
-        } else {
-            originalUserAgent ?: WebSettings.getDefaultUserAgent(this)
-        }
-        webView.settings.useWideViewPort = true
-        webView.settings.loadWithOverviewMode = desktopMode
+        val effectiveDesktop = applyPageModeForUrl(webView, currentUrl)
         webView.settings.setSupportZoom(true)
         webView.settings.builtInZoomControls = true
         webView.settings.displayZoomControls = false
-        if (desktopMode) {
-            webView.clearCache(false)
-            webView.evaluateJavascript(DESKTOP_VIEWPORT_SCRIPT, null)
-        } else {
-            webView.evaluateJavascript(MOBILE_VIEWPORT_SCRIPT, null)
-        }
+        if (effectiveDesktop) webView.clearCache(false)
+        webView.evaluateJavascript(
+            if (effectiveDesktop) DESKTOP_VIEWPORT_SCRIPT else MOBILE_VIEWPORT_SCRIPT,
+            null,
+        )
         webView.reload()
         showBrowserSnackbar(
-            if (desktopMode) menuText("desktopEnabled", "Desktop site enabled")
-            else menuText("desktopDisabled", "Desktop site disabled")
+            when {
+                desktopMode && !effectiveDesktop -> localizedBrowserText(
+                    "O modo desktop não é aplicado a localhost, redes locais ou páginas internas.",
+                    "Desktop mode is not applied to localhost, local networks or internal pages.",
+                )
+                effectiveDesktop -> menuText("desktopEnabled", "Desktop site enabled")
+                else -> menuText("desktopDisabled", "Desktop site disabled")
+            }
         )
     }
 
@@ -4552,17 +5033,77 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun showSiteInfo() {
         val host = hostOf(currentUrl)
+        val pageUri = runCatching { Uri.parse(currentUrl) }.getOrNull()
+        val origin = pageUri?.let { uri ->
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            val authority = uri.encodedAuthority
+            if (!scheme.isNullOrBlank() && !authority.isNullOrBlank()) "$scheme://$authority" else null
+        }?.trimEnd('/')
         val performanceText = latestPageMetrics?.asReadableText()
             ?.let { "\n\nPerformance\n$it" }
             .orEmpty()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(4))
+        }
+        panel.addView(TextView(this).apply {
+            text = "${currentTitle.ifBlank { host }}\n\n$currentUrl$performanceText"
+            setTextColor(secondaryText)
+            textSize = 13f
+            includeFontPadding = false
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        if (!incognito && origin != null && pageUri?.scheme in listOf("http", "https")) {
+            val reset = TextView(this).apply {
+                text = localizedBrowserText(
+                    "Limpar permissões e armazenamento deste site",
+                    "Clear this site's permissions and storage",
+                )
+                setTextColor(accent)
+                textSize = 14f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(46)
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    clearSitePermissionsAndStorage(origin)
+                    text = localizedBrowserText(
+                        "Permissões e armazenamento removidos",
+                        "Permissions and storage cleared",
+                    )
+                    isEnabled = false
+                    alpha = .65f
+                    showBrowserSnackbar(localizedBrowserText(
+                        "Dados locais e permissões deste site foram limpos.",
+                        "This site's local data and permissions were cleared.",
+                    ))
+                }
+            }
+            panel.addView(reset, LinearLayout.LayoutParams(-1, -2))
+        }
         val dialog = orbitDialogBuilder()
             .setTitle(menuText("siteInfo", "Site information"))
-            .setMessage("${currentTitle.ifBlank { host }}\n\n$currentUrl$performanceText")
+            .setView(panel)
             .setPositiveButton(menuText("close", "Close"), null)
             .create()
         dialog.show()
         applyModalNavigationBar(dialog, browserModalSurface())
         applyLooplyDialogDim(dialog)
+    }
+
+    private fun clearSitePermissionsAndStorage(origin: String) {
+        if (incognito) return
+        val keys = listOf(
+            originPermissionKey("media", origin),
+            originPermissionKey("location", origin),
+        )
+        sitePermissionPrefs.edit().also { editor ->
+            keys.forEach(editor::remove)
+        }.apply()
+        runCatching { GeolocationPermissions.getInstance().clear(origin) }
+        runCatching { WebStorage.getInstance().deleteOrigin(origin) }
     }
 
     private fun copyAddress() {
@@ -5364,6 +5905,18 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingWebPermission?.let { runCatching { it.request.deny() } }
+        pendingWebPermission = null
+        pendingGeolocationPermission?.let {
+            runCatching { it.callback.invoke(it.origin, false, false) }
+        }
+        pendingGeolocationPermission = null
+        webPermissionDialog?.setOnDismissListener(null)
+        webPermissionDialog?.dismiss()
+        webPermissionDialog = null
+        geolocationPermissionDialog?.setOnDismissListener(null)
+        geolocationPermissionDialog?.dismiss()
+        geolocationPermissionDialog = null
         pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
         pullRefreshProbeTimeout = null
         pullRefreshProbePending = false
