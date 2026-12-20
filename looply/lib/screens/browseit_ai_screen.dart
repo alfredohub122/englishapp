@@ -51,7 +51,47 @@ class _AiChatMessage {
   List<Map<String, dynamic>> sources;
 }
 
-/// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
+/// Abre o ecrã de IA dentro de uma folha modal real, independente do conteúdo da página.
+/// O próprio BrowseItAiScreen é o conteúdo da folha; a rota modal trata do bloqueio,
+/// do backdrop, do gesto de arrastar e da animação vertical de entrada/saída.
+Future<void> showBrowseItAiModal({
+  required BuildContext context,
+  String initialQuery = '',
+  bool initialSearchWeb = false,
+}) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: false,
+    enableDrag: true,
+    isDismissible: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withOpacity(.42),
+    elevation: 0,
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 440),
+      reverseDuration: Duration(milliseconds: 280),
+    ),
+    builder: (sheetContext) => FractionallySizedBox(
+      heightFactor: .94,
+      widthFactor: 1,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+        child: Material(
+          color: pageBg(sheetContext),
+          clipBehavior: Clip.antiAlias,
+          child: BrowseItAiScreen(
+            initialQuery: initialQuery,
+            initialSearchWeb: initialSearchWeb,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ecrã BrowseIt AI independente, apresentado dentro da folha modal paper-sheet.
 /// identidade BrowseIt AI no estado vazio e composer flutuante inferior.
 class BrowseItAiScreen extends StatefulWidget {
   const BrowseItAiScreen({
@@ -78,9 +118,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
   bool _isSpeechListening = false;
   bool _isTranscribingSpeech = false;
   late final AnimationController _drawerController;
-  late final AnimationController _waveRiseController;
-  late final AnimationController _crestRiseController;
-  late final AnimationController _waveDriftController;
   late final AnimationController _composerEntranceController;
   final FocusNode _inputFocus = FocusNode();
   bool _pinnedExpanded = true;
@@ -112,30 +149,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       duration: const Duration(milliseconds: 320),
       value: 0,
     );
-    _waveRiseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1550),
-    )..forward();
-    _crestRiseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1900),
-    );
-    _waveDriftController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 6800),
-    );
-    _composerEntranceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 820),
-    )..forward();
-    _waveRiseController.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted && !_waveDriftController.isAnimating) {
-        _waveDriftController.repeat(reverse: true);
-      }
-    });
-    Future<void>.delayed(const Duration(milliseconds: 120), () {
-      if (mounted) _crestRiseController.forward();
-    });
     _inputFocus.addListener(_onComposerFocusChanged);
     _historyFuture = _loadConversations();
 
@@ -175,9 +188,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     _inputFocus.removeListener(_onComposerFocusChanged);
     _inputFocus.dispose();
     _drawerController.dispose();
-    _waveRiseController.dispose();
-    _crestRiseController.dispose();
-    _waveDriftController.dispose();
     _composerEntranceController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -1499,60 +1509,55 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
   Widget _buildTopBar(BuildContext context) {
     final color = mainText(context);
-    final surface = pillColor(context);
+    final surface = settingsCardColor(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final tabsWidth = math.max(130.0, math.min(screenWidth - 118.0, 220.0)).toDouble();
+    final tabsWidth = math.max(126.0, math.min(screenWidth - 112.0, 218.0)).toDouble();
 
-    Widget roundedAction({required Widget icon, required String label, required VoidCallback onTap}) {
-      return Semantics(
-        button: true,
-        label: label,
-        child: Container(
-          width: 43,
-          height: 43,
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(17),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.13), blurRadius: 12, offset: const Offset(0, 3))],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(17),
-            child: Stack(children: [
-              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 17)))),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(17), child: Center(child: icon)),
-              ),
-            ]),
+    Widget actionSurface({required Widget child, VoidCallback? onTap}) {
+      return Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: surface,
+          border: Border.all(color: lineColor(context).withOpacity(.58), width: .8),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Center(child: child),
           ),
         ),
       );
     }
 
     return SizedBox(
-      height: 45,
-      child: Row(children: [
-        roundedAction(
-          label: appText('open_conversations', context),
-          onTap: () => unawaited(_openDrawer()),
-          icon: AppSvgIcon('menu', size: 22, color: color),
-        ),
-        const Spacer(),
-        SizedBox(width: tabsWidth, height: 44, child: _buildAiTabs(context)),
-        const Spacer(),
-        Container(
-          width: 43,
-          height: 43,
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(17),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.13), blurRadius: 12, offset: const Offset(0, 3))],
+      height: 42,
+      child: Row(
+        children: [
+          actionSurface(
+            onTap: () => unawaited(_openDrawer()),
+            child: AppSvgIcon('menu', size: 21, color: color),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(17),
-            child: Stack(children: [
-              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 17)))),
-              Center(child: LooplyPopupMenuButton<String>(
+          const Spacer(minLength: 5),
+          SizedBox(
+            width: tabsWidth,
+            height: 40,
+            child: _buildAiTabs(context),
+          ),
+          const Spacer(minLength: 5),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: surface,
+              border: Border.all(color: lineColor(context).withOpacity(.58), width: .8),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(
+              child: LooplyPopupMenuButton<String>(
                 tooltip: appText('conversation_options', context),
                 svgIcon: 'more-vertical',
                 iconColor: color,
@@ -1565,11 +1570,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
                   LooplyPopupAction(value: 'close', label: appText('close_chat', context), svgIcon: 'close'),
                 ],
                 onSelected: (value) => unawaited(_handleConversationMenu(value)),
-              )),
-            ]),
+              ),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 
@@ -1775,10 +1780,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = mutedText(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final stackWidth = math.min(screenWidth - 36, 470.0).toDouble();
+    final stackWidth = math.min(screenWidth - 48, 470.0).toDouble();
     final isMultiline = _composerWraps(context, stackWidth);
 
-    Widget plusButton({required bool pill}) {
+    Widget plusButton() {
       return Semantics(
         button: true,
         label: appText('attach_file_library', context),
@@ -1786,17 +1791,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           behavior: HitTestBehavior.opaque,
           onTap: _showComposerActions,
           child: Container(
-            width: pill ? 46 : 40,
-            height: pill ? 36 : 40,
+            width: 32,
+            height: 32,
             alignment: Alignment.center,
-            decoration: pill
-                ? BoxDecoration(
-                    color: pillColor(context),
-                    border: Border.all(color: lineColor(context).withOpacity(.70)),
-                    borderRadius: BorderRadius.circular(999),
-                  )
-                : null,
-            child: AppSvgIcon('plus', size: pill ? 19 : 21, color: muted),
+            decoration: BoxDecoration(
+              color: pillColor(context),
+              shape: BoxShape.circle,
+            ),
+            child: AppSvgIcon('plus', size: 17, color: muted),
           ),
         ),
       );
@@ -1807,12 +1809,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           ? (isDark ? Colors.white : accentColor(context))
           : hasText
               ? accentColor(context).withOpacity(.14)
-              : (_isSpeechListening ? accentColor(context).withOpacity(.16) : accentColor(context).withOpacity(.12));
+              : (_isSpeechListening ? accentColor(context).withOpacity(.16) : pillColor(context));
       final foreground = _isLoading
           ? (isDark ? Colors.black : Colors.white)
-          : hasText || _isSpeechListening
-              ? accentColor(context)
-              : accentColor(context);
+          : accentColor(context);
+
       return Semantics(
         button: true,
         label: _isLoading
@@ -1830,99 +1831,102 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
                       ? () => _submit(_controller.text)
                       : () => unawaited(_recordVoicePrompt(autoSubmit: true)),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 230),
-            curve: Curves.easeOutCubic,
-            width: 40,
-            height: 40,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            width: 34,
+            height: 34,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: actionColor, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: actionColor,
+              shape: BoxShape.circle,
+            ),
             child: _isTranscribingSpeech
-                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: foreground))
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: foreground))
                 : _isLoading
-                    ? Icon(Icons.stop_rounded, size: 17, color: foreground)
+                    ? Icon(Icons.stop_rounded, size: 16, color: foreground)
                     : hasText
-                        ? AppSvgIcon('arrow-up', size: 21, color: foreground)
-                        : AppSvgIcon('microphone', size: 21, color: foreground),
+                        ? AppSvgIcon('arrow-up', size: 18, color: foreground)
+                        : AppSvgIcon('microphone', size: 18, color: foreground),
           ),
         ),
       );
     }
 
-    final surface = isDark ? const Color(0xFF202124) : Colors.white;
-    final border = lineColor(context).withOpacity(isDark ? .62 : .72);
-    final composerRadius = isMultiline ? 27.0 : 9999.0;
-    return Container(
+    Widget messageField({required bool multiline}) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: multiline ? 48 : 34,
+          maxHeight: multiline ? 104 : 34,
+        ),
+        child: TextField(
+          controller: _controller,
+          focusNode: _inputFocus,
+          minLines: 1,
+          maxLines: multiline ? 4 : 1,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.send,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: _submit,
+          style: TextStyle(
+            color: mainText(context),
+            fontSize: 14.5,
+            letterSpacing: -.12,
+            height: 1.35,
+          ),
+          cursorColor: accentColor(context),
+          decoration: InputDecoration(
+            hintText: appText('ai_prompt_anything', context),
+            hintStyle: TextStyle(color: muted.withOpacity(.92), fontSize: 14.5),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.fromLTRB(2, multiline ? 7 : 8, 2, 7),
+          ),
+        ),
+      );
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: surface,
-        border: Border.all(color: border, width: 1),
-        borderRadius: BorderRadius.circular(composerRadius),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(isDark ? .32 : .14), blurRadius: 27, offset: const Offset(0, 9)),
-          BoxShadow(color: Colors.black.withOpacity(isDark ? .12 : .045), blurRadius: 8, offset: const Offset(0, 2)),
-        ],
+        color: settingsCardColor(context),
+        border: Border.all(color: lineColor(context).withOpacity(.72), width: .8),
+        borderRadius: BorderRadius.circular(isMultiline ? 20 : 999),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(composerRadius),
-        child: Stack(children: [
-          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), composerRadius)))),
-          Padding(
-            padding: EdgeInsets.fromLTRB(10, isMultiline ? 10 : 8, 9, 8),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(crossAxisAlignment: isMultiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
-            Expanded(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: isMultiline ? 54 : 48, maxHeight: isMultiline ? 132 : 48),
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _inputFocus,
-                  minLines: 1,
-                  maxLines: isMultiline ? 5 : 1,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.send,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: _submit,
-                  style: TextStyle(color: mainText(context), fontSize: 15.5, letterSpacing: -.15, height: 1.4),
-                  cursorColor: accentColor(context),
-                  decoration: InputDecoration(
-                    hintText: appText('ai_prompt_anything', context),
-                    hintStyle: TextStyle(color: muted.withOpacity(.92), fontSize: 15.5),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.fromLTRB(5, isMultiline ? 9 : 13, 5, 8),
+      padding: EdgeInsets.fromLTRB(8, isMultiline ? 8 : 5, 6, isMultiline ? 8 : 5),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: isMultiline
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  messageField(multiline: true),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      plusButton(),
+                      const Spacer(),
+                      roundAction(),
+                    ],
                   ),
-                ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  plusButton(),
+                  const SizedBox(width: 8),
+                  Expanded(child: messageField(multiline: false)),
+                  const SizedBox(width: 7),
+                  roundAction(),
+                ],
               ),
-            ),
-            if (!isMultiline) ...[
-              const SizedBox(width: 3),
-              plusButton(pill: false),
-              const SizedBox(width: 3),
-              roundAction(),
-            ],
-          ]),
-          if (isMultiline) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(2, 0, 1, 0),
-              child: Row(children: [
-                plusButton(pill: true),
-                const Spacer(),
-                roundAction(),
-              ]),
-            ),
-          ],
-              ]),
-            ),
-          ),
-        ]),
       ),
     );
   }
@@ -1996,265 +2000,39 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
   }
 
 
-  double _responseCardHeight(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final maxHeight = math.max(150.0, math.min(math.min(media.size.height * .56, 620.0), media.size.height - media.viewInsets.bottom - 210.0)).toDouble();
-    if (_activeAiTab != 0) return maxHeight;
-    final usableWidth = math.max(180.0, math.min(media.size.width - 76.0, 430.0)).toDouble();
-    final charsPerLine = math.max(22.0, usableWidth / 7.3).toDouble();
-    var estimatedBody = 22.0;
-    for (final message in _messages) {
-      final lines = message.text.isEmpty
-          ? 2
-          : math.max(1, (message.text.length / charsPerLine).ceil() + '\n'.allMatches(message.text).length);
-      estimatedBody += math.min(lines, 70).toDouble() * 21.5 + (message.role == _AiChatRole.user ? 27.0 : 40.0);
-      if (message.role == _AiChatRole.assistant && message.sources.isNotEmpty) {
-        estimatedBody += 24.0 + math.min(message.sources.length, 5) * 58.0;
-      }
-    }
-    if (_isLoading) estimatedBody += 42;
-    final minHeight = math.min(150.0, maxHeight).toDouble();
-    return (estimatedBody + 18.0).clamp(minHeight, maxHeight).toDouble();
-  }
-
   Widget _buildResponseCard(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? settingsCardColor(context) : Colors.white;
-    final maxCardHeight = _responseCardHeight(context);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-      height: maxCardHeight,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: surface,
-        border: Border.all(color: lineColor(context).withOpacity(isDark ? .65 : .78), width: .8),
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(isDark ? .34 : .13), blurRadius: 30, offset: const Offset(0, 11)),
-          BoxShadow(color: Colors.black.withOpacity(isDark ? .12 : .045), blurRadius: 8, offset: const Offset(0, 2)),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(children: [
-        Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 30)))),
-        Column(children: [
+    return ColoredBox(
+      color: pageBg(context),
+      child: Column(
+        children: [
           Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
-              child: _activeAiTab == 1
-                  ? _buildAiImages(context, 0, 14)
-                  : ListView.separated(
-                      controller: _scrollController,
-                      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
-                      itemCount: _messages.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 0),
-                      itemBuilder: (context, index) {
-                        final message = _messages[index];
-                        return RepaintBoundary(
-                          child: message.role == _AiChatRole.user
-                              ? _buildUserBubble(context, message)
-                              : _buildAssistantMessage(context, message, index),
-                        );
-                      },
-                    ),
-            ),
+            child: _activeAiTab == 1
+                ? _buildAiImages(context, 0, 16)
+                : ListView.separated(
+                    controller: _scrollController,
+                    physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 22),
+                    itemCount: _messages.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 0),
+                    itemBuilder: (context, index) {
+                      final message = _messages[index];
+                      return RepaintBoundary(
+                        child: message.role == _AiChatRole.user
+                            ? _buildUserBubble(context, message)
+                            : _buildAssistantMessage(context, message, index),
+                      );
+                    },
+                  ),
           ),
-        ]),
-      ]),
-    );
-  }
-
-  Widget _buildOverlayWaves() {
-    return LayoutBuilder(
-      builder: (context, constraints) => AnimatedBuilder(
-        animation: Listenable.merge(<Listenable>[_waveRiseController, _crestRiseController, _waveDriftController]),
-        builder: (context, _) {
-          final width = constraints.maxWidth;
-          final height = constraints.maxHeight;
-          final rise = Curves.easeOutCubic.transform(_waveRiseController.value);
-          final crestRise = Curves.easeOutCubic.transform(_crestRiseController.value);
-          final drift = _waveDriftController.value;
-          final waveHeight = math.min(height * .91, 900.0).toDouble();
-          final crestHeight = math.min(height * .76, 730.0).toDouble();
-          return Stack(clipBehavior: Clip.none, children: [
-            Positioned(
-              left: -width * .22,
-              right: -width * .22,
-              bottom: -height * .16,
-              height: waveHeight,
-              child: IgnorePointer(
-                child: Transform.translate(
-                  offset: Offset((drift - .5) * width * .024, (1 - rise) * waveHeight * .58),
-                  child: Transform.scale(
-                    scaleY: .38 + rise * .62,
-                    child: CustomPaint(
-                      painter: _AiOverlayWavePainter(crest: false, opacity: rise, drift: drift),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: -width * .34,
-              right: -width * .34,
-              bottom: -height * .23,
-              height: crestHeight,
-              child: IgnorePointer(
-                child: Transform.translate(
-                  offset: Offset((.5 - drift) * width * .036, (1 - crestRise) * crestHeight * .72 + 10),
-                  child: Transform.scale(
-                    scaleY: .30 + crestRise * .70,
-                    child: CustomPaint(
-                      painter: _AiOverlayWavePainter(crest: true, opacity: crestRise * .72, drift: drift),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ]);
-        },
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
     final drawerWidth = MediaQuery.sizeOf(context).width;
-    final screenHeight = MediaQuery.sizeOf(context).height;
     final showResponse = _messages.isNotEmpty || _isLoading || _aiImages.isNotEmpty || _aiSources.isNotEmpty;
-    final bottomClearance = keyboardInset > 0
-        ? keyboardInset + 10
-        : math.max(18.0, safeBottom + 18.0).toDouble();
-    // bottomClearance já inclui o teclado; subtraí-lo apenas uma vez evita
-    // encolher o overlay em excesso quando o campo recebe foco.
-    final availableHeight = math.max(210.0, screenHeight - bottomClearance - 8).toDouble();
-
-    final overlayStack = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              FocusScope.of(context).unfocus();
-              Navigator.of(context).maybePop();
-            },
-            child: const SizedBox.expand(),
-          ),
-        ),
-        Positioned.fill(child: IgnorePointer(child: _buildOverlayWaves())),
-        AnimatedBuilder(
-          animation: _drawerController,
-          builder: (context, child) => Transform.translate(
-            offset: Offset(drawerWidth * .25 * _drawerController.value, 0),
-            child: child,
-          ),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: AnimatedPadding(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomClearance),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 470, maxHeight: availableHeight),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 34,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: mainText(context).withOpacity(.28),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _buildTopBar(context),
-                    if (showResponse) ...[
-                      const SizedBox(height: 10),
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: KeyedSubtree(
-                          key: const ValueKey<String>('ai-response-visible'),
-                          child: _buildResponseCard(context),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ] else
-                      const SizedBox(height: 12),
-                    AnimatedBuilder(
-                      animation: _composerEntranceController,
-                      child: _buildComposer(context),
-                      builder: (context, child) {
-                        final t = Curves.easeOutCubic.transform(_composerEntranceController.value);
-                        return Opacity(
-                          opacity: t,
-                          child: Transform.translate(
-                            offset: Offset(0, 18 * (1 - t)),
-                            child: Transform.scale(
-                              scale: .99 + .01 * t,
-                              child: child,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        AnimatedBuilder(
-          animation: _drawerController,
-          builder: (context, _) {
-            final t = _drawerController.value;
-            if (t <= .001) return const SizedBox.shrink();
-            return Positioned.fill(
-              child: IgnorePointer(
-                ignoring: false,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _closeDrawer,
-                  onHorizontalDragStart: (_) => _drawerController.stop(),
-                  onHorizontalDragUpdate: _updateDrawerDrag,
-                  onHorizontalDragEnd: _settleDrawerDrag,
-                  child: ColoredBox(color: Colors.black.withOpacity(.22 * t)),
-                ),
-              ),
-            );
-          },
-        ),
-        Positioned(
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: drawerWidth,
-          child: AnimatedBuilder(
-            animation: _drawerController,
-            builder: (context, child) => Transform.translate(
-              offset: Offset(-drawerWidth * (1 - _drawerController.value), 0),
-              child: child,
-            ),
-            child: GestureDetector(
-              onHorizontalDragStart: (_) => _drawerController.stop(),
-              onHorizontalDragUpdate: _updateDrawerDrag,
-              onHorizontalDragEnd: _settleDrawerDrag,
-              child: _buildDrawer(context),
-            ),
-          ),
-        ),
-      ],
-    );
 
     return AnimatedBuilder(
       animation: _drawerController,
@@ -2265,12 +2043,99 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           onPopInvokedWithResult: (didPop, result) {
             if (!didPop && drawerOpen) unawaited(_closeDrawer());
           },
-          child: Material(
-            type: MaterialType.transparency,
-            child: Scaffold(
-              resizeToAvoidBottomInset: false,
-              backgroundColor: Colors.transparent,
-              body: overlayStack,
+          child: Scaffold(
+            resizeToAvoidBottomInset: true,
+            backgroundColor: pageBg(context),
+            body: SafeArea(
+              top: true,
+              bottom: true,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedBuilder(
+                    animation: _drawerController,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(drawerWidth * .25 * _drawerController.value, 0),
+                      child: child,
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            color: pageBg(context),
+                            border: Border(
+                              bottom: BorderSide(
+                                color: lineColor(context).withOpacity(.48),
+                                width: .7,
+                              ),
+                            ),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+                          child: _buildTopBar(context),
+                        ),
+                        Expanded(
+                          child: showResponse
+                              ? _buildResponseCard(context)
+                              : _buildEmptyState(context, topPadding: 0),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                          child: AnimatedBuilder(
+                            animation: _composerEntranceController,
+                            child: _buildComposer(context),
+                            builder: (context, child) {
+                              final t = Curves.easeOutCubic.transform(_composerEntranceController.value);
+                              return Opacity(
+                                opacity: t,
+                                child: Transform.translate(
+                                  offset: Offset(0, 12 * (1 - t)),
+                                  child: child,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  AnimatedBuilder(
+                    animation: _drawerController,
+                    builder: (context, _) {
+                      final t = _drawerController.value;
+                      if (t <= .001) return const SizedBox.shrink();
+                      return Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _closeDrawer,
+                          onHorizontalDragStart: (_) => _drawerController.stop(),
+                          onHorizontalDragUpdate: _updateDrawerDrag,
+                          onHorizontalDragEnd: _settleDrawerDrag,
+                          child: ColoredBox(color: Colors.black.withOpacity(.22 * t)),
+                        ),
+                      );
+                    },
+                  ),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    width: drawerWidth,
+                    child: AnimatedBuilder(
+                      animation: _drawerController,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(-drawerWidth * (1 - _drawerController.value), 0),
+                        child: child,
+                      ),
+                      child: GestureDetector(
+                        onHorizontalDragStart: (_) => _drawerController.stop(),
+                        onHorizontalDragUpdate: _updateDrawerDrag,
+                        onHorizontalDragEnd: _settleDrawerDrag,
+                        child: _buildDrawer(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -2278,119 +2143,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     );
   }
 
-}
 
-class _AiOverlayWavePainter extends CustomPainter {
-  const _AiOverlayWavePainter({required this.crest, required this.opacity, required this.drift});
-
-  final bool crest;
-  final double opacity;
-  final double drift;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || opacity <= 0) return;
-    final rect = Offset.zero & size;
-    final oval = Rect.fromLTWH(
-      size.width * (crest ? .02 : .04),
-      size.height * (crest ? .23 : .16),
-      size.width * (crest ? .96 : .92),
-      size.height * 1.18,
-    ).shift(Offset((drift - .5) * size.width * (crest ? .028 : .018), 0));
-    final colors = crest
-        ? <Color>[
-            const Color(0x4D202329),
-            const Color(0x2620242A),
-            const Color(0x16101418),
-            Colors.transparent,
-          ]
-        : <Color>[
-            const Color(0x70202024),
-            const Color(0x52202024),
-            const Color(0x2812161B),
-            Colors.transparent,
-          ];
-    final stops = crest ? const <double>[0, .38, .66, 1] : const <double>[0, .34, .63, 1];
-    canvas.saveLayer(rect, Paint());
-    final glow = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(0, .72),
-        radius: crest ? 1.05 : .98,
-        colors: colors.map((color) => color.withOpacity(color.opacity * opacity)).toList(growable: false),
-        stops: stops,
-      ).createShader(oval)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, crest ? 24 : 15);
-    canvas.drawOval(oval, glow);
-    final mask = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.bottomCenter,
-        end: Alignment.topCenter,
-        colors: <Color>[Colors.black, Colors.black, Color(0xCC000000), Color(0x47000000), Colors.transparent],
-        stops: <double>[0, .43, .65, .82, 1],
-      ).createShader(rect)
-      ..blendMode = BlendMode.dstIn;
-    canvas.drawRect(rect, mask);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _AiOverlayWavePainter oldDelegate) =>
-      oldDelegate.crest != crest || oldDelegate.opacity != opacity || oldDelegate.drift != drift;
-}
-
-/// Modal transparente da IA.
-///
-/// É uma PopupRoute não opaca: bloqueia a interação com a página anterior,
-/// mantém essa página visível por trás e deixa o próprio overlay controlar
-/// o toque exterior, o drawer e os efeitos de gradiente.
-class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
-  BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
-      : super(settings: settings);
-
-  final WidgetBuilder builder;
-
-  @override
-  Color? get barrierColor => const Color(0x12000000);
-
-  @override
-  bool get barrierDismissible => false;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get opaque => false;
-
-  @override
-  bool get maintainState => true;
-
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 360);
-
-  @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => builder(context);
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-    return FadeTransition(opacity: curved, child: child);
-  }
 }
 
 class _AiInlineSourceCard extends StatelessWidget {
@@ -2805,38 +2558,6 @@ class _BrowseItDrawerQuickActionState extends State<_BrowseItDrawerQuickAction> 
       ),
     );
   }
-}
-
-class _InsetAccentGlowPainter extends CustomPainter {
-  const _InsetAccentGlowPainter(this.color, this.radius);
-  final Color color;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final bounds = Offset.zero & size;
-    final outerRadius = math.min(radius, size.shortestSide / 2).toDouble();
-    final clip = RRect.fromRectAndRadius(bounds, Radius.circular(outerRadius));
-    final inset = math.min(13.0, size.shortestSide * .23).toDouble();
-    final innerRect = bounds.deflate(inset);
-    if (innerRect.width <= 0 || innerRect.height <= 0) return;
-    final innerRadius = math.max(0.0, outerRadius - inset).toDouble();
-    final glowPath = RRect.fromRectAndRadius(innerRect, Radius.circular(innerRadius));
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = inset * 2 + 5
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, inset * .9);
-    canvas.save();
-    canvas.clipRRect(clip);
-    canvas.drawRRect(glowPath, paint);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _InsetAccentGlowPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 class _BrowseItMessageAction extends StatefulWidget {
@@ -3261,40 +2982,22 @@ class _NexaTextAction extends StatelessWidget {
   }
 }
 
-class _BrowseItShimmerLogo extends StatefulWidget {
+class _BrowseItShimmerLogo extends StatelessWidget {
   const _BrowseItShimmerLogo({required this.color, required this.size});
+
   final Color color;
   final double size;
-  @override
-  State<_BrowseItShimmerLogo> createState() => _BrowseItShimmerLogoState();
-}
 
-class _BrowseItShimmerLogoState extends State<_BrowseItShimmerLogo> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat();
-  }
-  @override
-  void dispose() { _controller.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
-    final logo = SvgPicture.asset('assets/images/logo.svg', width: widget.size, height: widget.size, colorFilter: ColorFilter.mode(widget.color, BlendMode.srcIn));
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (bounds) {
-          final shift = (_controller.value * 2 - 1) * bounds.width * 1.5;
-          return LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [widget.color.withOpacity(0), widget.color.withOpacity(0), widget.color.withOpacity(.55), widget.color.withOpacity(0), widget.color.withOpacity(0)], stops: const [0, .35, .5, .65, 1]).createShader(bounds.shift(Offset(shift, 0)));
-        },
-        child: logo,
-      ),
+    return SvgPicture.asset(
+      'assets/images/logo.svg',
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
     );
   }
 }
-
 
 String _browseItGreetingForNow(BuildContext context) {
   final now = DateTime.now();

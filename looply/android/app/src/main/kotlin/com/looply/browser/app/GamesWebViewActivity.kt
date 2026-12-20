@@ -44,7 +44,6 @@ class GamesWebViewActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private lateinit var loadingLabel: TextView
-    private lateinit var statusBarScrim: View
     private var orientationDetected = false
     private var pageFailed = false
     private var launchType = ""
@@ -120,7 +119,7 @@ class GamesWebViewActivity : Activity() {
         return uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null
     }
 
-    /** Keep a solid black status bar and white icons in every app theme. */
+    /** Keep solid black system bars. The WebView is padded below status/navigation bars. */
     private fun applyBlackSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.BLACK
@@ -197,8 +196,7 @@ class GamesWebViewActivity : Activity() {
                 }
 
                 override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
+                    view: WebView?, request: WebResourceRequest?,
                     error: android.webkit.WebResourceError?,
                 ) {
                     super.onReceivedError(view, request, error)
@@ -206,8 +204,7 @@ class GamesWebViewActivity : Activity() {
                 }
 
                 override fun onReceivedHttpError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
+                    view: WebView?, request: WebResourceRequest?,
                     errorResponse: WebResourceResponse?,
                 ) {
                     super.onReceivedHttpError(view, request, errorResponse)
@@ -246,18 +243,14 @@ class GamesWebViewActivity : Activity() {
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
         )
 
-        statusBarScrim = View(this).apply { setBackgroundColor(Color.BLACK) }
-        root.addView(statusBarScrim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.TOP))
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            statusBarScrim.layoutParams = (statusBarScrim.layoutParams as FrameLayout.LayoutParams).apply {
-                height = topInset
-            }
-            progress.layoutParams = (progress.layoutParams as FrameLayout.LayoutParams).apply {
-                topMargin = topInset
-            }
-            insets
+        // Insets are applied to the root itself, so the WebView's measured area
+        // starts below the status bar and ends above the system navigation bar.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            WindowInsetsCompat.CONSUMED
         }
         setContentView(root)
         ViewCompat.requestApplyInsets(root)

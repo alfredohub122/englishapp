@@ -365,6 +365,7 @@ class CatalogGame {
     required this.featured,
     required this.premium,
     required this.onlineUrl,
+    this.launchType = 'url',
     required this.downloadUrl,
     required this.basePath,
     required this.offlineFiles,
@@ -390,6 +391,7 @@ class CatalogGame {
   final bool featured;
   final bool premium;
   final String onlineUrl;
+  final String launchType;
   final String downloadUrl; // legado, não usado pelo catálogo estático
   final String basePath;
   final List<String> offlineFiles;
@@ -400,6 +402,16 @@ class CatalogGame {
 
   factory CatalogGame.fromJson(Map<String, dynamic> json) {
     final eventJson = json['event'];
+    final launchJson = json['launch'];
+    final launch = launchJson is Map
+        ? Map<String, dynamic>.from(launchJson)
+        : const <String, dynamic>{};
+    final rawLaunchType = launch['type']?.toString() ?? '';
+    final onlineUrl = json['online_url']?.toString().trim() ?? '';
+    final rawLaunchUrl = onlineUrl.isNotEmpty
+        ? onlineUrl
+        : (launch['url']?.toString() ?? '');
+
     return CatalogGame(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Jogo',
@@ -417,7 +429,8 @@ class CatalogGame {
       sizeBytes: (json['size_bytes'] as num?)?.toInt() ?? 0,
       featured: json['featured'] == true,
       premium: json['premium'] == true,
-      onlineUrl: _validWebUrl(json['online_url']?.toString() ?? ''),
+      onlineUrl: _validWebUrl(rawLaunchUrl),
+      launchType: rawLaunchType == 'source_url' ? 'source_url' : 'url',
       downloadUrl: json['download_url']?.toString() ?? '',
       basePath: json['base_path']?.toString() ?? '',
       offlineFiles: (json['offline_files'] as List? ?? json['files'] as List? ?? const <dynamic>[])
@@ -434,7 +447,12 @@ class CatalogGame {
 }
 
 class CatalogEvent {
-  const CatalogEvent({required this.title, required this.banner, required this.subtitle, this.gameId = ''});
+  const CatalogEvent({
+    required this.title,
+    required this.banner,
+    required this.subtitle,
+    this.gameId = '',
+  });
   final String title;
   final String banner;
   final String subtitle;
@@ -448,7 +466,11 @@ class CatalogEvent {
 }
 
 class InstalledGame {
-  const InstalledGame({required this.directoryPath, required this.entryPath, required this.baseUrl});
+  const InstalledGame({
+    required this.directoryPath,
+    required this.entryPath,
+    required this.baseUrl,
+  });
   final String directoryPath;
   final String entryPath;
   final String baseUrl;

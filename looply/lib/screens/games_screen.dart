@@ -1,14 +1,12 @@
-import 'package:material_ui/material_ui.dart';
-import '../shell/slide_up_push_route.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lottie/lottie.dart';
 
-import '../localization.dart';
+import '../models.dart';
 import '../services/catalog_api.dart';
 import '../theme.dart';
-import '../widgets/material_symbols.dart';
-import 'game_detail_screen.dart';
+import '../widgets/app_svg_icon.dart';
 
+const MethodChannel _nativeGameChannel = MethodChannel('looply/native_ui');
 
 class GamesScreen extends StatefulWidget {
   const GamesScreen({super.key});
@@ -21,8 +19,9 @@ class _GamesScreenState extends State<GamesScreen> {
   CatalogSnapshot? _catalog;
   String? _error;
   String _selectedCategory = 'all';
-  bool _premiumOnly = false;
   bool _loading = true;
+  final Set<String> _openingGames = <String>{};
+  final ScrollController _featuredController = ScrollController();
 
   @override
   void initState() {
@@ -30,14 +29,30 @@ class _GamesScreenState extends State<GamesScreen> {
     _loadCatalog();
   }
 
+  @override
+  void dispose() {
+    _featuredController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadCatalog({bool force = false}) async {
-    if (mounted) setState(() { _loading = true; _error = null; });
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final result = await BrowseItCatalogApi.instance.fetchCatalog(forceRefresh: force);
+      final snapshot =
+          await BrowseItCatalogApi.instance.fetchCatalog(forceRefresh: force);
       if (!mounted) return;
       setState(() {
-        _catalog = result;
+        _catalog = snapshot;
         _loading = false;
+        if (_selectedCategory != 'all' &&
+            !snapshot.categories.any((category) => category.id == _selectedCategory)) {
+          _selectedCategory = 'all';
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -49,238 +64,432 @@ class _GamesScreenState extends State<GamesScreen> {
   }
 
   List<CatalogGame> get _visibleGames {
-    final source = _catalog?.games ?? const <CatalogGame>[];
-    return source.where((game) {
-      if (_selectedCategory != 'all' && game.category != _selectedCategory) return false;
-      if (_premiumOnly && !game.premium) return false;
-      return true;
-    }).toList(growable: false);
+    final games = _catalog?.games ?? const <CatalogGame>[];
+    if (_selectedCategory == 'all') return games;
+    return games
+        .where((game) => game.category == _selectedCategory)
+        .toList(growable: false);
   }
 
-  void _openDetails(CatalogGame game) {
+  List<CatalogGame> get _featuredGames {
+    final featured = _visibleGames.where((game) => game.featured).toList();
+    if (featured.isNotEmpty) return featured;
+    return _visibleGames.take(6).toList(growable: false);
+  }
+
+  Future<void> _playGame(CatalogGame game) async {
+    if (_openingGames.contains(game.id)) return;
+
+    final url = game.onlineUrl.trim();
+    if (url.isEmpty) {
+      _showMessage('Este jogo ainda não tem um endereço de lançamento.');
+      return;
+    }
+
+    setState(() => _openingGames.add(game.id));
     HapticFeedback.selectionClick();
-    Navigator.of(context).push<void>(
-      BrowseItSlideUpRoute<void>(builder: (_) => GameDetailScreen(game: game)),
+
+    try {
+      await _nativeGameChannel.invokeMethod<bool>('openGame', <String, Object?>{
+        'launchType': game.launchType,
+        'url': url,
+        'title': game.name,
+        'orientation': game.orientation,
+        'offline': false,
+      });
+      activityController.log(ActivityKind.game, game.name, url);
+    } on PlatformException catch (error) {
+      _showMessage(error.message ?? 'Não foi possível abrir este jogo.');
+    } on MissingPluginException {
+      _showMessage('O motor de jogos nativo não está disponível nesta versão.');
+    } catch (error) {
+      _showMessage('Falha ao iniciar o jogo: $error');
+    } finally {
+      if (mounted) setState(() => _openingGames.remove(game.id));
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: dark ? const Color(0xFF303236) : const Color(0xFFF1F3F4),
+          contentTextStyle: TextStyle(
+            color: dark ? Colors.white : const Color(0xFF202124),
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+  }
+
+  void _scrollFeatured(double direction) {
+    if (!_featuredController.hasClients) return;
+    final position = _featuredController.position;
+    final target = (position.pixels + position.viewportDimension * .72 * direction)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    _featuredController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final bg = pageBg(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final systemOverlay = dark
-        ? SystemUiOverlayStyle.light.copyWith(
-            statusBarColor: bg,
-            statusBarIconBrightness: Brightness.light,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness: Brightness.light,
-            systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarContrastEnforced: false,
-    )
-        : SystemUiOverlayStyle.dark.copyWith(
-            statusBarColor: bg,
-            statusBarIconBrightness: Brightness.dark,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness: Brightness.dark,
-            systemNavigationBarDividerColor: Colors.transparent,
+    final bg = pageBg(context);
+    final text = mainText(context);
+
+    final overlay = (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+        .copyWith(
+      statusBarColor: bg,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+      systemStatusBarContrastEnforced: false,
+      systemNavigationBarColor: bg,
+      systemNavigationBarIconBrightness:
+          dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarDividerColor: Colors.transparent,
       systemNavigationBarContrastEnforced: false,
     );
-    final games = _visibleGames;
-    final offlineGames = games.where((game) => game.offlineFiles.isNotEmpty).toList(growable: false);
-    final onlineGames = games.where((game) => game.offlineFiles.isEmpty).toList(growable: false);
-    final catalogIsEmpty = (_catalog?.games.isEmpty ?? true);
-    final categories = _catalog?.categories ?? const <CatalogCategory>[];
-    final events = _catalog?.events ?? const <CatalogEvent>[];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: systemOverlay,
+      value: overlay,
       child: Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(
-        toolbarHeight: 64,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          tooltip: appText('back', context),
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: AppMaterialIcon(AppIcons.arrowLeft, color: text, size: 24),
-        ),
         backgroundColor: bg,
-        foregroundColor: text,
-        surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleSpacing: 18,
-        title: Text(appText('games', context), style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
-        actions: const [],
-      ),
-      body: SafeArea(
-        top: false,
-        child: _loading && _catalog == null
-            ? const Center(child: _InteractiveConsoleLottie(width: 224, height: 315))
-            : _error != null && _catalog == null
-                ? const _GamesEmptyState()
-                : CustomScrollView(
-                    physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: _GameFilterRail(
-                          categories: categories,
-                          selectedCategory: _selectedCategory,
-                          premiumOnly: _premiumOnly,
-                          onCategoryChanged: (id) => setState(() { _selectedCategory = id; _premiumOnly = false; }),
-                          onPremiumChanged: (value) => setState(() { _premiumOnly = value; _selectedCategory = 'all'; }),
-                        ),
-                      ),
-                      if (games.isEmpty && catalogIsEmpty)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: const _GamesEmptyState(),
-                        )
-                      else if (games.isEmpty)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(28),
-                              child: Text(
-                                appText('games_empty_category', context),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: mutedText(context), fontSize: 14),
-                              ),
-                            ),
-                          ),
-                        )
-                      else ...[
-                        if (offlineGames.isNotEmpty) ...[
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(20, 25, 18, 13),
-                            sliver: SliverToBoxAdapter(
-                              child: Row(
-                                children: [
-                                  Expanded(child: Text(appText('games_offline', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35))),
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final compact = width <= 390;
+              final tablet = width >= 600;
+              final horizontal = compact ? 13.0 : (tablet ? 26.0 : 18.0);
+              final imageSize = compact ? 64.0 : (tablet ? 84.0 : 74.0);
+              final playWidth = compact ? 72.0 : (tablet ? 98.0 : 86.0);
+              final featuredWidth = compact ? 116.0 : (tablet ? 158.0 : 136.0);
+
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 860),
+                  child: _loading && _catalog == null
+                      ? const _LoadingState()
+                      : _error != null && _catalog == null
+                          ? _ErrorState(
+                              message: _error!,
+                              onRetry: () => _loadCatalog(force: true),
+                            )
+                          : RefreshIndicator(
+                              color: accentColor(context),
+                              backgroundColor: panelColor(context),
+                              onRefresh: () => _loadCatalog(force: true),
+                              child: CustomScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(
+                                  parent: BouncingScrollPhysics(),
+                                ),
+                                slivers: <Widget>[
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      horizontal,
+                                      tablet ? 26 : 17,
+                                      horizontal,
+                                      0,
+                                    ),
+                                    sliver: SliverToBoxAdapter(
+                                      child: _ScreenHeading(
+                                        total: _catalog?.games.length ?? 0,
+                                        onRefresh: () => _loadCatalog(force: true),
+                                      ),
+                                    ),
+                                  ),
+                                  if ((_catalog?.categories.isNotEmpty ?? false))
+                                    SliverToBoxAdapter(
+                                      child: _CategoryRail(
+                                        categories: _catalog!.categories,
+                                        selected: _selectedCategory,
+                                        onSelected: (value) => setState(
+                                          () => _selectedCategory = value,
+                                        ),
+                                        horizontalPadding: horizontal,
+                                      ),
+                                    ),
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      horizontal,
+                                      23,
+                                      horizontal,
+                                      0,
+                                    ),
+                                    sliver: SliverToBoxAdapter(
+                                      child: _SectionHeading(
+                                        title: 'Available Matches',
+                                        count: _visibleGames.length,
+                                      ),
+                                    ),
+                                  ),
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      horizontal,
+                                      12,
+                                      horizontal,
+                                      0,
+                                    ),
+                                    sliver: SliverToBoxAdapter(
+                                      child: _MatchesPanel(
+                                        games: _visibleGames,
+                                        imageSize: imageSize,
+                                        playWidth: playWidth,
+                                        openingGames: _openingGames,
+                                        onPlay: _playGame,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_featuredGames.isNotEmpty) ...<Widget>[
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        horizontal,
+                                        31,
+                                        horizontal,
+                                        11,
+                                      ),
+                                      sliver: SliverToBoxAdapter(
+                                        child: _FeaturedHeading(
+                                          onPrevious: () => _scrollFeatured(-1),
+                                          onNext: () => _scrollFeatured(1),
+                                        ),
+                                      ),
+                                    ),
+                                    SliverToBoxAdapter(
+                                      child: SizedBox(
+                                        height: featuredWidth * 4 / 3,
+                                        child: ListView.separated(
+                                          controller: _featuredController,
+                                          scrollDirection: Axis.horizontal,
+                                          physics: const BouncingScrollPhysics(),
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: horizontal,
+                                            vertical: 1,
+                                          ),
+                                          itemCount: _featuredGames.length,
+                                          separatorBuilder: (_, __) =>
+                                              const SizedBox(width: 10),
+                                          itemBuilder: (context, index) {
+                                            final game = _featuredGames[index];
+                                            return _FeaturedGameCard(
+                                              game: game,
+                                              width: featuredWidth,
+                                              opening:
+                                                  _openingGames.contains(game.id),
+                                              onTap: () => _playGame(game),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 35),
+                                  ),
                                 ],
                               ),
                             ),
-                          ),
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-                            sliver: SliverList.builder(
-                              itemCount: offlineGames.length,
-                              itemBuilder: (context, index) => Padding(
-                                padding: EdgeInsets.only(bottom: index == offlineGames.length - 1 ? 0 : 18),
-                                child: _OfflineGameRow(
-                                  game: offlineGames[index],
-                                  onTap: () => _openDetails(offlineGames[index]),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (onlineGames.isNotEmpty) ...[
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(20, offlineGames.isEmpty ? 25 : 8, 18, 13),
-                            sliver: SliverToBoxAdapter(
-                              child: Row(
-                                children: [
-                                  Expanded(child: Text(appText('games_online', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35))),
-                                ],
-                              ),
-                            ),
-                          ),
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-                            sliver: SliverList.builder(
-                              itemCount: onlineGames.length,
-                              itemBuilder: (context, index) => Padding(
-                                padding: EdgeInsets.only(bottom: index == onlineGames.length - 1 ? 0 : 18),
-                                child: _OfflineGameRow(
-                                  game: onlineGames[index],
-                                  onTap: () => _openDetails(onlineGames[index]),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                      if (events.isNotEmpty && !_premiumOnly && _selectedCategory == 'all') ...[
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 18, 14),
-                          sliver: SliverToBoxAdapter(
-                            child: Text(appText('live_events', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.35)),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: 330,
-                            child: ListView.separated(
-                              padding: const EdgeInsets.symmetric(horizontal: 18),
-                              scrollDirection: Axis.horizontal,
-                              physics: const BouncingScrollPhysics(),
-                              itemCount: events.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 14),
-                              itemBuilder: (context, index) {
-                                final event = events[index];
-                                final game = _catalog!.games.where((item) => item.id == event.gameId).firstOrNull;
-                                if (game == null) return const SizedBox.shrink();
-                                return _GameEventCard(event: event, game: game, onTap: () => _openDetails(game));
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 32)),
-                    ],
-                  ),
-      ),
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
 }
 
-class _GameFilterRail extends StatelessWidget {
-  const _GameFilterRail({
-    required this.categories,
-    required this.selectedCategory,
-    required this.premiumOnly,
-    required this.onCategoryChanged,
-    required this.onPremiumChanged,
+class _ScreenHeading extends StatelessWidget {
+  const _ScreenHeading({
+    required this.total,
+    required this.onRefresh,
   });
-  final List<CatalogCategory> categories;
-  final String selectedCategory;
-  final bool premiumOnly;
-  final ValueChanged<String> onCategoryChanged;
-  final ValueChanged<bool> onPremiumChanged;
+
+  final int total;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final accent = accentColor(context);
+
+    return Row(
+      children: <Widget>[
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: accent.withOpacity(.12),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          alignment: Alignment.center,
+          child: AppSvgIcon('games', size: 24, color: accent),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Games',
+                style: TextStyle(
+                  color: text,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.7,
+                  height: 1.08,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Choose a game and start playing',
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _RoundAction(
+          tooltip: 'Refresh games',
+          onTap: onRefresh,
+          child: AppSvgIcon('refresh', size: 19, color: muted),
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryRail extends StatelessWidget {
+  const _CategoryRail({
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+    required this.horizontalPadding,
+  });
+
+  final List<CatalogCategory> categories;
+  final String selected;
+  final ValueChanged<String> onSelected;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <CatalogCategory>[
+      const CatalogCategory(id: 'all', name: 'All'),
+      ...categories,
+    ];
+
     return SizedBox(
-      height: 58,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 2),
+      height: 46,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
-        children: [
-          _GameFilterChip(
-            icon: AppIcons.sportsEsports,
-            label: appText('all', context),
-            selected: selectedCategory == 'all' && !premiumOnly,
-            onTap: () { onCategoryChanged('all'); onPremiumChanged(false); },
-          ),
-          for (final category in categories)
-            _GameFilterChip(
-              icon: AppIcons.squaresFour,
-              label: category.name,
-              selected: selectedCategory == category.id,
-              onTap: () => onCategoryChanged(category.id),
+        padding: EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 1),
+        itemCount: options.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 7),
+        itemBuilder: (context, index) {
+          final category = options[index];
+          final active = category.id == selected;
+          final accent = accentColor(context);
+          final muted = mutedText(context);
+
+          return InkWell(
+            borderRadius: BorderRadius.circular(30),
+            onTap: () => onSelected(category.id),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? accent.withOpacity(.13) : pillColor(context),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: active ? accent.withOpacity(.35) : lineColor(context),
+                ),
+              ),
+              child: Text(
+                category.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? accent : muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          _GameFilterChip(
-            icon: AppIcons.sealCheck,
-            label: appText('premium', context),
-            selected: premiumOnly,
-            onTap: () => onPremiumChanged(!premiumOnly),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    return SizedBox(
+      height: 34,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: text,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.4,
+              ),
+            ),
+          ),
+          Container(
+            constraints: const BoxConstraints(minHeight: 25),
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: dark
+                  ? Colors.white.withOpacity(.055)
+                  : const Color(0xFFF0F1F3),
+              border: Border.all(color: lineColor(context)),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '$count available',
+              style: TextStyle(
+                color: muted,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -288,32 +497,430 @@ class _GameFilterRail extends StatelessWidget {
   }
 }
 
-class _GameFilterChip extends StatelessWidget {
-  const _GameFilterChip({required this.icon, required this.label, required this.selected, required this.onTap});
-  final IconData icon;
+class _MatchesPanel extends StatelessWidget {
+  const _MatchesPanel({
+    required this.games,
+    required this.imageSize,
+    required this.playWidth,
+    required this.openingGames,
+    required this.onPlay,
+  });
+
+  final List<CatalogGame> games;
+  final double imageSize;
+  final double playWidth;
+  final Set<String> openingGames;
+  final ValueChanged<CatalogGame> onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    if (games.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+        decoration: BoxDecoration(
+          color: panelColor(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: lineColor(context)),
+        ),
+        child: Center(
+          child: Text(
+            'No games are available in this category.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: mutedText(context), fontSize: 13),
+          ),
+        ),
+      );
+    }
+
+    final compact = MediaQuery.sizeOf(context).width <= 390;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 9 : 12,
+        vertical: compact ? 7 : 10,
+      ),
+      decoration: BoxDecoration(
+        color: panelColor(context),
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: lineColor(context)),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withOpacity(
+              Theme.of(context).brightness == Brightness.dark ? .14 : .045,
+            ),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: <Widget>[
+          for (var index = 0; index < games.length; index++) ...<Widget>[
+            if (index > 0)
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: lineColor(context).withOpacity(.72),
+              ),
+            _MatchRow(
+              game: games[index],
+              imageSize: imageSize,
+              playWidth: playWidth,
+              opening: openingGames.contains(games[index].id),
+              onTap: () => onPlay(games[index]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MatchRow extends StatelessWidget {
+  const _MatchRow({
+    required this.game,
+    required this.imageSize,
+    required this.playWidth,
+    required this.opening,
+    required this.onTap,
+  });
+
+  final CatalogGame game;
+  final double imageSize;
+  final double playWidth;
+  final bool opening;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width <= 390;
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final accent = accentColor(context);
+
+    return InkWell(
+      onTap: opening ? null : onTap,
+      borderRadius: BorderRadius.circular(13),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: 1,
+          vertical: compact ? 8 : 10,
+        ),
+        child: Row(
+          children: <Widget>[
+            _GameImage(
+              game: game,
+              width: imageSize,
+              height: imageSize,
+              radius: compact ? 11 : 13,
+            ),
+            SizedBox(width: compact ? 9 : 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      _MetaChip(
+                        label: _prettyCategory(game.category),
+                        icon: 'games',
+                      ),
+                      if (game.rating > 0)
+                        _MetaChip(
+                          label: game.rating.toStringAsFixed(1),
+                          icon: 'star',
+                        ),
+                      if (game.ageRating.isNotEmpty)
+                        _MetaChip(label: game.ageRating),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    game.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: text,
+                      fontSize: compact ? 12.5 : 14,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.22,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    game.developer.isNotEmpty
+                        ? game.developer
+                        : (game.description.isNotEmpty
+                            ? game.description
+                            : 'Tap to start playing'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: compact ? 9.5 : 10.5,
+                      height: 1.25,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 7),
+            _PlayGameButton(
+              width: playWidth,
+              opening: opening,
+              onTap: onTap,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _prettyCategory(String raw) {
+    if (raw.isEmpty) return 'Game';
+    return raw
+        .replaceAll('-', ' ')
+        .replaceAll('_', ' ')
+        .split(' ')
+        .map((word) => word.isEmpty
+            ? word
+            : '${word[0].toUpperCase()}${word.substring(1)}')
+        .join(' ');
+  }
+}
+
+class _MetaChip extends StatelessWidget {
+  const _MetaChip({required this.label, this.icon});
+
   final String label;
-  final bool selected;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final muted = mutedText(context);
+    final iconColor = icon == 'star' ? const Color(0xFFE4B64A) : accentColor(context);
+
+    return Container(
+      constraints: const BoxConstraints(minHeight: 19),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withOpacity(.055)
+            : const Color(0xFFF2F4F7),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: lineColor(context).withOpacity(.7)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (icon != null) ...<Widget>[
+            AppSvgIcon(icon!, size: 10, color: iconColor),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: muted,
+              fontSize: 8.5,
+              height: 1,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlayGameButton extends StatelessWidget {
+  const _PlayGameButton({
+    required this.width,
+    required this.opening,
+    required this.onTap,
+  });
+
+  final double width;
+  final bool opening;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final accent = accentColor(context);
+    return Semantics(
+      button: true,
+      label: 'Play game',
+      child: InkWell(
+        onTap: opening ? null : onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: width,
+          height: 34,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: accent,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: opening
+              ? SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF071A31)
+                        : Colors.white,
+                  ),
+                )
+              : Text(
+                  'PLAY GAME',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF071A31)
+                        : Colors.white,
+                    fontSize: 8.5,
+                    height: 1,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: .22,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeaturedHeading extends StatelessWidget {
+  const _FeaturedHeading({
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
     final text = mainText(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
+    final muted = mutedText(context);
+    return SizedBox(
+      height: 34,
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'Fighting Games',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: text,
+                fontSize: 17,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.4,
+              ),
+            ),
+          ),
+          _RoundAction(
+            tooltip: 'Scroll left',
+            onTap: onPrevious,
+            child: AppSvgIcon('back', size: 17, color: muted),
+          ),
+          const SizedBox(width: 7),
+          _RoundAction(
+            tooltip: 'Scroll right',
+            onTap: onNext,
+            child: AppSvgIcon('chevron-right', size: 17, color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeaturedGameCard extends StatelessWidget {
+  const _FeaturedGameCard({
+    required this.game,
+    required this.width,
+    required this.opening,
+    required this.onTap,
+  });
+
+  final CatalogGame game;
+  final double width;
+  final bool opening;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(14);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SizedBox(
+      width: width,
       child: Material(
-        color: selected ? accent.withOpacity(.13) : pillColor(context),
-        borderRadius: BorderRadius.circular(999),
+        color: panelColor(context),
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AppMaterialIcon(icon, size: 20, color: selected ? accent : text),
-              const SizedBox(width: 8),
-              Text(label, style: TextStyle(color: selected ? accent : text, fontSize: 14, fontWeight: FontWeight.w600)),
-            ]),
+          onTap: opening ? null : onTap,
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              _GameImage(
+                game: game,
+                width: width,
+                height: width * 4 / 3,
+                radius: 0,
+                fit: BoxFit.cover,
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(8, 13, 8, 9),
+                  color: dark
+                      ? const Color(0xE60F0F0F)
+                      : const Color(0xE6202124),
+                  child: Text(
+                    game.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+              if (opening)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.black.withOpacity(.38),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -321,155 +928,184 @@ class _GameFilterChip extends StatelessWidget {
   }
 }
 
-class _OfflineGameRow extends StatelessWidget {
-  const _OfflineGameRow({required this.game, required this.onTap});
+class _GameImage extends StatelessWidget {
+  const _GameImage({
+    required this.game,
+    required this.width,
+    required this.height,
+    required this.radius,
+    this.fit = BoxFit.cover,
+  });
+
   final CatalogGame game;
-  final VoidCallback onTap;
+  final double width;
+  final double height;
+  final double radius;
+  final BoxFit fit;
+
   @override
   Widget build(BuildContext context) {
-    final muted = mutedText(context);
-    final text = mainText(context);
-    final iconUri = BrowseItCatalogApi.instance.resolveRemote(game.icon.isNotEmpty ? game.icon : game.cover);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(width: 88, height: 88, child: _RemoteGameImage(uri: iconUri?.toString(), fit: BoxFit.cover)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SizedBox(height: 1),
-              Text(game.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 5),
-              Text(game.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 14, height: 1.3)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 13, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (game.rating > 0) _MetaBadge(text: game.rating.toStringAsFixed(1), icon: AppIcons.star, iconColor: const Color(0xFF1A73E8)),
-                if (formatCatalogSize(game.sizeBytes).isNotEmpty) Text(formatCatalogSize(game.sizeBytes), style: TextStyle(color: muted, fontSize: 13)),
-                if (game.premium) _MetaBadge(text: 'Premium', icon: AppIcons.sealCheck, iconColor: accentColor(context)),
-              ]),
-            ])),
-          ]),
+    final candidate = game.cover.trim().isNotEmpty ? game.cover : game.icon;
+    final uri = BrowseItCatalogApi.instance.resolveRemote(candidate);
+    final accent = accentColor(context);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: uri == null
+            ? _ImagePlaceholder(accent: accent)
+            : Image.network(
+                uri.toString(),
+                width: width,
+                height: height,
+                fit: fit,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, __, ___) => _ImagePlaceholder(accent: accent),
+                frameBuilder: (context, child, frame, sync) {
+                  if (sync || frame != null) return child;
+                  return _ImagePlaceholder(accent: accent);
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class _ImagePlaceholder extends StatelessWidget {
+  const _ImagePlaceholder({required this.accent});
+
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: softColor(context),
+      child: Center(
+        child: AppSvgIcon('games', size: 25, color: accent.withOpacity(.68)),
+      ),
+    );
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: pillColor(context),
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Center(child: child),
+          ),
         ),
       ),
     );
   }
 }
 
-class _MetaBadge extends StatelessWidget {
-  const _MetaBadge({required this.text, required this.icon, required this.iconColor});
-  final String text;
-  final IconData icon;
-  final Color iconColor;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(color: pillColor(context), borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(text, style: TextStyle(color: mutedText(context), fontSize: 12.5, fontWeight: FontWeight.w600)),
-          const SizedBox(width: 4),
-          AppMaterialIcon(icon, size: 16, color: iconColor, fill: 1),
-        ]),
-      );
-}
+class _LoadingState extends StatelessWidget {
+  const _LoadingState();
 
-class _RemoteGameImage extends StatelessWidget {
-  const _RemoteGameImage({this.uri, this.fit = BoxFit.cover});
-  final String? uri;
-  final BoxFit fit;
   @override
   Widget build(BuildContext context) {
     final accent = accentColor(context);
-    final placeholder = Container(
-      color: pillColor(context),
-      alignment: Alignment.center,
-      child: AppMaterialIcon(AppIcons.sportsEsports, size: 34, color: accent),
-    );
-    if (uri == null || uri!.isEmpty) return placeholder;
-    return Image.network(uri!, fit: fit, filterQuality: FilterQuality.medium,
-      errorBuilder: (_, __, ___) => placeholder,
-    );
-  }
-}
-
-class _GameEventCard extends StatelessWidget {
-  const _GameEventCard({required this.event, required this.game, required this.onTap});
-  final CatalogEvent event;
-  final CatalogGame game;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final text = mainText(context);
-    final muted = mutedText(context);
-    final banner = BrowseItCatalogApi.instance.resolveRemote(event.banner);
-    final icon = BrowseItCatalogApi.instance.resolveRemote(game.icon.isNotEmpty ? game.icon : game.cover);
-    return SizedBox(
-      width: 342,
-      child: Material(
-        color: settingsCardColor(context),
-        borderRadius: BorderRadius.circular(27),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(child: Stack(fit: StackFit.expand, children: [
-              _RemoteGameImage(uri: banner?.toString()),
-              Align(alignment: Alignment.bottomCenter, child: Container(height: 76, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black.withOpacity(.82)])))),
-              Positioned(left: 16, right: 16, bottom: 15, child: Text(event.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
-            ])),
-            SizedBox(height: 80, child: Padding(padding: const EdgeInsets.fromLTRB(14, 10, 12, 10), child: Row(children: [
-              ClipRRect(borderRadius: BorderRadius.circular(13), child: SizedBox(width: 52, height: 52, child: _RemoteGameImage(uri: icon?.toString()))),
-              const SizedBox(width: 11),
-              Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(game.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 3),
-                Text(event.subtitle.isEmpty ? game.developer : event.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
-              ])),
-              const SizedBox(width: 8),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: accentColor(context), borderRadius: BorderRadius.circular(999)), child: Text(appText('view_action', context), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
-            ]))),
-          ]),
-        ),
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Loading games…',
+            style: TextStyle(
+              color: mutedText(context),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _GamesEmptyState extends StatelessWidget {
-  const _GamesEmptyState();
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({
+    required this.message,
+    required this.onRetry,
+  });
 
-  @override
-  Widget build(BuildContext context) => const Center(
-        child: _InteractiveConsoleLottie(width: 224, height: 315),
-      );
-}
-
-/// Ilustração de jogos Lottie, selecionada de acordo com o tema ativo.
-/// A animação é reproduzida uma vez e termina no artwork estático.
-class _InteractiveConsoleLottie extends StatelessWidget {
-  const _InteractiveConsoleLottie({required this.width, required this.height});
-  final double width;
-  final double height;
+  final String message;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final asset = Theme.of(context).brightness == Brightness.dark
-        ? 'assets/animations/game-illustration-dark-lottie.json'
-        : 'assets/animations/game-illustration-light-lottie.json';
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Lottie.asset(asset, repeat: false, fit: BoxFit.contain),
+    final text = mainText(context);
+    final muted = mutedText(context);
+    final accent = accentColor(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(30),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            AppSvgIcon('games', size: 36, color: muted),
+            const SizedBox(height: 14),
+            Text(
+              'Games are unavailable',
+              style: TextStyle(
+                color: text,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: muted, fontSize: 12, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: onRetry,
+              child: Text(
+                'Try again',
+                style: TextStyle(
+                  color: accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
-}
-
-extension _FirstOrNull<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }
