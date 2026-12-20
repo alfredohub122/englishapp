@@ -4,4 +4,5 @@
     <color name="looply_splash_background">#FFFFFF</color>
     <color name="looply_splash_light">#FFFFFFFF</color>
     <color name="looply_splash_dark">#FF0F0F0F</color>
+    <color name="splash_screen_background">#FFFFFF</color>
 </resources>
