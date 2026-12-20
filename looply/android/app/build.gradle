@@ -9,6 +9,22 @@ def browseItStorePassword = (project.findProperty("BROWSEIT_STORE_PASSWORD") ?: 
 def browseItKeyPassword = (project.findProperty("BROWSEIT_KEY_PASSWORD") ?: System.getenv("BROWSEIT_KEY_PASSWORD") ?: "").toString()
 def browseItKeyAlias = (project.findProperty("BROWSEIT_KEY_ALIAS") ?: System.getenv("BROWSEIT_KEY_ALIAS") ?: "browseit").toString()
 
+// Flutter pubspec currently keeps versionCode at 1. On CI, use the monotonically
+// increasing GitHub Actions run number so every release can update an installed APK.
+// BROWSEIT_BUILD_NUMBER can override this for a deliberate local/release build.
+def browseItBuildNumberRaw = (project.findProperty("BROWSEIT_BUILD_NUMBER") ?: System.getenv("BROWSEIT_BUILD_NUMBER") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "").toString().trim()
+def browseItBuildVersionCode = null
+if (!browseItBuildNumberRaw.isEmpty()) {
+    if (!(browseItBuildNumberRaw ==~ /[1-9][0-9]*/)) {
+        throw new GradleException("BROWSEIT_BUILD_NUMBER/GITHUB_RUN_NUMBER must be a positive integer.")
+    }
+    def parsedBrowseItBuildNumber = browseItBuildNumberRaw.toLong()
+    if (parsedBrowseItBuildNumber > 2147483647L) {
+        throw new GradleException("BrowseIt build number exceeds Android's maximum versionCode.")
+    }
+    browseItBuildVersionCode = parsedBrowseItBuildNumber.intValue()
+}
+
 def browseItSigningConfigured =
         !browseItStoreFile.isBlank() &&
         !browseItStorePassword.isBlank() &&
@@ -31,7 +47,7 @@ android {
         applicationId = "com.looply.browser.app"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
+        versionCode = browseItBuildVersionCode ?: flutter.versionCode
         versionName = flutter.versionName
         buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"${browseItWebClientId}\""
     }
