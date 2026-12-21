@@ -1,0 +1,9 @@
+<resources>
+    <color name="browseit_blue">#246BFD</color>
+    <color name="browseit_light_background">#F7F8FA</color>
+    <color name="browseit_dark_background">#111214</color>
+    <color name="browseit_light_surface">#FFFFFF</color>
+    <color name="browseit_dark_surface">#1D1F22</color>
+    <color name="browseit_text_light">#191B1F</color>
+    <color name="browseit_text_dark">#F3F4F6</color>
+</resources>
