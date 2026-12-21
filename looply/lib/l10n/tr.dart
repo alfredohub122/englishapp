@@ -359,6 +359,7 @@ const Map<String, String> trTranslations = <String, String>{
   'google_web_client_missing': 'Google Web istemci kimliği yapılandırılmamış.',
   'hello': 'Merhaba',
   'hide_password': 'Şifreyi gizle',
+  'breaking_news': 'Son dakika',
   'highlights': 'Öne çıkanlar',
   'history': 'Geçmiş',
   'history_entries_count': '{count} kayıt kaydedildi',

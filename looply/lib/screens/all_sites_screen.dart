@@ -217,13 +217,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
                 sites: _groupedSites[category]!,
                 isPinned: _isPinned,
                 onPin: _pinSite,
-                onOpen: (site) {
-                  if (site.url == 'browseit://ai') {
-                    showBrowseItAiModal(context: context);
-                  } else {
-                    openOrbitTab(context, site.url, title: site.name);
-                  }
-                },
+                onOpen: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
               );
             },
           ),

@@ -359,6 +359,7 @@ const Map<String, String> hiTranslations = <String, String>{
   'google_web_client_missing': 'Google Web Client ID कॉन्फ़िगर नहीं है।',
   'hello': 'नमस्ते',
   'hide_password': 'पासवर्ड छिपाएं',
+  'breaking_news': 'ताज़ा खबर',
   'highlights': 'मुख्य विशेषताएँ',
   'history': 'इतिहास',
   'history_entries_count': '{count} रिकॉर्ड सहेजे गए',

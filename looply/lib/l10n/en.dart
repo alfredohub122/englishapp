@@ -359,6 +359,7 @@ const Map<String, String> enTranslations = <String, String>{
   'google_web_client_missing': 'The Google Web client ID has not been configured.',
   'hello': 'Hello',
   'hide_password': 'Hide password',
+  'breaking_news': 'Breaking',
   'highlights': 'Highlights',
   'history': 'History',
   'history_entries_count': '{count} saved entries',

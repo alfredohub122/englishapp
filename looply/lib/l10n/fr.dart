@@ -359,6 +359,7 @@ const Map<String, String> frTranslations = <String, String>{
   'google_web_client_missing': 'L’identifiant client Web Google n’est pas configuré.',
   'hello': 'Bonjour',
   'hide_password': 'Masquer le mot de passe',
+  'breaking_news': 'Dernière minute',
   'highlights': 'Points forts',
   'history': 'Historique',
   'history_entries_count': '{count} entrées enregistrées',

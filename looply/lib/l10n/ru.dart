@@ -359,6 +359,7 @@ const Map<String, String> ruTranslations = <String, String>{
   'google_web_client_missing': 'Не настроен идентификатор веб-клиента Google.',
   'hello': 'Здравствуйте',
   'hide_password': 'Скрыть пароль',
+  'breaking_news': 'Срочно',
   'highlights': 'Особенности',
   'history': 'История',
   'history_entries_count': 'Сохранено записей: {count}',

@@ -359,6 +359,7 @@ const Map<String, String> jaTranslations = <String, String>{
   'google_web_client_missing': 'Google WebクライアントIDが設定されていません。',
   'hello': 'こんにちは',
   'hide_password': 'パスワードを隠す',
+  'breaking_news': '速報',
   'highlights': '特徴',
   'history': '履歴',
   'history_entries_count': '{count} 件の履歴を保存',

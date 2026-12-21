@@ -359,6 +359,7 @@ const Map<String, String> ptTranslations = <String, String>{
   'google_web_client_missing': 'Falta configurar o identificador de cliente Web do Google.',
   'hello': 'Olá',
   'hide_password': 'Ocultar palavra-passe',
+  'breaking_news': 'Última hora',
   'highlights': 'Destaques',
   'history': 'Histórico',
   'history_entries_count': '{count} registos guardados',

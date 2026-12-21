@@ -44,6 +44,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   bool _loadMoreScheduled = false;
   StreamSubscription<List<NewsArticle>>? _feedUpdateSubscription;
   int _visibleCount = 12;
+  late final int _feedOrderSeed = DateTime.now().year * 10000 + DateTime.now().month * 100 + DateTime.now().day;
   String _category = 'Para si';
   List<NewsArticle>? _cachedSourceArticles;
   String _cachedCategory = '';
@@ -168,6 +169,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       if (!mounted) return;
       setState(() {
         _articles = articles;
+        _cachedSourceArticles = null;
         _dismissedArticleIds.clear();
         _loading = false;
         _failed = articles.isEmpty;
@@ -210,6 +212,147 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadMoreScheduled = false;
     });
+  }
+
+  List<NewsArticle> _lightlyShuffle(List<NewsArticle> articles) {
+    if (articles.length < 3) return articles;
+    final random = math.Random(_feedOrderSeed ^ _activeCategory.hashCode);
+    final publisherStories = articles
+        .where((article) => !article.isCommunityPost)
+        .toList(growable: true);
+    final communityStories = articles
+        .where((article) => article.isCommunityPost)
+        .toList(growable: true);
+
+    // Keep a small mix of publisher stories and community posts in each batch.
+    // This brings headlines into the first screen instead of leaving them all
+    // after a long run of posts, while retaining a loose freshness order.
+    final result = <NewsArticle>[];
+    if (publisherStories.isEmpty || communityStories.isEmpty) {
+      for (var start = 0; start < articles.length; start += 5) {
+        final end = math.min(start + 5, articles.length).toInt();
+        final group = articles.sublist(start, end).toList(growable: true);
+        group.shuffle(random);
+        result.addAll(group);
+      }
+      return List<NewsArticle>.unmodifiable(result);
+    }
+
+    var publisherIndex = 0;
+    var communityIndex = 0;
+    while (publisherIndex < publisherStories.length ||
+        communityIndex < communityStories.length) {
+      final group = <NewsArticle>[];
+      for (var index = 0; index < 4 && communityIndex < communityStories.length; index++) {
+        group.add(communityStories[communityIndex++]);
+      }
+      for (var index = 0; index < 2 && publisherIndex < publisherStories.length; index++) {
+        group.add(publisherStories[publisherIndex++]);
+      }
+      while (group.length < 6 && communityIndex < communityStories.length) {
+        group.add(communityStories[communityIndex++]);
+      }
+      while (group.length < 6 && publisherIndex < publisherStories.length) {
+        group.add(publisherStories[publisherIndex++]);
+      }
+      group.shuffle(random);
+      result.addAll(group);
+    }
+    return List<NewsArticle>.unmodifiable(result);
+  }
+
+  int _headlineScore(NewsArticle article) {
+    final now = DateTime.now();
+    final published = article.publishedAt?.toLocal();
+    if (published == null) return article.isBreaking ? 1000 : (article.isFeatured ? 60 : 0);
+    final age = now.difference(published);
+    if (age.isNegative || age > const Duration(days: 7)) return -1;
+
+    var score = 0;
+    if (article.isBreaking) score += 1000;
+    if (article.isFeatured) score += 80;
+    if (RegExp(
+      r'\b(election|elected|president|prime minister|government|parliament|senate|court|war|conflict|ceasefire|invasion|missile|earthquake|flood|storm|wildfire|hurricane|disaster|outbreak|pandemic|breakthrough|discovery|launch|mission|nasa|artificial intelligence|\bai\b|openai|google|microsoft|apple|nvidia|meta|spacex|bitcoin|central bank|interest rates|inflation|oil prices|energy|climate|summit|sanctions|champions league|world cup|fifa|uefa|afcon|angola|africa|eleição|presidente|governo|parlamento|conflito|terramoto|inundação|ciclone|descoberta|lançamento|inteligência artificial|banco central|inflação|cimeira|sanções|mundial|liga dos campeões)\b',
+      caseSensitive: false,
+    ).hasMatch('${article.title} ${article.summary}')) {
+      score += 120;
+    }
+    if (age < const Duration(hours: 4)) {
+      score += 40;
+    } else if (age < const Duration(hours: 12)) {
+      score += 30;
+    } else if (age < const Duration(hours: 24)) {
+      score += 20;
+    } else if (age < const Duration(days: 3)) {
+      score += 10;
+    } else {
+      score += 2;
+    }
+    if (article.summary.trim().length > 35) score += 2;
+    return score;
+  }
+
+  List<NewsArticle> _selectHeadlines(List<NewsArticle> batch) {
+    final candidates = batch.where((article) {
+      if (article.isCommunityPost || article.url.startsWith('browseit://')) return false;
+      final uri = Uri.tryParse(article.url);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
+      if (_resolveArticleImages(article).isEmpty) return false;
+      return _headlineScore(article) >= 0;
+    }).toList(growable: false);
+    if (candidates.length < 2) return const <NewsArticle>[];
+
+    final ranked = candidates.toList(growable: true)
+      ..sort((a, b) {
+        final score = _headlineScore(b).compareTo(_headlineScore(a));
+        if (score != 0) return score;
+        return (b.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+            .compareTo(a.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0));
+      });
+
+    final strong = ranked.where((article) =>
+      article.isBreaking || article.isFeatured || _headlineScore(article) >= 120,
+    ).toList(growable: false);
+    // When no explicit high-signal story is available, use the newest image-led
+    // publisher stories as the discovery rail instead of showing an empty slot.
+    final selected = (strong.length >= 2 ? strong : ranked)
+        .take(4)
+        .toList(growable: false);
+    return selected.length >= 2 ? selected : const <NewsArticle>[];
+  }
+
+  List<_NewsFeedEntry> _buildFeedEntries(List<NewsArticle> articles, int count) {
+    final entries = <_NewsFeedEntry>[];
+    final pageSize = 12;
+    for (var start = 0; start < count; start += pageSize) {
+      final end = math.min(start + pageSize, count).toInt();
+      final batch = articles.sublist(start, end);
+      final headlines = _selectHeadlines(batch);
+      final headlineIds = headlines.map((article) => article.id).toSet();
+      final regular = batch
+          .where((article) => !headlineIds.contains(article.id))
+          .toList(growable: false);
+
+      var insertAt = -1;
+      if (headlines.isNotEmpty) {
+        final minPosition = math.min(2, regular.length).toInt();
+        final maxPosition = math.min(5, regular.length).toInt();
+        final range = math.max(0, maxPosition - minPosition).toInt();
+        final random = math.Random(_feedOrderSeed ^ _activeCategory.hashCode ^ start);
+        insertAt = minPosition + (range == 0 ? 0 : random.nextInt(range + 1));
+      }
+
+      for (var index = 0; index < regular.length; index++) {
+        if (index == insertAt) {
+          entries.add(_NewsFeedEntry.headlines(headlines));
+        }
+        entries.add(_NewsFeedEntry.article(regular[index]));
+      }
+      if (insertAt == regular.length && headlines.isNotEmpty) {
+        entries.add(_NewsFeedEntry.headlines(headlines));
+      }
+    }
+    return entries;
   }
 
   String _relativeDate(DateTime? date) {
@@ -340,8 +483,9 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       );
     }
 
-    final visibleArticles = _visibleArticles;
+    final visibleArticles = _lightlyShuffle(_visibleArticles);
     final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
+    final feedEntries = _buildFeedEntries(visibleArticles, count);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final sidePadding = screenWidth > 760
         ? (screenWidth - 760) / 2 + 12
@@ -446,8 +590,23 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                   );
                 }
 
-                final articleIndex = index ~/ 2;
-                final article = visibleArticles[articleIndex];
+                final entryIndex = index ~/ 2;
+                final entry = feedEntries[entryIndex];
+                if (entry.isHeadlines) {
+                  return ColoredBox(
+                    color: surface,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: _NewsHeadlineCarousel(
+                        key: ValueKey('news-headlines-${entry.headlines!.first.id}'),
+                        articles: entry.headlines!,
+                        relativeDate: _relativeDate,
+                        onOpen: (article) => unawaited(_open(article)),
+                      ),
+                    ),
+                  );
+                }
+                final article = entry.article!;
                 return ColoredBox(
                   color: surface,
                   child: AnimatedBuilder(
@@ -465,7 +624,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                   ),
                 );
               },
-              childCount: count * 2,
+              childCount: feedEntries.length * 2,
               addAutomaticKeepAlives: false,
               addRepaintBoundaries: true,
             ),
@@ -488,6 +647,254 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     }
 
     return SliverMainAxisGroup(slivers: slivers);
+  }
+}
+
+class _NewsFeedEntry {
+  const _NewsFeedEntry.article(this.article) : headlines = null;
+  const _NewsFeedEntry.headlines(this.headlines) : article = null;
+
+  final NewsArticle? article;
+  final List<NewsArticle>? headlines;
+  bool get isHeadlines => headlines != null;
+}
+
+class _NewsHeadlineCarousel extends StatefulWidget {
+  const _NewsHeadlineCarousel({
+    super.key,
+    required this.articles,
+    required this.relativeDate,
+    required this.onOpen,
+  });
+
+  final List<NewsArticle> articles;
+  final String Function(DateTime?) relativeDate;
+  final ValueChanged<NewsArticle> onOpen;
+
+  @override
+  State<_NewsHeadlineCarousel> createState() => _NewsHeadlineCarouselState();
+}
+
+class _NewsHeadlineCarouselState extends State<_NewsHeadlineCarousel> {
+  late final PageController _controller;
+  int _activeIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = PageController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool _isBreaking(NewsArticle article) {
+    if (article.isBreaking) return true;
+    return RegExp(
+      r'\b(breaking|urgent|just in|developing story|live update|alert|última hora|ultima hora|urgente|ao minuto|em direto|último minuto)\b',
+      caseSensitive: false,
+    ).hasMatch(article.title);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = panelColor(context);
+    final muted = mutedText(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = width * 9 / 16;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: width,
+              height: height,
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: widget.articles.length,
+                physics: const BouncingScrollPhysics(),
+                onPageChanged: (index) => setState(() => _activeIndex = index),
+                itemBuilder: (context, index) {
+                  final article = widget.articles[index];
+                  final image = _resolveArticleImages(article).first;
+                  final title = article.title.trim();
+                  final summary = article.summary.trim().isNotEmpty
+                      ? article.summary.trim()
+                      : article.publisher.trim();
+                  final breaking = _isBreaking(article);
+                  final date = article.publishedAt == null
+                      ? widget.relativeDate(null)
+                      : MaterialLocalizations.of(context).formatMediumDate(article.publishedAt!.toLocal());
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => widget.onOpen(article),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          QualityNetworkImage(
+                            url: image,
+                            width: width,
+                            height: height,
+                            fit: BoxFit.cover,
+                            minWidth: 1,
+                            minHeight: 1,
+                            fallback: ColoredBox(color: surface),
+                          ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withOpacity(.02),
+                                  Colors.black.withOpacity(.08),
+                                  Colors.black.withOpacity(.80),
+                                ],
+                                stops: const [0, .38, 1],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 14,
+                            right: 14,
+                            bottom: 12,
+                            child: IgnorePointer(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    children: [
+                                      if (breaking) ...[
+                                        Text(
+                                          appText('breaking_news', context).toUpperCase(),
+                                          style: const TextStyle(
+                                            color: Color(0xFFFFD0D0),
+                                            fontSize: 9.5,
+                                            height: 1.2,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: .35,
+                                            shadows: [Shadow(color: Colors.black87, blurRadius: 7)],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                      ] else ...[
+                                        Text(
+                                          appText('highlights', context).toUpperCase(),
+                                          style: TextStyle(
+                                            color: Colors.white.withOpacity(.82),
+                                            fontSize: 9.5,
+                                            height: 1.2,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: .35,
+                                            shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                      ],
+                                      Expanded(
+                                        child: Text(
+                                          date,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withOpacity(.82),
+                                            fontSize: 10,
+                                            height: 1.2,
+                                            fontWeight: FontWeight.w500,
+                                            shadows: const [Shadow(color: Colors.black87, blurRadius: 7)],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 18,
+                                      height: 1.16,
+                                      letterSpacing: -.45,
+                                      fontWeight: FontWeight.w800,
+                                      shadows: [Shadow(color: Colors.black87, blurRadius: 12)],
+                                    ),
+                                  ),
+                                  if (summary.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      summary,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white.withOpacity(.88),
+                                        fontSize: 10.5,
+                                        height: 1.25,
+                                        letterSpacing: -.05,
+                                        fontWeight: FontWeight.w400,
+                                        shadows: const [Shadow(color: Colors.black87, blurRadius: 8)],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < widget.articles.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 7),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      _controller.animateToPage(
+                        index,
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                        width: _activeIndex == index ? 19 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: _activeIndex == index
+                              ? Colors.white.withOpacity(.92)
+                              : muted.withOpacity(.45),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        );
+      },
+    );
   }
 }
 

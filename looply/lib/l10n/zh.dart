@@ -359,6 +359,7 @@ const Map<String, String> zhTranslations = <String, String>{
   'google_web_client_missing': '尚未配置 Google Web 客户端 ID。',
   'hello': '你好',
   'hide_password': '隐藏密码',
+  'breaking_news': '突发新闻',
   'highlights': '亮点',
   'history': '历史记录',
   'history_entries_count': '已保存 {count} 条记录',

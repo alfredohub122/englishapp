@@ -359,6 +359,7 @@ const Map<String, String> arTranslations = <String, String>{
   'google_web_client_missing': 'لم يتم إعداد معرّف عميل الويب من Google.',
   'hello': 'مرحبًا',
   'hide_password': 'إخفاء كلمة المرور',
+  'breaking_news': 'عاجل',
   'highlights': 'أبرز الميزات',
   'history': 'السجل',
   'history_entries_count': '{count} سجلات محفوظة',

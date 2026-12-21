@@ -7,6 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cloud_sync.dart';
 
+bool _newsFlag(Object? value) {
+  if (value == true || value == 1) return true;
+  final normalized = value?.toString().trim().toLowerCase() ?? '';
+  return const {'true', '1', 'yes', 'sim', 'breaking', 'urgent', 'featured'}.contains(normalized);
+}
+
+bool _isBreakingNewsTitle(String title) => RegExp(
+      r'\b(breaking|urgent|just in|developing story|live update|live updates|alert|ultima hora|última hora|urgente|ao minuto|em direto|último minuto|en desarrollo|última noticia|son dakika|速報|عاجل)\b',
+      caseSensitive: false,
+    ).hasMatch(title);
+
 class NewsArticle {
   const NewsArticle({
     required this.id,
@@ -32,6 +43,8 @@ class NewsArticle {
     this.commentCount = 0,
     this.repostCount = 0,
     this.viewCount = 0,
+    this.isBreaking = false,
+    this.isFeatured = false,
   });
 
   final String id;
@@ -58,6 +71,8 @@ class NewsArticle {
   final int commentCount;
   final int repostCount;
   final int viewCount;
+  final bool isBreaking;
+  final bool isFeatured;
 
   Map<String, dynamic> toMap() => <String, dynamic>{
         'id': id,
@@ -83,6 +98,8 @@ class NewsArticle {
         'commentCount': commentCount,
         'repostCount': repostCount,
         'viewCount': viewCount,
+        'isBreaking': isBreaking,
+        'isFeatured': isFeatured,
       };
 
   factory NewsArticle.fromMap(Map<String, dynamic> map) => NewsArticle(
@@ -111,6 +128,8 @@ class NewsArticle {
         commentCount: (map['commentCount'] as num?)?.toInt() ?? 0,
         repostCount: (map['repostCount'] as num?)?.toInt() ?? 0,
         viewCount: (map['viewCount'] as num?)?.toInt() ?? 0,
+        isBreaking: _newsFlag(map['isBreaking'] ?? map['is_breaking'] ?? map['breaking']),
+        isFeatured: _newsFlag(map['isFeatured'] ?? map['is_featured'] ?? map['featured'] ?? map['isHeadline'] ?? map['is_headline']),
       );
 }
 
@@ -442,19 +461,28 @@ class NewsService {
 
     _lastRequestStartedAt = DateTime.now();
     final request = () async {
-      // Request the real Worker feed first. Waiting for this first page avoids
-      // showing a temporary connection error and then replacing it with news
-      // from the background refresh a few seconds later.
-      final workerLoaded = await _refreshCommunityPosts();
-      if (!workerLoaded || !_cachedArticles.any((article) => article.isCommunityPost)) {
-        final fallback = await _fetchGdelt();
-        if (fallback.isNotEmpty) {
-          _cachedArticles = List<NewsArticle>.unmodifiable(
-            _mergeArticles(fallback, _cachedArticles)
-                .where(_includeReaderArticle),
-          );
-        }
+      // Load the Community Worker posts and the publisher-news stream together.
+      // Keeping these streams independent means a busy community feed never
+      // suppresses world headlines or breaking stories.
+      final communityRefresh = _refreshCommunityPosts();
+      var publisherArticles = await _fetchAllFeeds(forceRefresh: forceRefresh);
+      await communityRefresh;
+
+      // The Worker can temporarily return an empty editorial feed while the
+      // news importer is updating. GDELT is the independent fallback so the
+      // headline rail can still show recent stories with images.
+      if (publisherArticles.isEmpty) {
+        publisherArticles = await _fetchGdelt();
       }
+
+      if (publisherArticles.isNotEmpty) {
+        _cachedArticles = List<NewsArticle>.unmodifiable(
+          _mergeArticles(publisherArticles, _cachedArticles)
+              .where(_includeReaderArticle),
+        );
+        if (!_feedUpdates.isClosed) _feedUpdates.add(_cachedArticles);
+      }
+
       if (_cachedArticles.isNotEmpty) {
         _lastSuccessfulFetch = DateTime.now();
         unawaited(_persistFeedCache());
@@ -611,6 +639,8 @@ class NewsService {
           commentCount: fresh.commentCount > 0 ? fresh.commentCount : old.commentCount,
           repostCount: fresh.repostCount > 0 ? fresh.repostCount : old.repostCount,
           viewCount: fresh.viewCount > 0 ? fresh.viewCount : old.viewCount,
+          isBreaking: fresh.isBreaking || old.isBreaking,
+          isFeatured: fresh.isFeatured || old.isFeatured,
         );
       }
     }
@@ -664,6 +694,8 @@ class NewsService {
         commentCount: article.commentCount,
         repostCount: article.repostCount,
         viewCount: article.viewCount,
+        isBreaking: article.isBreaking || (previous?.isBreaking ?? false),
+        isFeatured: article.isFeatured || (previous?.isFeatured ?? false),
       );
       final values = entries.values.toList(growable: false);
       await prefs.setString(_openedArticlesKey, jsonEncode(values.reversed.take(100).map((item) => item.toMap()).toList()));
@@ -692,6 +724,8 @@ class NewsService {
       commentCount: article.commentCount,
       repostCount: article.repostCount,
       viewCount: article.viewCount,
+      isBreaking: article.isBreaking,
+      isFeatured: article.isFeatured,
     );
     await saveOpenedArticle(updated);
   }
@@ -818,6 +852,8 @@ class NewsService {
       category: raw['category']?.toString(),
       language: raw['language']?.toString(),
       country: raw['country']?.toString(),
+      isBreaking: _newsFlag(raw['isBreaking'] ?? raw['is_breaking'] ?? raw['breaking']) || _isBreakingNewsTitle(title),
+      isFeatured: _newsFlag(raw['isFeatured'] ?? raw['is_featured'] ?? raw['featured'] ?? raw['isHeadline'] ?? raw['is_headline']),
     );
   }
 
@@ -826,8 +862,8 @@ class NewsService {
       'query': _internationalQuery,
       'mode': 'ArtList',
       'format': 'json',
-      'maxrecords': '50',
-      'timespan': '12h',
+      'maxrecords': '75',
+      'timespan': '24h',
       'sort': 'DateDesc',
     });
 
@@ -894,6 +930,8 @@ class NewsService {
       category: _inferArticleCategory(rawTitle),
       language: language.isEmpty ? null : language,
       country: sourceCountry.isEmpty ? null : sourceCountry,
+      isBreaking: _isBreakingNewsTitle(rawTitle),
+      isFeatured: false,
     );
   }
 

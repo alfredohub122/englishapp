@@ -186,10 +186,9 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     if (value.isEmpty) return;
     if (_aiMode && !widget.isIncognito) {
       FocusScope.of(context).unfocus();
-      showBrowseItAiModal(
-        context: context,
-        initialQuery: value,
-      );
+      Navigator.of(context).push<void>(BrowseItAiOverlayRoute<void>(
+        builder: (_) => BrowseItAiScreen(initialQuery: value),
+      ));
       return;
     }
     _submitSearch(value);

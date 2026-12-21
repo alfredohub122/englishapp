@@ -359,6 +359,7 @@ const Map<String, String> deTranslations = <String, String>{
   'google_web_client_missing': 'Die Google-Web-Client-ID ist nicht konfiguriert.',
   'hello': 'Hallo',
   'hide_password': 'Passwort verbergen',
+  'breaking_news': 'Eilmeldung',
   'highlights': 'Highlights',
   'history': 'Verlauf',
   'history_entries_count': '{count} gespeicherte Einträge',

@@ -817,7 +817,7 @@ class _FeaturedHeading extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: Text(
-              'Fighting Games',
+              'Featured Games',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

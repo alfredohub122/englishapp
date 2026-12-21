@@ -208,7 +208,6 @@ class _HomeLandingState extends State<_HomeLanding> {
       statusBarColor: statusBarIsTransparent ? Colors.transparent : bg,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemStatusBarContrastEnforced: false,
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       systemNavigationBarDividerColor: Colors.transparent,
@@ -365,7 +364,9 @@ class _HomeLandingState extends State<_HomeLanding> {
                                   sectionKey: _headerBackgroundKey,
                                   onOpenSite: (site) {
                                     if (site.url == 'browseit://ai') {
-                                      showBrowseItAiModal(context: context);
+                                      Navigator.of(context).push<void>(
+                                        BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen()),
+                                      );
                                     } else {
                                       openOrbitTab(context, site.url, title: site.name);
                                     }

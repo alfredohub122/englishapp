@@ -359,6 +359,7 @@ const Map<String, String> esTranslations = <String, String>{
   'google_web_client_missing': 'Falta configurar el ID de cliente web de Google.',
   'hello': 'Hola',
   'hide_password': 'Ocultar contraseña',
+  'breaking_news': 'Última hora',
   'highlights': 'Aspectos destacados',
   'history': 'Historial',
   'history_entries_count': '{count} registros guardados',

@@ -359,6 +359,7 @@ const Map<String, String> itTranslations = <String, String>{
   'google_web_client_missing': 'L’ID client Web di Google non è configurato.',
   'hello': 'Ciao',
   'hide_password': 'Nascondi password',
+  'breaking_news': "Ultim'ora",
   'highlights': 'Caratteristiche',
   'history': 'Cronologia',
   'history_entries_count': '{count} voci salvate',

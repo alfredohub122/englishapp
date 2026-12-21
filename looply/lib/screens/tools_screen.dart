@@ -338,7 +338,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
         title: appText('artificial_intelligence', context),
         icon: 'ai-models',
         color: const Color(0xFF397D99),
-        onTap: () => showBrowseItAiModal(context: context),
+        onTap: () => Navigator.of(context).push<void>(
+          BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen()),
+        ),
       ),
       _ToolShortcutData(
         title: appText('calculator', context),
