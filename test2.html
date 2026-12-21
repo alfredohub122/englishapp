@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0a0e">
+  <title>Games</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0a0e;
+      --surface: #121116;
+      --surface-soft: #19171e;
+      --surface-chip: #25222b;
+      --text: #f5f2f8;
+      --muted: #98929f;
+      --purple: #b77aff;
+      --purple-light: #d2a7ff;
+      --stroke: rgba(190, 137, 255, .24);
+      --page-width: 820px;
+    }
+
+    * { box-sizing: border-box; }
+    html {
+      min-height: 100%;
+      background: var(--bg);
+      scroll-behavior: smooth;
+    }
+    body {
+      min-width: 280px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 70% 32% at 50% -12%, rgba(130, 71, 190, .13), transparent 72%),
+        var(--bg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button { font: inherit; color: inherit; }
+    button:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 3px; }
+
+    .page {
+      width: min(100%, var(--page-width));
+      margin: 0 auto;
+      padding: 25px 16px calc(42px + env(safe-area-inset-bottom));
+    }
+    .section { margin: 0 0 36px; }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 34px;
+      margin: 0 0 14px;
+    }
+    .section-title {
+      margin: 0;
+      color: #f6f3f8;
+      font-size: 17px;
+      line-height: 1.2;
+      font-weight: 760;
+      letter-spacing: -.42px;
+    }
+    .heading-spacer { flex: 1; }
+    .section-count {
+      display: inline-flex;
+      align-items: center;
+      min-height: 25px;
+      padding: 0 9px;
+      border: 1px solid rgba(255,255,255,.065);
+      border-radius: 20px;
+      background: rgba(255,255,255,.045);
+      color: #aaa3b1;
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: .12px;
+      white-space: nowrap;
+    }
+
+    /* Available matches */
+    .matches-frame {
+      position: relative;
+      overflow: hidden;
+      padding: 10px 12px;
+      border: 1px solid var(--stroke);
+      border-radius: 19px;
+      background:
+        radial-gradient(ellipse 80% 28% at 50% 0%, rgba(154, 91, 221, .075), transparent 80%),
+        linear-gradient(145deg, rgba(255,255,255,.018), rgba(255,255,255,.006));
+      box-shadow: 0 12px 34px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025);
+    }
+    .match-list { display: flex; flex-direction: column; }
+    .match-row {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) 88px;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      min-height: 91px;
+      padding: 8px 1px;
+    }
+    .match-row + .match-row { border-top: 1px solid rgba(255,255,255,.055); }
+    .game-cover {
+      display: block;
+      width: 72px;
+      height: 76px;
+      border-radius: 12px;
+      object-fit: cover;
+      object-position: center;
+      background: #24212a;
+      box-shadow: 0 3px 12px rgba(0,0,0,.22), 0 0 0 1px rgba(255,255,255,.07);
+    }
+    .match-info { min-width: 0; }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 7px;
+    }
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 22px;
+      padding: 0 8px;
+      border: 1px solid rgba(255,255,255,.035);
+      border-radius: 20px;
+      background: var(--surface-chip);
+      color: #d8d2df;
+      font-size: 10px;
+      font-weight: 680;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .meta-chip svg { width: 12px; height: 12px; flex: none; }
+    .gem { color: #d64cff; filter: drop-shadow(0 0 4px rgba(214,76,255,.26)); }
+    .clock { color: #aaa3b2; }
+    .match-name {
+      overflow: hidden;
+      margin: 0;
+      color: #f3eff6;
+      font-size: 13px;
+      line-height: 1.28;
+      font-weight: 730;
+      letter-spacing: -.2px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .match-subtitle {
+      overflow: hidden;
+      margin: 4px 0 0;
+      color: #918b98;
+      font-size: 10px;
+      line-height: 1.3;
+      font-weight: 520;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .play-label {
+      display: grid;
+      width: 88px;
+      min-height: 36px;
+      place-items: center;
+      justify-self: end;
+      padding: 0 7px;
+      border: 1px solid rgba(226, 197, 255, .42);
+      border-radius: 24px;
+      background: linear-gradient(180deg, #bd8aff 0%, #a66ae9 100%);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(155, 87, 225, .19), inset 0 1px 0 rgba(255,255,255,.34);
+      font-size: 9px;
+      font-weight: 820;
+      letter-spacing: .3px;
+      white-space: nowrap;
+    }
+
+    /* Horizontal game collection */
+    .fighting-section { margin-top: 37px; }
+    .fighting-heading { margin-bottom: 13px; }
+    .fighting-controls { display: flex; gap: 7px; }
+    .round-arrow {
+      display: grid;
+      width: 33px;
+      height: 33px;
+      place-items: center;
+      padding: 0;
+      border: 1px solid rgba(255,255,255,.075);
+      border-radius: 50%;
+      background: #201e25;
+      color: #d9d3df;
+      cursor: pointer;
+      transition: background .16s ease, transform .16s ease, border-color .16s ease;
+    }
+    .round-arrow:hover { border-color: rgba(189,138,255,.3); background: #292431; }
+    .round-arrow:active { transform: scale(.93); }
+    .round-arrow svg { width: 16px; height: 16px; }
+    .game-rail {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 1px 1px 5px;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .game-rail::-webkit-scrollbar { display: none; }
+    .feature-card {
+      position: relative;
+      flex: 0 0 137px;
+      min-width: 0;
+      overflow: hidden;
+      padding: 0;
+      border: 1px solid rgba(255,255,255,.095);
+      border-radius: 13px;
+      background: #1c1921;
+      scroll-snap-align: start;
+      box-shadow: 0 6px 18px rgba(0,0,0,.2);
+    }
+    .feature-art {
+      display: block;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      object-fit: cover;
+      object-position: center;
+      background: #24212a;
+    }
+    .feature-card::after {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      height: 37%;
+      background: linear-gradient(180deg, transparent, rgba(7,6,9,.82));
+      content: "";
+      pointer-events: none;
+    }
+    .feature-name {
+      position: absolute;
+      z-index: 1;
+      right: 8px;
+      bottom: 10px;
+      left: 8px;
+      display: -webkit-box;
+      overflow: hidden;
+      margin: 0;
+      color: #fff;
+      font-size: 11px;
+      line-height: 1.22;
+      font-weight: 780;
+      letter-spacing: -.14px;
+      text-align: center;
+      text-shadow: 0 1px 5px rgba(0,0,0,.5);
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    @media (min-width: 600px) {
+      .page { padding: 34px 24px 52px; }
+      .section { margin-bottom: 43px; }
+      .section-title { font-size: 19px; }
+      .matches-frame { padding: 12px 16px; }
+      .match-row { grid-template-columns: 82px minmax(0, 1fr) 102px; gap: 14px; min-height: 104px; }
+      .game-cover { width: 82px; height: 86px; border-radius: 13px; }
+      .match-name { font-size: 14px; }
+      .match-subtitle { font-size: 11px; }
+      .meta-chip { min-height: 24px; font-size: 10px; }
+      .play-label { width: 102px; min-height: 39px; font-size: 10px; }
+      .feature-card { flex-basis: 158px; border-radius: 15px; }
+      .feature-name { font-size: 12px; bottom: 12px; }
+    }
+    @media (max-width: 390px) {
+      .page { padding-right: 12px; padding-left: 12px; }
+      .matches-frame { padding: 8px 9px; border-radius: 17px; }
+      .match-row { grid-template-columns: 62px minmax(0, 1fr) 75px; gap: 8px; min-height: 82px; padding: 7px 0; }
+      .game-cover { width: 62px; height: 68px; border-radius: 10px; }
+      .meta-row { gap: 4px; margin-bottom: 5px; }
+      .meta-chip { min-height: 20px; padding: 0 6px; font-size: 9px; }
+      .meta-chip svg { width: 11px; height: 11px; }
+      .match-name { font-size: 11.5px; }
+      .match-subtitle { margin-top: 3px; font-size: 9px; }
+      .play-label { width: 75px; min-height: 32px; padding: 0 4px; font-size: 8px; }
+      .feature-card { flex-basis: 119px; border-radius: 12px; }
+      .game-rail { gap: 10px; }
+      .section { margin-bottom: 32px; }
+    }
+    @media (max-width: 330px) {
+      .match-row { grid-template-columns: 56px minmax(0, 1fr) 68px; gap: 7px; }
+      .game-cover { width: 56px; height: 63px; }
+      .match-name { font-size: 10.5px; }
+      .match-subtitle { font-size: 8px; }
+      .play-label { width: 68px; font-size: 7.5px; }
+      .feature-card { flex-basis: 108px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" id="games-screen">
+    <section class="section" aria-labelledby="available-heading">
+      <header class="section-heading">
+        <h1 class="section-title" id="available-heading">Available Matches</h1>
+        <span class="heading-spacer"></span>
+        <span class="section-count">15 available</span>
+      </header>
+
+      <div class="matches-frame">
+        <div class="match-list">
+          <article class="match-row">
+            <img class="game-cover" src="https://game-assets-tma1-prd.themill.tech/cdn-cgi/image/f%3Davif%2Cf%3Dauto%2Cw%3D600%2Ch%3D600/tm/hacksaw-gaming/jaws-of-justice-600x600" alt="Jaws of Justice game cover" loading="eager" decoding="async">
+            <div class="match-info">
+              <div class="meta-row">
+                <span class="meta-chip"><svg class="gem" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.1 1.8h7.8l3.1 4.1L8 14.2.9 5.9l3.2-4.1Z"/></svg>35</span>
+                <span class="meta-chip"><svg class="clock" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v3.7l2.2 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>10 min</span>
+              </div>
+              <h2 class="match-name">Jaws Of Justice</h2>
+              <p class="match-subtitle">Play this game and earn 35 gems</p>
+            </div>
+            <span class="play-label">PLAY GAME</span>
+          </article>
+
+          <article class="match-row">
+            <img class="game-cover" src="https://ik.imagekit.io/dondebonuses/blog-media/8b1538e3-e0a3-4aac-8fa2-c1deb75d653c/images/1765920351-the%20family%20death%20slot.png?tr=w-1200" alt="The Family Death game cover" loading="lazy" decoding="async">
+            <div class="match-info">
+              <div class="meta-row">
+                <span class="meta-chip"><svg class="gem" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.1 1.8h7.8l3.1 4.1L8 14.2.9 5.9l3.2-4.1Z"/></svg>40</span>
+                <span class="meta-chip"><svg class="clock" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v3.7l2.2 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>5 min</span>
+              </div>
+              <h2 class="match-name">The Family Death</h2>
+              <p class="match-subtitle">Play this game and earn 40 gems</p>
+            </div>
+            <span class="play-label">PLAY GAME</span>
+          </article>
+
+          <article class="match-row">
+            <img class="game-cover" src="https://mediumrare.imgix.net/cccd4d2d304cda9eb74a5ae0f2c14daae161d75d50709b547ebbb1c20c076e11" alt="Sticky Xmas game cover" loading="lazy" decoding="async">
+            <div class="match-info">
+              <div class="meta-row">
+                <span class="meta-chip"><svg class="gem" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.1 1.8h7.8l3.1 4.1L8 14.2.9 5.9l3.2-4.1Z"/></svg>100</span>
+                <span class="meta-chip"><svg class="clock" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v3.7l2.2 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>2 min</span>
+              </div>
+              <h2 class="match-name">Sticky Xmas</h2>
+              <p class="match-subtitle">Play this game and earn 100 gems</p>
+            </div>
+            <span class="play-label">PLAY GAME</span>
+          </article>
+
+          <article class="match-row">
+            <img class="game-cover" src="https://www.gamsystem.org/public/userfiles/news/2025-12/Totally-Hot.jpg" alt="Totally Hot game cover" loading="lazy" decoding="async">
+            <div class="match-info">
+              <div class="meta-row">
+                <span class="meta-chip"><svg class="gem" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.1 1.8h7.8l3.1 4.1L8 14.2.9 5.9l3.2-4.1Z"/></svg>80</span>
+                <span class="meta-chip"><svg class="clock" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v3.7l2.2 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>1 min</span>
+              </div>
+              <h2 class="match-name">Totally Hot</h2>
+              <p class="match-subtitle">Play this game and earn 80 gems</p>
+            </div>
+            <span class="play-label">PLAY GAME</span>
+          </article>
+
+          <article class="match-row">
+            <img class="game-cover" src="https://media.expekt.com/images/games/sugar-rush-xmas/sugar-rush-xmas-tile.jpg" alt="Sugar Rush game cover" loading="lazy" decoding="async">
+            <div class="match-info">
+              <div class="meta-row">
+                <span class="meta-chip"><svg class="gem" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.1 1.8h7.8l3.1 4.1L8 14.2.9 5.9l3.2-4.1Z"/></svg>100</span>
+                <span class="meta-chip"><svg class="clock" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v3.7l2.2 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>5 min</span>
+              </div>
+              <h2 class="match-name">Sugar Rush</h2>
+              <p class="match-subtitle">Play this game and earn 100 gems</p>
+            </div>
+            <span class="play-label">PLAY GAME</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section fighting-section" aria-labelledby="fighting-heading">
+      <header class="section-heading fighting-heading">
+        <h2 class="section-title" id="fighting-heading">Fighting Games</h2>
+        <span class="heading-spacer"></span>
+        <div class="fighting-controls">
+          <button class="round-arrow" type="button" aria-label="Scroll games left" data-shift="-1">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="round-arrow" type="button" aria-label="Scroll games right" data-shift="1">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9.5 5 7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="game-rail" id="fighting-rail">
+        <article class="feature-card">
+          <img class="feature-art" src="https://olbgimages.co.uk/storage/gallery/slots/hand-of-anubis-slot-thumbnail-big.png" alt="Hand of Anubis game cover" loading="lazy" decoding="async">
+          <h3 class="feature-name">Hand of Anubis</h3>
+        </article>
+        <article class="feature-card">
+          <img class="feature-art" src="https://mediumrare.imgix.net/28b9f1d33ddddb3b365ed5c1ad5a815f02db8a16d6849f436a63fbfafe3dba75?q=85" alt="Big Bass Boom game cover" loading="lazy" decoding="async">
+          <h3 class="feature-name">Big Bass Boom</h3>
+        </article>
+        <article class="feature-card">
+          <img class="feature-art" src="https://a.storyblok.com/f/48662/1080x1080/97f58b19d3/gates-of-olympus-x-mas-1000_1080x1080_social-media.png" alt="Gates of Olympus Xmas 1000 game cover" loading="lazy" decoding="async">
+          <h3 class="feature-name">Gates of Olympus Xmas 1000</h3>
+        </article>
+        <article class="feature-card">
+          <img class="feature-art" src="https://game-assets-tma1-prd.themill.tech/cdn-cgi/image/f%3Davif%2Cf%3Dauto%2Cw%3D600%2Ch%3D600/tm/hacksaw-gaming/jaws-of-justice-600x600" alt="Jaws of Justice game cover" loading="lazy" decoding="async">
+          <h3 class="feature-name">Jaws of Justice</h3>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll('[data-shift]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const rail = document.getElementById('fighting-rail');
+        const direction = Number(button.dataset.shift);
+        rail.scrollBy({ left: direction * Math.max(170, rail.clientWidth * .72), behavior: 'smooth' });
+      });
+    });
+  </script>
+</body>
+</html>
