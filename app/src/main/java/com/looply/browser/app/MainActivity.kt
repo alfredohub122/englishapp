@@ -142,7 +142,7 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(homeButton, LinearLayout.LayoutParams(dp(42), dp(44)))
 
         addressField = EditText(this).apply {
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setTextColor(primaryText)
             setHintTextColor(secondaryText)
@@ -925,7 +925,7 @@ class MainActivity : AppCompatActivity() {
         }
         val sourceUrl = EditText(this).apply {
             hint = "URL de origem HTTPS"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
         }
         val sourceCode = EditText(this).apply {
