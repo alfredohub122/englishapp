@@ -32,14 +32,15 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      # v4 no longer requests Google's removed "tools" SDK package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
       - name: Install required Android SDK components
+        shell: bash
         run: |
+          set -euo pipefail
           sdkmanager --install \
             "platforms;android-${ANDROID_API_LEVEL}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" \
@@ -49,15 +50,26 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
+          # The workflow executes the Gradle distribution installed above
+          # with `gradle`, not the repository's unverified gradle-wrapper.jar.
+          validate-wrappers: false
 
-      - name: Verify Android SDK
+      - name: Verify Android and Gradle installation
+        shell: bash
         run: |
+          set -euo pipefail
+          gradle --version
           sdkmanager --list_installed
-          test -d "$ANDROID_SDK_ROOT/platforms/android-${ANDROID_API_LEVEL}"
-          test -d "$ANDROID_SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}"
+          test -d "$ANDROID_HOME/platforms/android-${ANDROID_API_LEVEL}"
+          test -d "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}"
 
       - name: Build debug and release APKs
-        run: gradle --no-daemon --stacktrace clean :app:assembleDebug :app:assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace clean :app:assembleDebug :app:assembleRelease
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
