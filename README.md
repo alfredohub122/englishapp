@@ -1,54 +1,28 @@
-# BrowseIt — Kotlin Android Browser
+# BrowseIt — Kotlin nativo
 
-Projeto Android nativo, sem Flutter, Dart, React Native ou interface Web/HTML. Toda a interface e a lógica da aplicação são escritas em Kotlin e Views Android.
+Projeto Android independente, sem Flutter e sem interface HTML. A tela Explore é a entrada da aplicação e reproduz a referência fornecida, usando ícones desenhados em Kotlin/Canvas.
 
-## O que já está incluído
+## O que está incluído
 
-- Navegador baseado no Android System WebView.
-- Página inicial nativa com atalhos e histórico recente.
-- Abas múltiplas, persistência das abas normais e separação visual das abas privadas.
-- Navegação para trás/avançar, atualização, pesquisa e introdução de URL.
-- Favoritos e histórico guardados localmente.
-- Transferências através do Android DownloadManager.
-- Bloqueador de anúncios nativo, com regras carregadas e atualizadas em segundo plano.
-- Suporte a UserScripts com metadados `==UserScript==`, ativar/desativar e remover scripts.
-- Modo privado, modo desktop, tema claro/escuro e limpeza de dados de navegação.
-- Ícones vetoriais no estilo Material Rounded, sem dependência de Flutter.
-- Tratamento de ligações HTTP/HTTPS externas e abertura de esquemas compatíveis com outras aplicações.
-- GitHub Actions em `.github/workflows/android.yml` para compilar APKs automaticamente.
+- Explore com o seletor Files / Tools compacto no appbar, pré-visualização de notícias e cartão musical do mesmo tamanho, categorias de ficheiros e navegação inferior. O cabeçalho não mostra o rótulo Recent.
+- Motor Orbit baseado em Android WebView com navegação, abas independentes, modo privado, favoritos, histórico, downloads, bloqueio de anúncios, UserScripts, leitor e ferramentas de página.
+- Ícones vetoriais desenhados em Kotlin; não há FlutterInjector, AndroidSVG, SVGs ou imagens Base64 para os ícones.
+- Imagens Recent e Music mantidas como PNGs normais em `res/drawable-nodpi`.
+- GitHub Actions configurado para gerar e publicar **um único APK Release assinado**.
 
-O suporte a UserScripts é um sistema nativo limitado a scripts de conteúdo; não é um runtime completo de extensões Chrome/WebExtensions.
+## APK direto
 
-## Abrir e compilar
+Após uma execução bem-sucedida do workflow, o mesmo link fica disponível em:
 
-1. Extraia o ZIP.
-2. Abra a pasta `BrowseItKotlin` no Android Studio.
-3. Aguarde a sincronização do Gradle e instale o SDK Android 36, caso seja solicitado.
-4. Execute a configuração `app` num dispositivo ou emulador Android.
+`https://github.com/alfredohub122/englishapp/releases/download/browseit-latest/BrowseIt.apk`
 
-Também pode compilar pela linha de comandos:
+A assinatura atual usa a chave de debug gerada pelo Android Gradle Plugin para permitir instalação direta sem exigir secrets de keystore. Para atualizar uma instalação existente, a chave de assinatura tem de permanecer a mesma; numa distribuição pública permanente, substitua-a por uma chave de release privada guardada como secret do GitHub.
 
-```bash
-./gradlew :app:assembleDebug
-```
+## Compilação
 
-O primeiro uso do `gradlew` descarrega a distribuição Gradle 8.13. O workflow GitHub Actions instala a mesma versão e gera os APKs de debug e release.
+O workflow usa Java 17, Gradle 8.13 e Android SDK 36 e compila apenas `:app:assembleRelease`. Não compila nem publica APK Debug separado.
 
-## APKs gerados
 
-- Debug: `app/build/outputs/apk/debug/app-debug.apk` — pronto para instalação de teste.
-- Release: `app/build/outputs/apk/release/app-release-unsigned.apk` — compilado, mas ainda precisa de assinatura própria antes de distribuição pública.
+## Nota sobre a compilação desta entrega
 
-## Identidade do aplicativo
-
-- Nome: `BrowseIt`
-- Application ID: `com.looply.browser.app`
-- Min SDK: Android 7.0 (API 24)
-- Compile / Target SDK: 36
-- Java / Kotlin target: 17
-
-## Configuração do workflow
-
-O workflow é executado em `push` para `main`/`master`, em Pull Requests e manualmente pelo separador **Actions** do GitHub. Os dois APKs são publicados como artefacto de build.
-
-Para publicar na Play Store, crie uma chave de assinatura própria e configure uma signing config no projeto. O artefacto release criado pelo workflow está intencionalmente sem assinatura privada.
+O ambiente onde este projeto foi preparado não contém Android SDK nem Gradle local. O workflow do GitHub configura essas ferramentas, compila apenas o APK Release e publica o ficheiro `BrowseIt.apk` no endereço direto indicado acima. A integração GitHub desta sessão tem permissão de leitura, não de escrita; por isso, o novo workflow ainda precisa de ser colocado na branch do repositório e executado para gerar a versão descarregável.

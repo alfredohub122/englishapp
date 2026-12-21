@@ -1,15 +1,16 @@
-name: Android build
+name: BrowseIt Android APK
 
 on:
   push:
-    branches: [main, master]
-    tags: ["v*", "V*"]
-  pull_request:
-    branches: [main, master]
+    branches: [main, master, browserkttest]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: browseit-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   JAVA_VERSION: "17"
@@ -19,14 +20,14 @@ env:
 
 jobs:
   build:
-    name: Build BrowseIt APK
+    name: Build one BrowseIt APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up JDK
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,7 +38,7 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install required Android SDK components
+      - name: Install Android SDK 36
         shell: bash
         run: |
           set -euo pipefail
@@ -46,37 +47,74 @@ jobs:
             "build-tools;${ANDROID_BUILD_TOOLS}" \
             "platform-tools"
 
-      - name: Set up Gradle
+      - name: Restore stable sideload signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: browseit-sideload-signing-key-v1
+
+      - name: Ensure the stable signing key exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=BrowseIt Sideload,O=BrowseIt,C=AO" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
-          # The workflow executes the Gradle distribution installed above
-          # with `gradle`, not the repository's unverified gradle-wrapper.jar.
           validate-wrappers: false
 
-      - name: Verify Android and Gradle installation
+      - name: Verify Android toolchain
         shell: bash
         run: |
           set -euo pipefail
           gradle --version
-          sdkmanager --list_installed
-          test -d "$ANDROID_HOME/platforms/android-${ANDROID_API_LEVEL}"
-          test -d "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}"
+          test -f "$ANDROID_HOME/platforms/android-${ANDROID_API_LEVEL}/android.jar"
+          test -x "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt"
 
-      - name: Build debug and release APKs
+      - name: Build signed release APK only
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace clean :app:assembleDebug :app:assembleRelease
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          gradle --no-daemon --stacktrace \
+            -PbrowserVersionCode=${{ github.run_number }} \
+            clean :app:assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --verbose "$APK"
+          mkdir -p release
+          cp "$APK" release/BrowseIt.apk
+          ls -lh release/BrowseIt.apk
 
-      - name: Upload APK artifacts
-        uses: actions/upload-artifact@v4
+      - name: Publish one direct APK download link
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
         with:
-          name: browseit-android-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: browseit-latest
+          name: BrowseIt — versão mais recente
+          target_commitish: ${{ github.sha }}
+          body: |
+            APK Android nativo do BrowseIt.
+
+            Download direto: https://github.com/${{ github.repository }}/releases/download/browseit-latest/BrowseIt.apk
+          files: release/BrowseIt.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          make_latest: true
+
+      - name: Write the single APK link to the workflow summary
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          echo "## BrowseIt APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Descarregar BrowseIt.apk](https://github.com/${{ github.repository }}/releases/download/browseit-latest/BrowseIt.apk)" >> "$GITHUB_STEP_SUMMARY"

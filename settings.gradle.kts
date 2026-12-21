@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BrowseItKotlin"
+rootProject.name = "BrowseIt"
 include(":app")
