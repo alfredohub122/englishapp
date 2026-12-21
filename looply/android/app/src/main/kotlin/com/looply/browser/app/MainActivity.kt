@@ -13,6 +13,7 @@ import androidx.credentials.CredentialManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.CustomCredential
 import androidx.credentials.exceptions.NoCredentialException
@@ -643,6 +644,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         activeMainActivity = WeakReference(this)
+        applyNavigationBarVisibility()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyNavigationBarVisibility()
     }
 
     override fun onDestroy() {
@@ -934,19 +941,46 @@ class MainActivity : FlutterFragmentActivity() {
         val background = when {
             !dark -> Color.WHITE
             pureBlack -> Color.BLACK
-            else -> Color.rgb(23, 24, 26)
+            else -> Color.rgb(15, 15, 15)
         }
+
+        // A cor visível da status bar é controlada pelo AnnotatedRegion no
+        // Flutter: #FFFFFF no tema claro, #0F0F0F no escuro e #000000 em AMOLED.
+        // A janela nativa fica transparente para permitir que o cabeçalho
+        // ilustrado do Início passe por trás do relógio e dos ícones.
         window.setBackgroundDrawable(ColorDrawable(background))
-        window.statusBarColor = background
+        window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+
+        // O conteúdo pode desenhar por trás da status bar e da área inferior.
+        // As telas normais respeitam o inset superior; o Início usa top=false
+        // para deixar a imagem do header ocupar também a área da status bar.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { controller ->
+                val lightAppearance = if (dark) 0 else
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                controller.setSystemBarsAppearance(
+                    lightAppearance,
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                )
+                controller.setSystemBarsAppearance(
+                    if (dark) 0 else android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                )
+            }
+        } else {
             @Suppress("DEPRECATION")
             var flags = window.decorView.systemUiVisibility or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            flags = flags and View.SYSTEM_UI_FLAG_FULLSCREEN.inv()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 flags = if (dark) {
                     flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
@@ -963,22 +997,32 @@ class MainActivity : FlutterFragmentActivity() {
             }
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = flags
-        } else {
+        }
+
+        applyNavigationBarVisibility()
+    }
+
+    /** Mantém a status bar visível e oculta somente a navigation bar. */
+    private fun applyNavigationBarVisibility() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.insetsController?.let { controller ->
-                if (dark) {
-                    controller.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
-                    controller.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
-                } else {
-                    controller.setSystemBarsAppearance(
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-                    )
-                    controller.setSystemBarsAppearance(
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                    )
-                }
+                controller.systemBarsBehavior =
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.show(android.view.WindowInsets.Type.statusBars())
+                controller.hide(android.view.WindowInsets.Type.navigationBars())
             }
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = (
+                window.decorView.systemUiVisibility or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                ) and View.SYSTEM_UI_FLAG_FULLSCREEN.inv()
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = flags
         }
     }
 

@@ -30,11 +30,10 @@ import 'widgets/material_symbols.dart';
 final GlobalKey<NavigatorState> browseItNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> _applyBrowseItSystemUiMode() async {
-  // Mantém a status bar visível e esconde a navigation bar. O Android pode
-  // revelá-la temporariamente por gesto; a app remove o inset inferior para
-  // que essa revelação não altere a geometria de nenhum ecrã.
+  // Mantém a status bar visível e oculta apenas a system navigation bar.
+  // Não utilizar immersiveSticky: esse modo pode esconder também a status bar.
   await SystemChrome.setEnabledSystemUIMode(
-    SystemUiMode.immersiveSticky,
+    SystemUiMode.manual,
     overlays: const <SystemUiOverlay>[SystemUiOverlay.top],
   );
 }
