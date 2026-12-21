@@ -14,11 +14,14 @@ permissions:
 env:
   JAVA_VERSION: "17"
   GRADLE_VERSION: "8.13"
+  ANDROID_API_LEVEL: "36"
+  ANDROID_BUILD_TOOLS: "36.0.0"
 
 jobs:
   build:
     name: Build BrowseIt APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,16 +32,32 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      # v4 no longer requests Google's removed "tools" SDK package.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install required Android SDK components
+        run: |
+          sdkmanager --install \
+            "platforms;android-${ANDROID_API_LEVEL}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
+      - name: Verify Android SDK
+        run: |
+          sdkmanager --list_installed
+          test -d "$ANDROID_SDK_ROOT/platforms/android-${ANDROID_API_LEVEL}"
+          test -d "$ANDROID_SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}"
+
       - name: Build debug and release APKs
-        run: gradle --no-daemon clean :app:assembleDebug :app:assembleRelease
+        run: gradle --no-daemon --stacktrace clean :app:assembleDebug :app:assembleRelease
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
