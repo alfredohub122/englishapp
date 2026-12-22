@@ -33,8 +33,6 @@ import android.os.Parcel
 import android.os.SystemClock
 import android.net.NetworkCapabilities
 import android.net.ConnectivityManager
-import android.os.Handler
-import android.os.Looper
 import android.util.Base64
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -89,7 +87,6 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.material.snackbar.Snackbar
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDragHandleView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -168,7 +165,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         private const val PREF_SITE_THEME_FOLLOWS_APP = "browseit_site_theme_follows_app"
         private const val PREF_ADAPTIVE_TOOLBAR = "browseit_adaptive_toolbar_color"
         private const val PREF_BROWSER_AUTO_HIDE_TOOLBAR = "browseit_browser_auto_hide_toolbar"
-        private const val PREF_BROWSER_PULL_TO_REFRESH = "browseit_browser_pull_to_refresh_enabled"
         private const val PREF_ADBLOCK_STATS = "browseit_adblock_daily_history_v2"
 
         private const val STATE_WEBVIEW = "orbit.webview.state"
@@ -268,43 +264,70 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             (() => {
               try {
                 const doc = document.documentElement;
+                if (!doc) return;
                 let viewport = document.querySelector('meta[name="viewport"]');
-                if (!window.__browseItViewportBackup) {
-                  window.__browseItViewportBackup = {
-                    existed: !!viewport,
-                    content: viewport ? viewport.getAttribute('content') : null,
-                    htmlMinWidth: doc.style.minWidth || '',
-                    bodyMinWidth: document.body ? document.body.style.minWidth || '' : ''
-                  };
-                }
                 if (!viewport) {
                   viewport = document.createElement('meta');
                   viewport.name = 'viewport';
-                  viewport.setAttribute('data-browseit-desktop-viewport', '1');
                   (document.head || doc).appendChild(viewport);
                 }
-                viewport.content = 'width=1280, initial-scale=0.8, minimum-scale=0.25, maximum-scale=5, user-scalable=yes';
-                doc.style.minWidth = '980px';
-                if (document.body) document.body.style.minWidth = '980px';
+                // Change the layout viewport for desktop mode, but never force
+                // CSS min-widths on html/body: that breaks fixed site chrome.
+                viewport.content = 'width=1280, initial-scale=1, minimum-scale=0.25, maximum-scale=5, user-scalable=yes';
+                let style = document.getElementById('__browseit_viewport_compat');
+                if (!style) {
+                  style = document.createElement('style');
+                  style.id = '__browseit_viewport_compat';
+                  (document.head || doc).appendChild(style);
+                }
+                style.textContent = 'html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }';
               } catch (_) {}
             })();
         """
 
-        // Mobile pages keep the publisher's own viewport declaration. If a
-        // site omitted it, add the standard device-width viewport so local
-        // development servers and responsive SPAs do not render at 980px.
+        // Keep valid publisher viewport declarations. Repair only missing or
+        // malformed width/scale metadata to avoid replacing deliberate layouts.
         private const val MOBILE_VIEWPORT_SCRIPT = """
             (() => {
               try {
-                const viewport = document.querySelector('meta[name="viewport"]');
+                const doc = document.documentElement;
+                if (!doc) return;
+                let viewport = document.querySelector('meta[name="viewport"]');
                 if (!viewport) {
-                  const tag = document.createElement('meta');
-                  tag.name = 'viewport';
-                  tag.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
-                  (document.head || document.documentElement).appendChild(tag);
+                  viewport = document.createElement('meta');
+                  viewport.name = 'viewport';
+                  (document.head || doc).appendChild(viewport);
                 }
-                document.documentElement.style.minWidth = '';
-                if (document.body) document.body.style.minWidth = '';
+                const parse = value => {
+                  const map = new Map();
+                  String(value || '').split(',').forEach(part => {
+                    const pair = part.split('=');
+                    const key = (pair.shift() || '').trim().toLowerCase();
+                    const val = pair.join('=').trim();
+                    if (key) map.set(key, val);
+                  });
+                  return map;
+                };
+                const values = parse(viewport.content);
+                const width = (values.get('width') || '').toLowerCase();
+                const validWidth = width === 'device-width' || width === 'device-height' ||
+                  (Number.isFinite(Number(width)) && Number(width) >= 200 && Number(width) <= 10000);
+                if (!validWidth) values.set('width', 'device-width');
+                const scale = Number(values.get('initial-scale'));
+                if (!values.has('initial-scale') || !Number.isFinite(scale) || scale <= 0 || scale > 10) {
+                  values.set('initial-scale', '1');
+                }
+                if (!values.has('viewport-fit')) values.set('viewport-fit', 'cover');
+                viewport.content = Array.from(values.entries()).map(([key, value]) => key + '=' + value).join(', ');
+                let style = document.getElementById('__browseit_viewport_compat');
+                if (!style) {
+                  style = document.createElement('style');
+                  style.id = '__browseit_viewport_compat';
+                  (document.head || doc).appendChild(style);
+                }
+                // Avoid Chromium text autosizing that can inflate page chrome;
+                // the browser's own text-size control remains available.
+                style.textContent = 'html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }';
               } catch (_) {}
             })();
         """
@@ -397,7 +420,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private lateinit var toolbar: LinearLayout
     private lateinit var appBarContainer: LinearLayout
     private lateinit var titlePill: LinearLayout
-    private lateinit var swipeRefreshLayout: SwipeRefreshLayout
     private lateinit var moreButton: View
     private lateinit var faviconView: ImageView
     private lateinit var titleView: TextView
@@ -453,20 +475,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
     private var lastTouchX = 0f
     private var lastTouchY = 0f
-    @Volatile private var pullRefreshBlockedByNestedScroll = false
-    @Volatile private var pullRefreshProbePending = false
-    @Volatile private var pullRefreshProbeAllows = false
-    @Volatile private var pullRefreshCanStart = false
-    private var pullRefreshGestureActive = false
-    private var pullRefreshGestureHorizontal = false
-    // If the DOM hit-test has not completed before the finger starts moving,
-    // keep this gesture protected. This prevents SwipeRefreshLayout from
-    // taking over a nested carousel/list halfway through the gesture.
-    private var pullRefreshGestureId = 0
-    private var pullRefreshGestureStartX = 0f
-    private var pullRefreshGestureStartY = 0f
-    private val pullRefreshGuardHandler = Handler(Looper.getMainLooper())
-    private var pullRefreshProbeTimeout: Runnable? = null
     private var lastLinkProbeAtMs = 0L
     private var latestPageMetrics: OrbitPageLoadMetrics? = null
     private var imagesEnabled = true
@@ -1014,43 +1022,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             overScrollMode = View.OVER_SCROLL_NEVER
         }
 
-        swipeRefreshLayout = object : SwipeRefreshLayout(this) {
-            // Decide before SwipeRefreshLayout evaluates interception for this event.
-            override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-                if (this@OrbitBrowserActivity::webView.isInitialized) {
-                    updatePullRefreshGuard(webView, event)
-                }
-                return super.onInterceptTouchEvent(event)
-            }
-        }.apply {
-            setColorSchemeColors(accent)
-            setProgressBackgroundColorSchemeColor(toolbarPillColor())
-            setOnChildScrollUpCallback { _, _ ->
-                !prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true) ||
-                    !pullRefreshCanStart ||
-                    pullRefreshProbePending ||
-                    pullRefreshBlockedByNestedScroll ||
-                    webView.canScrollVertically(-1) ||
-                    webView.scrollY > dp(1)
-            }
-            isEnabled = !previewOnly && prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)
-            setOnRefreshListener {
-                pullRefreshCanStart = false
-                pullRefreshGestureActive = false
-                pullRefreshProbePending = false
-                pullRefreshProbeAllows = false
-                pullRefreshBlockedByNestedScroll = true
-                if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
-                    isRefreshing = false
-                } else if (::webView.isInitialized) {
-                    reloadCurrentPage()
-                } else {
-                    isRefreshing = false
-                }
-            }
-            addView(webView, ViewGroup.LayoutParams(-1, -1))
-        }
-        root.addView(swipeRefreshLayout, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         applySystemBars()
 
@@ -1129,9 +1101,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::swipeRefreshLayout.isInitialized) {
-            swipeRefreshLayout.isEnabled = !previewOnly && prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)
-        }
         if (!prefs.getBoolean(PREF_BROWSER_AUTO_HIDE_TOOLBAR, true) && toolbarHidden) {
             hideToolbar(false)
         }
@@ -1229,158 +1198,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             fallbackExtensionInjections = fallback
         } else {
             fallbackExtensionInjections = scripts
-        }
-    }
-
-    /**
-     * Track the DOM element that owns the current pointer gesture.  This is
-     * called from the single WebView touch listener (the previous version
-     * installed a second listener earlier, which was later overwritten by
-     * the pre-connect listener and silently disabled the protection).
-     *
-     * While the DOM probe is pending, SwipeRefreshLayout is told that the child
-     * can scroll up.  That prevents its interception race on quick gestures.
-     */
-    private fun updatePullRefreshGuard(view: WebView, event: MotionEvent) {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
-            lastTouchX = event.x
-            lastTouchY = event.y
-        }
-        if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
-            pullRefreshGestureActive = false
-            pullRefreshProbePending = false
-            pullRefreshProbeAllows = false
-            pullRefreshCanStart = false
-            pullRefreshBlockedByNestedScroll = true
-            pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
-            pullRefreshProbeTimeout = null
-            return
-        }
-
-        fun refreshEligibility(x: Float, y: Float) {
-            if (!pullRefreshGestureActive || pullRefreshGestureHorizontal ||
-                pullRefreshProbePending || !pullRefreshProbeAllows) {
-                pullRefreshCanStart = false
-                pullRefreshBlockedByNestedScroll = true
-                return
-            }
-            val dx = abs(x - pullRefreshGestureStartX)
-            val dy = y - pullRefreshGestureStartY
-            val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-            val deliberateDownwardPull = dy > touchSlop && dy > dx * 1.18f
-            val pageIsAtTop = !view.canScrollVertically(-1) && view.scrollY <= dp(1)
-            pullRefreshCanStart = deliberateDownwardPull && pageIsAtTop
-            pullRefreshBlockedByNestedScroll = !pullRefreshCanStart
-        }
-
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                pullRefreshGestureId += 1
-                val gestureId = pullRefreshGestureId
-                pullRefreshGestureActive = true
-                pullRefreshGestureHorizontal = false
-                pullRefreshGestureStartX = event.x
-                pullRefreshGestureStartY = event.y
-                pullRefreshProbePending = true
-                pullRefreshProbeAllows = false
-                pullRefreshCanStart = false
-                // Fail closed until the async DOM hit-test finishes. A fast
-                // flick must never let SwipeRefreshLayout steal a carousel.
-                pullRefreshBlockedByNestedScroll = true
-                pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
-                val timeout = Runnable {
-                    if (pullRefreshGestureId == gestureId && pullRefreshGestureActive && pullRefreshProbePending) {
-                        pullRefreshProbePending = false
-                        pullRefreshProbeAllows = false
-                        pullRefreshCanStart = false
-                        pullRefreshBlockedByNestedScroll = true
-                    }
-                }
-                pullRefreshProbeTimeout = timeout
-                pullRefreshGuardHandler.postDelayed(timeout, 360L)
-
-                val density = resources.displayMetrics.density.coerceAtLeast(1f)
-                val pageScale = view.scale.takeIf { it > 0f } ?: 1f
-                val cssX = (event.x / density / pageScale).toInt().coerceAtLeast(0)
-                val cssY = (event.y / density / pageScale).toInt().coerceAtLeast(0)
-                val script = """(() => {
-                  try {
-                    let node = document.elementFromPoint($cssX, $cssY);
-                    const nestedSurface = 'iframe,frame,input,textarea,select,button,[contenteditable="true"],[role="slider"],input[type="range"],[aria-roledescription="carousel"],[data-horizontal-scroll],[data-scroll-container],.swiper,.swiper-container,.slick-slider,.slick-list,.owl-carousel,.splide,.splide__track,.glide,.embla,.flickity-viewport,.carousel,.slider,.horizontal-scroll,.overflow-auto,.overflow-y-auto,.overflow-x-auto';
-                    while (node && node !== document.documentElement) {
-                      if (node.matches && node.matches(nestedSurface)) return true;
-                      const style = getComputedStyle(node);
-                      const overflowY = /(auto|scroll|overlay|hidden)/.test(style.overflowY);
-                      const overflowX = /(auto|scroll|overlay|hidden)/.test(style.overflowX);
-                      const verticalScroller = overflowY && node.scrollHeight > node.clientHeight + 2;
-                      const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 2;
-                      const touchAction = style.touchAction || '';
-                      const scrollSnap = style.scrollSnapType && style.scrollSnapType !== 'none';
-                      const gestureSurface = /(^|\s)(pan-x|none)(\s|$)/.test(touchAction) || !!scrollSnap;
-                      if (verticalScroller || horizontalScroller || gestureSurface) return true;
-                      if (node.parentElement) node = node.parentElement;
-                      else {
-                        const tree = node.getRootNode && node.getRootNode();
-                        node = tree && tree.host ? tree.host : null;
-                      }
-                    }
-                    const root = document.scrollingElement || document.documentElement;
-                    return !!((root && root.scrollTop > 1) || (document.body && document.body.scrollTop > 1));
-                  } catch (_) { return true; }
-                })()"""
-                runCatching {
-                    view.evaluateJavascript(script) { value ->
-                        if (pullRefreshGestureId != gestureId || !pullRefreshGestureActive || !pullRefreshProbePending) return@evaluateJavascript
-                        pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
-                        pullRefreshProbeTimeout = null
-                        pullRefreshProbePending = false
-                        pullRefreshProbeAllows = value == "false"
-                        refreshEligibility(lastTouchX, lastTouchY)
-                    }
-                }.onFailure {
-                    if (pullRefreshGestureId == gestureId) {
-                        pullRefreshProbePending = false
-                        pullRefreshProbeAllows = false
-                        pullRefreshCanStart = false
-                        pullRefreshBlockedByNestedScroll = true
-                    }
-                }
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                if (pullRefreshGestureActive) {
-                    val dx = abs(event.x - pullRefreshGestureStartX)
-                    val dy = abs(event.y - pullRefreshGestureStartY)
-                    val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-                    if (!pullRefreshGestureHorizontal && dx > touchSlop && dx > dy * .82f) {
-                        // Horizontal galleries, carousels and tab rails always
-                        // keep their gesture; the parent may not intercept it.
-                        pullRefreshGestureHorizontal = true
-                        pullRefreshCanStart = false
-                        pullRefreshBlockedByNestedScroll = true
-                    } else {
-                        refreshEligibility(event.x, event.y)
-                    }
-                }
-            }
-
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                // Multi-touch gestures (pinch/zoom) must never become a refresh.
-                pullRefreshGestureHorizontal = true
-                pullRefreshCanStart = false
-                pullRefreshBlockedByNestedScroll = true
-            }
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                pullRefreshGestureActive = false
-                pullRefreshProbePending = false
-                pullRefreshProbeAllows = false
-                pullRefreshCanStart = false
-                pullRefreshBlockedByNestedScroll = false
-                pullRefreshGestureHorizontal = false
-                pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
-                pullRefreshProbeTimeout = null
-            }
         }
     }
 
@@ -1495,12 +1312,12 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         settings.databaseEnabled = !incognito
         settings.loadsImagesAutomatically = imagesEnabled
         settings.blockNetworkImage = false
-        settings.loadWithOverviewMode = false
+        settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        settings.textZoom = textSizePercent
+        settings.textZoom = textSizePercent.coerceIn(50, 200)
 
         settings.cacheMode = if (incognito) {
             WebSettings.LOAD_NO_CACHE
@@ -1631,14 +1448,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 url: String,
                 favicon: Bitmap?
             ) {
-                pullRefreshCanStart = false
-                pullRefreshProbePending = false
-                pullRefreshProbeAllows = false
-                pullRefreshBlockedByNestedScroll = true
                 applyPageModeForUrl(view, url)
                 if (url.startsWith(INTERNAL_ERROR_BASE)) {
                     showingInternalErrorPage = true
-                    if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
                     hideToolbar(false)
                     setProgressSmooth(100, immediate = true)
                     progress.visibility = View.GONE
@@ -1671,7 +1483,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (view === webView) rendererRecoveryAttempts = 0
                 if (url.startsWith(INTERNAL_ERROR_BASE) || showingInternalErrorPage) {
-                    if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
                     setProgressSmooth(100, immediate = true)
                     progress.visibility = View.GONE
                     refreshTitle()
@@ -1688,7 +1499,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 NativeBrowserData.updateTab(this@OrbitBrowserActivity, tabId, currentTitle, currentUrl, incognito)
                 NativeBrowserData.addHistory(this@OrbitBrowserActivity, currentTitle, currentUrl, incognito)
 
-                if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
                 setProgressSmooth(100)
                 progress.postDelayed({ hideProgressIfComplete() }, 520L)
 
@@ -1760,7 +1570,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     setBackgroundColor(pageBg)
                     overScrollMode = View.OVER_SCROLL_NEVER
                 }
-                swipeRefreshLayout.addView(webView, ViewGroup.LayoutParams(-1, -1))
+                root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
                 configureWebView()
                 attachToolbarScrollHandling(webView)
 
@@ -1874,7 +1684,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 setProgressSmooth(newProgress)
                 progress.visibility = View.VISIBLE
                 if (newProgress >= 100) {
-                    swipeRefreshLayout.isRefreshing = false
                     progress.postDelayed({ hideProgressIfComplete() }, 460L)
                 }
             }
@@ -2049,8 +1858,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 customView = view
                 customViewCallback = callback
 
-                swipeRefreshLayout.removeView(webView)
-                root.removeView(swipeRefreshLayout)
+                (webView.parent as? ViewGroup)?.removeView(webView)
                 root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
 
                 appBarContainer.visibility = View.GONE
@@ -2078,8 +1886,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         )
 
         webView.setOnTouchListener { _, event ->
-            // Pull-to-refresh is decided by SwipeRefreshLayout before interception;
-            // this listener only updates touch coordinates and link preconnect.
+            // Preserve touch coordinates for context-menu hit testing and preconnect.
             if (event.actionMasked == MotionEvent.ACTION_DOWN ||
                 event.actionMasked == MotionEvent.ACTION_MOVE
             ) {
@@ -3032,6 +2839,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
 
         if (isExternalEntry) {
+            menuRow("refresh", localizedBrowserText("Recarregar", "Reload")) { reloadCurrentPage() }
             menuRow("open_in_new", localizedBrowserText("Continuar no BrowseIt", "Continue in BrowseIt")) {
                 continueInFullBrowseIt()
             }
@@ -3046,6 +2854,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 showReaderMode()
             }
         } else {
+            menuRow("refresh", localizedBrowserText("Recarregar", "Reload")) { reloadCurrentPage() }
             menuRow("add", menuText("newTab", "New tab")) { handleNativeAction("newTab") }
             menuRow("tabs", menuText("tabs", "Manage tabs")) { handleNativeAction("tabs") }
             if (!incognito) {
@@ -3522,7 +3331,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         showingInternalErrorPage = true
         currentTitle = localizedBrowserText("Falha ao carregar", "Page load failed")
         pageToolbarColor = null
-        if (::swipeRefreshLayout.isInitialized) swipeRefreshLayout.isRefreshing = false
         setProgressSmooth(100, immediate = true)
         progress.visibility = View.GONE
 
@@ -4312,7 +4120,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             else originalUserAgent ?: WebSettings.getDefaultUserAgent(this)
         if (view.settings.userAgentString != wantedAgent) view.settings.userAgentString = wantedAgent
         view.settings.useWideViewPort = true
-        view.settings.loadWithOverviewMode = useDesktop
+        // Keep responsive pages at native mobile scale while fitting older
+        // fixed-width pages instead of leaving oversized navigation chrome.
+        view.settings.loadWithOverviewMode = true
         return useDesktop
     }
 
@@ -5314,10 +5124,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
 
         if (webView.parent == null) {
-            swipeRefreshLayout.addView(webView, ViewGroup.LayoutParams(-1, -1))
-        }
-        if (swipeRefreshLayout.parent == null) {
-            root.addView(swipeRefreshLayout, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
@@ -5492,18 +5299,17 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun showNativeSettingsSheet() {
-        val titles = arrayOf("Bloqueio de anúncios", "Escurecer sites", "Atualizar ao puxar", "Ocultar barra ao deslocar")
-        val keys = arrayOf(PREF_AD_BLOCK, PREF_FORCE_DARK, PREF_BROWSER_PULL_TO_REFRESH, PREF_BROWSER_AUTO_HIDE_TOOLBAR)
+        val titles = arrayOf("Bloqueio de anúncios", "Escurecer sites", "Ocultar barra ao deslocar")
+        val keys = arrayOf(PREF_AD_BLOCK, PREF_FORCE_DARK, PREF_BROWSER_AUTO_HIDE_TOOLBAR)
         val checked = BooleanArray(keys.size) { index ->
-            prefs.getBoolean(keys[index], when (index) { 0, 2, 3 -> true; else -> false })
+            prefs.getBoolean(keys[index], index != 1)
         }
         materialAlertDialogBuilder()
             .setTitle("Definições do BrowseIt")
             .setMultiChoiceItems(titles, checked) { _, which, enabled ->
                 prefs.edit().putBoolean(keys[which], enabled).apply()
                 if (which == 0) adBlockRules.start()
-                if (which == 2) swipeRefreshLayout.isEnabled = enabled && !previewOnly
-                if (which == 3 && !enabled) hideToolbar(false)
+                if (which == 2 && !enabled) hideToolbar(false)
             }
             .setPositiveButton("Concluir", null)
             .setNeutralButton("Limpar dados de navegação") { _, _ ->
@@ -5662,10 +5468,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         geolocationPermissionDialog?.setOnDismissListener(null)
         geolocationPermissionDialog?.dismiss()
         geolocationPermissionDialog = null
-        pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
-        pullRefreshProbeTimeout = null
-        pullRefreshProbePending = false
-        pullRefreshGestureActive = false
         uploadFileCallback?.onReceiveValue(null)
         uploadFileCallback = null
         progressAnimator?.cancel()
