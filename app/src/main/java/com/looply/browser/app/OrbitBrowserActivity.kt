@@ -90,6 +90,13 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.material.snackbar.Snackbar
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDragHandleView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.MaterialShapeDrawable
+import com.google.android.material.shape.ShapeAppearanceModel
+import android.content.res.ColorStateList
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -2507,8 +2514,12 @@ open class OrbitBrowserActivity : AppCompatActivity() {
      * Keeping the handle, top-corner shape, clipping and elevation here avoids
      * subtle visual differences between address, context, reader and preview sheets.
      */
+    /**
+     * Content host for Material 3 modal bottom sheets. The actual surface,
+     * shape, scrim, drag behavior and enter/exit motion are supplied by
+     * BottomSheetDialog; this view only preserves the existing sheet content.
+     */
     private fun createOrbitPaperSheet(
-        surfaceColor: Int,
         horizontalPadding: Int,
         topPadding: Int,
         bottomPadding: Int,
@@ -2518,77 +2529,78 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(horizontalPadding, topPadding, horizontalPadding, bottomPadding)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                val radius = dp(13).toFloat()
-                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-                setColor(surfaceColor)
-            }
-            elevation = dp(16).toFloat()
-            clipToOutline = true
-            val dragHandle = FrameLayout(this@OrbitBrowserActivity).apply {
-                isClickable = true
-                isFocusable = true
+            background = ColorDrawable(Color.TRANSPARENT)
+            clipToPadding = false
+            val dragHandle = BottomSheetDragHandleView(this@OrbitBrowserActivity).apply {
                 contentDescription = localizedBrowserText("Desliza para fechar", "Swipe down to dismiss")
-                addView(View(this@OrbitBrowserActivity).apply {
-                    background = rounded(
-                        if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
-                        99,
-                    )
-                }, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER))
             }
-            addView(dragHandle, LinearLayout.LayoutParams(-1, dp(30)).apply {
+            addView(dragHandle, LinearLayout.LayoutParams(-1, dp(48)).apply {
                 topMargin = handleTopMargin
                 bottomMargin = handleBottomMargin
             })
         }
     }
 
-    private fun attachPaperSheetDragToDismiss(dialog: Dialog, sheet: View) {
-        val handle = (sheet as? ViewGroup)?.getChildAt(0) ?: return
-        var startY = 0f
-        var dragDistance = 0f
-        handle.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startY = event.rawY
-                    dragDistance = 0f
-                    sheet.animate().cancel()
-                    true
+    /** Material 3 dialog and bottom-sheet presentation; existing modal content is retained. */
+    private fun materialAlertThemeOverlay(): Int = when {
+        !dark -> R.style.ThemeOverlay_BrowseIt_MaterialAlertDialog_Light
+        pureBlack -> R.style.ThemeOverlay_BrowseIt_MaterialAlertDialog_Black
+        else -> R.style.ThemeOverlay_BrowseIt_MaterialAlertDialog_Dark
+    }
+
+    private fun materialBottomSheetThemeOverlay(): Int = when {
+        !dark -> R.style.ThemeOverlay_BrowseIt_BottomSheet_Light
+        pureBlack -> R.style.ThemeOverlay_BrowseIt_BottomSheet_Black
+        else -> R.style.ThemeOverlay_BrowseIt_BottomSheet_Dark
+    }
+
+    private fun materialAlertDialogBuilder(): MaterialAlertDialogBuilder =
+        MaterialAlertDialogBuilder(this, materialAlertThemeOverlay())
+
+    private fun showMaterialAlertDialog(
+        dialog: androidx.appcompat.app.AlertDialog,
+    ): androidx.appcompat.app.AlertDialog {
+        dialog.show()
+        applyModalNavigationBar(dialog, browserModalSurface())
+        applyLooplyDialogDim(dialog)
+        return dialog
+    }
+
+    private fun createMaterialBottomSheetDialog(surfaceColor: Int): BottomSheetDialog {
+        return BottomSheetDialog(this, materialBottomSheetThemeOverlay()).apply {
+            setCanceledOnTouchOutside(true)
+            setOnShowListener {
+                val sheet = findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+                sheet?.background = MaterialShapeDrawable(
+                    ShapeAppearanceModel.builder()
+                        .setTopLeftCorner(CornerFamily.ROUNDED, dp(28).toFloat())
+                        .setTopRightCorner(CornerFamily.ROUNDED, dp(28).toFloat())
+                        .build(),
+                ).apply {
+                    fillColor = ColorStateList.valueOf(surfaceColor)
+                    elevation = dp(12).toFloat()
+                    initializeElevationOverlay(this@OrbitBrowserActivity)
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    dragDistance = (event.rawY - startY).coerceAtLeast(0f)
-                    sheet.translationY = dragDistance
-                    true
+                behavior.isDraggable = true
+                behavior.isHideable = true
+                window?.apply {
+                    setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                    addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                    setLayout(
+                        resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
+                        WindowManager.LayoutParams.WRAP_CONTENT,
+                    )
+                    setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                    setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 }
-                MotionEvent.ACTION_UP -> {
-                    view.performClick()
-                    if (dragDistance > dp(84)) {
-                        sheet.animate()
-                            .translationY((resources.displayMetrics.heightPixels * .65f).coerceAtLeast(dp(220).toFloat()))
-                            .alpha(.96f)
-                            .setDuration(170)
-                            .withEndAction { if (dialog.isShowing) dialog.dismiss() }
-                            .start()
-                    } else {
-                        sheet.animate().translationY(0f).setDuration(190)
-                            .setInterpolator(DecelerateInterpolator()).start()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    sheet.animate().translationY(0f).setDuration(170)
-                        .setInterpolator(DecelerateInterpolator()).start()
-                    true
-                }
-                else -> true
+                applyModalNavigationBar(this, surfaceColor)
             }
         }
     }
 
     /**
-     * Native dialog surface drawn with BrowseIt's own spacing, typography,
-     * rounded fields and pill actions. It intentionally avoids MaterialAlertDialog.
+     * Native Material 3 alert dialog wrapper. Existing titles, messages, custom
+     * views and button callbacks are passed through unchanged.
      */
     private inner class OrbitDialogBuilder {
         private var dialogTitle: CharSequence? = null
@@ -2624,36 +2636,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         fun setOnCancelListener(action: (() -> Unit)?): OrbitDialogBuilder = apply { cancelAction = action }
 
         fun create(): Dialog {
-            val dialog = Dialog(this@OrbitBrowserActivity)
-            val surface = browserModalSurface()
-            val card = createOrbitPaperSheet(
-                surfaceColor = surface,
-                horizontalPadding = dp(22),
-                topPadding = dp(20),
-                bottomPadding = dp(18),
-                handleTopMargin = 0,
-                handleBottomMargin = dp(18),
-            )
-
-            dialogTitle?.takeIf { it.isNotBlank() }?.let { heading ->
-                card.addView(TextView(this@OrbitBrowserActivity).apply {
-                    text = heading
-                    setTextColor(primaryText)
-                    textSize = 18f
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                    includeFontPadding = false
-                    maxLines = 2
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-            }
-            dialogMessage?.takeIf { it.isNotBlank() }?.let { message ->
-                card.addView(TextView(this@OrbitBrowserActivity).apply {
-                    text = message
-                    setTextColor(secondaryText)
-                    textSize = 14f
-                    includeFontPadding = false
-                    setLineSpacing(dp(3).toFloat(), 1f)
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-            }
+            val builder = materialAlertDialogBuilder()
+            dialogTitle?.takeIf { it.isNotBlank() }?.let { builder.setTitle(it) }
+            dialogMessage?.takeIf { it.isNotBlank() }?.let { builder.setMessage(it) }
             customContent?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)
                 if (view is ScrollView) {
@@ -2664,81 +2649,23 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                         (resources.displayMetrics.heightPixels * .62f).toInt().coerceAtMost(dp(540)),
                     )
                 }
-                card.addView(view, LinearLayout.LayoutParams(-1, if (view is ScrollView) view.layoutParams.height else -2).apply {
-                    topMargin = if (dialogTitle == null && dialogMessage == null) 0 else dp(2)
-                    bottomMargin = dp(14)
-                })
+                builder.setView(view)
             }
-
-            if (positiveText != null || negativeText != null) {
-                val actions = LinearLayout(this@OrbitBrowserActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                }
-                fun addAction(text: CharSequence, primary: Boolean, which: Int, callback: ((DialogInterface, Int) -> Unit)?) {
-                    val button = TextView(this@OrbitBrowserActivity).apply {
-                        this.text = text
-                        textSize = 14f
-                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        minWidth = dp(76)
-                        setPadding(dp(16), 0, dp(16), 0)
-                        setTextColor(if (primary) Color.WHITE else primaryText)
-                        background = rounded(if (primary) accent else toolbarPillColor(), 99)
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener {
-                            dialog.dismiss()
-                            callback?.invoke(dialog, which)
-                        }
-                    }
-                    actions.addView(button, LinearLayout.LayoutParams(-2, dp(42)).apply {
-                        marginStart = dp(8)
-                    })
-                }
-                negativeText?.let { addAction(it, false, android.app.AlertDialog.BUTTON_NEGATIVE, negativeAction) }
-                positiveText?.let { addAction(it, true, android.app.AlertDialog.BUTTON_POSITIVE, positiveAction) }
-                card.addView(actions, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
+            negativeText?.let { text ->
+                builder.setNegativeButton(text) { dialog, which -> negativeAction?.invoke(dialog, which) }
             }
-
-            dialog.setContentView(card)
-            attachPaperSheetDragToDismiss(dialog, card)
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.setOnCancelListener { cancelAction?.invoke() }
-            dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                val attrs = attributes
-                attrs.dimAmount = .34f
-                attributes = attrs
-                setLayout(
-                    resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                )
-                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                attributes = attributes.apply { y = 0 }
-                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
+            positiveText?.let { text ->
+                builder.setPositiveButton(text) { dialog, which -> positiveAction?.invoke(dialog, which) }
             }
-            return dialog
+            return builder.create().also { dialog ->
+                dialog.setOnCancelListener { cancelAction?.invoke() }
+                applyModalNavigationBar(dialog, browserModalSurface())
+                applyLooplyDialogDim(dialog)
+            }
         }
 
         fun show(): Dialog = create().also { dialog ->
             dialog.show()
-            // Android may recalculate decor/window size when the dialog is attached.
-            // Re-apply the shared Paper-Sheet geometry after show() so the sheet
-            // stays bottom-anchored and full-width on every display density.
-            dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                setLayout(
-                    resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                )
-                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                attributes = attributes.apply { y = 0 }
-                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
             applyModalNavigationBar(dialog, browserModalSurface())
             applyLooplyDialogDim(dialog)
         }
@@ -2764,9 +2691,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private fun orbitDialogBuilder(): OrbitDialogBuilder = OrbitDialogBuilder()
 
     private fun showOrbitBottomSheet(content: View): Dialog {
-        val dialog = Dialog(this)
+        val dialog = createMaterialBottomSheetDialog(pageBg)
         val sheet = createOrbitPaperSheet(
-            surfaceColor = pageBg,
             horizontalPadding = 0,
             topPadding = dp(12),
             bottomPadding = dp(12),
@@ -2777,34 +2703,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         if (content is LinearLayout) content.background = null
         sheet.addView(content, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(sheet)
-        attachPaperSheetDragToDismiss(dialog, sheet)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            val attrs = attributes
-            attrs.dimAmount = .38f
-            attributes = attrs
-            setLayout(
-                resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-                WindowManager.LayoutParams.WRAP_CONTENT,
-            )
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = 0 }
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
-        }
         dialog.show()
-        dialog.window?.setLayout(
-            resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-        )
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = 0 }
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
         applyModalNavigationBar(dialog, pageBg)
         return dialog
     }
@@ -3381,11 +3280,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }.ifBlank { hit.pageUrl }
         if (!isSafeWebUrl(primaryTarget)) return
 
-        val dialog = Dialog(this)
-        val surface = if (!dark) Color.WHITE else if (pureBlack) Color.rgb(18, 18, 18) else Color.rgb(28, 29, 30)
+        val surface = browserModalSurface()
+        val dialog = createMaterialBottomSheetDialog(surface)
         val divider = if (!dark) Color.rgb(232, 234, 237) else Color.rgb(52, 53, 54)
         val card = createOrbitPaperSheet(
-            surfaceColor = surface,
             horizontalPadding = 0,
             topPadding = 0,
             bottomPadding = 0,
@@ -3551,7 +3449,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         actionScroll.addView(actions, android.widget.FrameLayout.LayoutParams(-1, -2))
         card.addView(actionScroll, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(card, ViewGroup.LayoutParams(-1, -2))
-        attachPaperSheetDragToDismiss(dialog, card)
         val dialogWidth = minOf(dp(560), resources.displayMetrics.widthPixels)
         val maxDialogHeight = (resources.displayMetrics.heightPixels * .82f).toInt()
         card.measure(
@@ -3559,20 +3456,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             View.MeasureSpec.makeMeasureSpec(maxDialogHeight, View.MeasureSpec.AT_MOST),
         )
         val dialogHeight = card.measuredHeight.coerceAtLeast(dp(180)).coerceAtMost(maxDialogHeight)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
-            setLayout(dialogWidth, dialogHeight)
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(.46f)
-            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            navigationBarColor = surface
-            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surface
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            attributes = attributes.apply { y = 0 }
-        }
         dialog.show()
         dialog.window?.setLayout(dialogWidth, dialogHeight)
         applyModalNavigationBar(dialog, surface)
@@ -3931,9 +3814,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun showWebContentDialog(target: String, kind: String) {
-        val dialog = Dialog(this)
+        val dialog = createMaterialBottomSheetDialog(pageBg)
         val container = createOrbitPaperSheet(
-            surfaceColor = pageBg,
             horizontalPadding = 0,
             topPadding = 0,
             bottomPadding = 0,
@@ -4024,7 +3906,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         )
         container.addView(preview, LinearLayout.LayoutParams(-1, previewHeight))
         dialog.setContentView(container)
-        attachPaperSheetDragToDismiss(dialog, container)
         dialog.setOnDismissListener {
             previewWebView?.let { view ->
                 runCatching {
@@ -4037,22 +3918,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             }
             previewWebView = null
         }
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
-            setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(.42f)
-            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            navigationBarColor = pageBg
-            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            attributes = attributes.apply { y = 0 }
-        }
         dialog.show()
-        dialog.window?.setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
         applyModalNavigationBar(dialog, pageBg)
 
         val previewBackground = cssColor(pageBg)
@@ -5520,7 +5386,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             "$mode${tab.title.ifBlank { "Nova aba" }}\n${tab.url.ifBlank { "Nova aba" }}"
         }.toMutableList()
         labels.add("+ Nova aba")
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        materialAlertDialogBuilder()
             .setTitle("Abas abertas · ${entries.size}")
             .setItems(labels.toTypedArray()) { dialog, which ->
                 dialog.dismiss()
@@ -5539,13 +5405,14 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Fechar", null)
-            .show()
+            .create()
+            .let(::showMaterialAlertDialog)
     }
 
     private fun showNativeEntriesSheet(bookmarks: Boolean) {
         val entries = if (bookmarks) NativeBrowserData.bookmarks(this) else NativeBrowserData.history(this)
         val labels = entries.map { "${it.title}\n${it.url}" }.toTypedArray()
-        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+        val builder = materialAlertDialogBuilder()
             .setTitle(if (bookmarks) "Favoritos" else "Histórico")
             .setItems(labels) { dialog, which ->
                 dialog.dismiss()
@@ -5558,14 +5425,14 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             showBrowserSnackbar("Histórico limpo")
         }
         if (entries.isEmpty()) builder.setMessage(if (bookmarks) "Ainda não existem favoritos." else "Ainda não existe histórico.")
-        builder.show()
+        builder.create().let(::showMaterialAlertDialog)
     }
 
     private fun showNativeExtensionsSheet() {
         val scripts = NativeBrowserExtensions.list(this)
         val labels = scripts.map { "${it["name"]} · ${if (it["enabled"] == true) "Ativo" else "Desativado"}" }.toMutableList()
         labels.add("+ Instalar UserScript")
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        materialAlertDialogBuilder()
             .setTitle("Extensões e UserScripts")
             .setItems(labels.toTypedArray()) { dialog, which ->
                 dialog.dismiss()
@@ -5575,7 +5442,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     val script = scripts[which]
                     val id = script["id"].toString()
                     val enabled = script["enabled"] == true
-                    androidx.appcompat.app.AlertDialog.Builder(this)
+                    materialAlertDialogBuilder()
                         .setTitle(script["name"].toString())
                         .setItems(arrayOf(if (enabled) "Desativar" else "Ativar", "Remover")) { _, action ->
                             if (action == 0) NativeBrowserExtensions.setEnabled(this, id, !enabled)
@@ -5583,11 +5450,13 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                             webView.reload()
                         }
                         .setNegativeButton("Cancelar", null)
-                        .show()
+                        .create()
+                        .let(::showMaterialAlertDialog)
                 }
             }
             .setNegativeButton("Fechar", null)
-            .show()
+            .create()
+            .let(::showMaterialAlertDialog)
     }
 
     private fun showNativeInstallScriptDialog() {
@@ -5599,7 +5468,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             addView(url, LinearLayout.LayoutParams(-1, dp(48)))
             addView(source, LinearLayout.LayoutParams(-1, dp(150)))
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        materialAlertDialogBuilder()
             .setTitle("Instalar UserScript")
             .setView(layout)
             .setNegativeButton("Cancelar", null)
@@ -5618,7 +5487,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     webView.reload()
                 }.onFailure { showBrowserSnackbar(it.message ?: "Não foi possível instalar o script", true) }
             }
-            .show()
+            .create()
+            .let(::showMaterialAlertDialog)
     }
 
     private fun showNativeSettingsSheet() {
@@ -5627,7 +5497,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val checked = BooleanArray(keys.size) { index ->
             prefs.getBoolean(keys[index], when (index) { 0, 2, 3 -> true; else -> false })
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        materialAlertDialogBuilder()
             .setTitle("Definições do BrowseIt")
             .setMultiChoiceItems(titles, checked) { _, which, enabled ->
                 prefs.edit().putBoolean(keys[which], enabled).apply()
@@ -5644,7 +5514,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 NativeBrowserData.clearHistory(this)
                 showBrowserSnackbar("Dados de navegação removidos")
             }
-            .show()
+            .create()
+            .let(::showMaterialAlertDialog)
     }
 
     private fun openNativeDownloads() {

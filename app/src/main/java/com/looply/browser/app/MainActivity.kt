@@ -1,6 +1,6 @@
 package com.looply.browser.app
 
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Intent
 import android.graphics.Color
@@ -23,12 +23,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.UUID
-import kotlin.math.roundToInt
 
 /** Explore is the actual launch screen of the Kotlin-only BrowseIt browser. */
 class MainActivity : AppCompatActivity() {
@@ -213,11 +213,11 @@ class MainActivity : AppCompatActivity() {
             background = rounded(Color.rgb(40, 40, 40), 27)
             clipToOutline = true
         }
-        val musicArtwork = ImageView(this).apply {
+        val background = ImageView(this).apply {
             setImageResource(R.drawable.explore_music_blur)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
-        card.addView(musicArtwork, FrameLayout.LayoutParams(-1, -1))
+        card.addView(background, FrameLayout.LayoutParams(-1, -1))
         card.addView(View(this).apply { setBackgroundColor(0x55000000) }, FrameLayout.LayoutParams(-1, -1))
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setHintTextColor(textSecondary)
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = materialAlertDialogBuilder()
             .setTitle("Pesquisar")
             .setView(field)
             .setNegativeButton("Cancelar", null)
@@ -422,10 +422,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+        applyExploreModalColors(dialog)
     }
 
     private fun showProfileMenu() {
-        AlertDialog.Builder(this)
+        showExploreMaterialAlert(
+            materialAlertDialogBuilder()
             .setItems(arrayOf("Definições do browser", "Histórico", "Favoritos", "Extensões")) { _, which ->
                 when (which) {
                     0 -> openBrowserTools("settings")
@@ -433,8 +435,28 @@ class MainActivity : AppCompatActivity() {
                     2 -> openBrowserList(true)
                     3 -> openBrowserTools("extensions")
                 }
+            },
+        )
+    }
+
+    private fun materialAlertDialogBuilder(): MaterialAlertDialogBuilder =
+        MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_BrowseIt_MaterialAlertDialog_Black)
+
+    private fun applyExploreModalColors(dialog: AlertDialog) {
+        dialog.window?.let { window ->
+            window.navigationBarColor = Color.rgb(18, 18, 18)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
             }
-            .show()
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
+        }
+    }
+
+    private fun showExploreMaterialAlert(builder: MaterialAlertDialogBuilder): AlertDialog {
+        val dialog = builder.create()
+        dialog.show()
+        applyExploreModalColors(dialog)
+        return dialog
     }
 
     private fun openBrowserTools(action: String) {

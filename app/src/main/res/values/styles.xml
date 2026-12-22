@@ -1,5 +1,9 @@
 <resources>
-    <style name="Theme.BrowseIt" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <style name="Theme.BrowseIt" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#246BFD</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#246BFD</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
         <item name="colorAccent">#FFFFFF</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#000000</item>
@@ -10,10 +14,122 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.BrowseIt.MaterialAlertDialog.Dark</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.BrowseIt.BottomSheet.Dark</item>
     </style>
 
-    <style name="LooplyPaperSheetWindowAnimation">
-        <item name="android:windowEnterAnimation">@android:anim/slide_in_left</item>
-        <item name="android:windowExitAnimation">@android:anim/fade_out</item>
+    <!-- Material 3 alert dialogs. Each overlay matches Orbit's live browser theme. -->
+    <style name="ThemeOverlay.BrowseIt.MaterialAlertDialog.Light" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">#1A73E8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#1A73E8</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceDim">#FFFFFF</item>
+        <item name="colorSurfaceBright">#FFFFFF</item>
+        <item name="colorSurfaceContainerLowest">#FFFFFF</item>
+        <item name="colorSurfaceContainerLow">#FFFFFF</item>
+        <item name="colorSurfaceContainer">#FFFFFF</item>
+        <item name="colorSurfaceContainerHigh">#FFFFFF</item>
+        <item name="colorSurfaceContainerHighest">#FFFFFF</item>
+        <item name="colorOnSurface">#202124</item>
+        <item name="colorSurfaceVariant">#F1F3F4</item>
+        <item name="colorOnSurfaceVariant">#5F6368</item>
+        <item name="colorOutline">#DADCE0</item>
+    </style>
+    <style name="ThemeOverlay.BrowseIt.MaterialAlertDialog.Dark" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">#0095F6</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#0095F6</item>
+        <item name="colorSurface">#1C1D1E</item>
+        <item name="colorSurfaceDim">#1C1D1E</item>
+        <item name="colorSurfaceBright">#1C1D1E</item>
+        <item name="colorSurfaceContainerLowest">#1C1D1E</item>
+        <item name="colorSurfaceContainerLow">#1C1D1E</item>
+        <item name="colorSurfaceContainer">#1C1D1E</item>
+        <item name="colorSurfaceContainerHigh">#1C1D1E</item>
+        <item name="colorSurfaceContainerHighest">#1C1D1E</item>
+        <item name="colorOnSurface">#F5F5F5</item>
+        <item name="colorSurfaceVariant">#2B2D30</item>
+        <item name="colorOnSurfaceVariant">#A8A8A8</item>
+        <item name="colorOutline">#3A3B3D</item>
+    </style>
+    <style name="ThemeOverlay.BrowseIt.MaterialAlertDialog.Black" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">#0095F6</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#0095F6</item>
+        <item name="colorSurface">#121212</item>
+        <item name="colorSurfaceDim">#121212</item>
+        <item name="colorSurfaceBright">#121212</item>
+        <item name="colorSurfaceContainerLowest">#121212</item>
+        <item name="colorSurfaceContainerLow">#121212</item>
+        <item name="colorSurfaceContainer">#121212</item>
+        <item name="colorSurfaceContainerHigh">#121212</item>
+        <item name="colorSurfaceContainerHighest">#121212</item>
+        <item name="colorOnSurface">#F5F5F5</item>
+        <item name="colorSurfaceVariant">#1C1C1C</item>
+        <item name="colorOnSurfaceVariant">#A8A8A8</item>
+        <item name="colorOutline">#383838</item>
+    </style>
+
+    <!-- Material 3 modal bottom sheets. Native BottomSheetDialog owns motion and drag behavior. -->
+    <style name="Widget.BrowseIt.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">?attr/colorSurface</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.BrowseIt.BottomSheet</item>
+    </style>
+    <style name="ShapeAppearance.BrowseIt.BottomSheet" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+
+    <style name="ThemeOverlay.BrowseIt.BottomSheet.Light" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorPrimary">#1A73E8</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#1A73E8</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceDim">#FFFFFF</item>
+        <item name="colorSurfaceBright">#FFFFFF</item>
+        <item name="colorSurfaceContainerLowest">#FFFFFF</item>
+        <item name="colorSurfaceContainerLow">#FFFFFF</item>
+        <item name="colorSurfaceContainer">#FFFFFF</item>
+        <item name="colorSurfaceContainerHigh">#FFFFFF</item>
+        <item name="colorSurfaceContainerHighest">#FFFFFF</item>
+        <item name="colorOnSurface">#202124</item>
+        <item name="colorSurfaceVariant">#F1F3F4</item>
+        <item name="colorOnSurfaceVariant">#5F6368</item>
+        <item name="bottomSheetStyle">@style/Widget.BrowseIt.BottomSheet</item>
+    </style>
+    <style name="ThemeOverlay.BrowseIt.BottomSheet.Dark" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorPrimary">#0095F6</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#0095F6</item>
+        <item name="colorSurface">#1C1D1E</item>
+        <item name="colorSurfaceDim">#1C1D1E</item>
+        <item name="colorSurfaceBright">#1C1D1E</item>
+        <item name="colorSurfaceContainerLowest">#1C1D1E</item>
+        <item name="colorSurfaceContainerLow">#1C1D1E</item>
+        <item name="colorSurfaceContainer">#1C1D1E</item>
+        <item name="colorSurfaceContainerHigh">#1C1D1E</item>
+        <item name="colorSurfaceContainerHighest">#1C1D1E</item>
+        <item name="colorOnSurface">#F5F5F5</item>
+        <item name="colorSurfaceVariant">#2B2D30</item>
+        <item name="colorOnSurfaceVariant">#A8A8A8</item>
+        <item name="bottomSheetStyle">@style/Widget.BrowseIt.BottomSheet</item>
+    </style>
+    <style name="ThemeOverlay.BrowseIt.BottomSheet.Black" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorPrimary">#0095F6</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#0095F6</item>
+        <item name="colorSurface">#121212</item>
+        <item name="colorSurfaceDim">#121212</item>
+        <item name="colorSurfaceBright">#121212</item>
+        <item name="colorSurfaceContainerLowest">#121212</item>
+        <item name="colorSurfaceContainerLow">#121212</item>
+        <item name="colorSurfaceContainer">#121212</item>
+        <item name="colorSurfaceContainerHigh">#121212</item>
+        <item name="colorSurfaceContainerHighest">#121212</item>
+        <item name="colorOnSurface">#F5F5F5</item>
+        <item name="colorSurfaceVariant">#1C1C1C</item>
+        <item name="colorOnSurfaceVariant">#A8A8A8</item>
+        <item name="bottomSheetStyle">@style/Widget.BrowseIt.BottomSheet</item>
     </style>
 </resources>
