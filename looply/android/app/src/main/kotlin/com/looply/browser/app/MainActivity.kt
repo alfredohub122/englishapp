@@ -75,6 +75,9 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.PopupMenu
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.button.MaterialButton
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
@@ -1184,7 +1187,7 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
-    /** Permissões solicitadas por páginas Web usam a superfície Paper-Sheet do browser. */
+    /** Permissões Web são apresentadas num BottomSheetDialog Material 3 nativo. */
     private fun showNativePermissionSheet(
         title: String,
         message: String,
@@ -1195,24 +1198,18 @@ class MainActivity : FlutterFragmentActivity() {
         onDismiss: () -> Unit,
     ) {
         val dark = isAppDarkTheme()
+        val pureBlack = isAppPureBlackTheme()
         val surfaceColor = when {
             !dark -> Color.WHITE
-            isAppPureBlackTheme() -> Color.rgb(25, 25, 25)
-            else -> Color.rgb(43, 45, 48)
+            pureBlack -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
         }
-        val textColor = if (dark) Color.rgb(230, 230, 232) else Color.rgb(32, 33, 36)
-        val mutedColor = if (dark) Color.rgb(178, 180, 184) else Color.rgb(95, 99, 104)
-        val accentColor = if (dark) Color.rgb(138, 180, 248) else Color.rgb(26, 115, 232)
-        val themedContext = ContextThemeWrapper(
-            this,
-            if (dark) R.style.LooplyDialog_Dark else R.style.LooplyDialog_Light,
-        )
+        val textColor = if (dark) Color.rgb(245, 245, 245) else Color.rgb(32, 33, 36)
+        val mutedColor = if (dark) Color.rgb(180, 183, 188) else Color.rgb(95, 99, 104)
+        val accentColor = if (dark) Color.rgb(0, 149, 246) else Color.rgb(26, 115, 232)
+        val themedContext = ContextThemeWrapper(this, nativeModalBaseTheme(dark, pureBlack))
+        val sheetTheme = nativeModalBottomSheetTheme(dark, pureBlack)
         val dialogView = LayoutInflater.from(themedContext).inflate(R.layout.dialog_native, null, false)
-        dialogView.findViewById<View>(R.id.dialog_handle).background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpToPx(2).toFloat()
-            setColor(Color.argb(105, Color.red(mutedColor), Color.green(mutedColor), Color.blue(mutedColor)))
-        }
         dialogView.findViewById<TextView>(R.id.dialog_title).apply {
             text = title
             setTextColor(textColor)
@@ -1222,14 +1219,10 @@ class MainActivity : FlutterFragmentActivity() {
             setTextColor(mutedColor)
         }
         dialogView.findViewById<TextView>(R.id.dialog_secondary_message).visibility = View.GONE
-        dialogView.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            val radius = dpToPx(16).toFloat()
-            setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-            setColor(surfaceColor)
-        }
+        // The sheet container itself supplies the M3 surface and top-corner shape.
+        dialogView.background = ColorDrawable(Color.TRANSPARENT)
 
-        val dialog = Dialog(themedContext).apply {
+        val dialog = BottomSheetDialog(themedContext, sheetTheme).apply {
             setContentView(dialogView)
             setCancelable(true)
             setCanceledOnTouchOutside(true)
@@ -1242,23 +1235,25 @@ class MainActivity : FlutterFragmentActivity() {
             dialog.dismiss()
         }
         val actions = dialogView.findViewById<LinearLayout>(R.id.dialog_actions)
-        fun makeAction(label: String, primary: Boolean, callback: () -> Unit): Button = Button(themedContext).apply {
-            text = label
-            isAllCaps = false
-            textSize = 14f
-            minWidth = 0
-            minimumWidth = dpToPx(52)
-            minHeight = 0
-            minimumHeight = dpToPx(44)
-            setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpToPx(22).toFloat()
-                setColor(if (primary) accentColor else Color.TRANSPARENT)
+        fun makeAction(label: String, primary: Boolean, callback: () -> Unit): MaterialButton =
+            MaterialButton(themedContext).apply {
+                text = label
+                isAllCaps = false
+                textSize = 14f
+                minWidth = 0
+                minimumWidth = dpToPx(52)
+                minHeight = 0
+                minimumHeight = dpToPx(44)
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dpToPx(22)
+                setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
+                backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    if (primary) accentColor else Color.TRANSPARENT,
+                )
+                setTextColor(if (primary) Color.WHITE else mutedColor)
+                setOnClickListener { resolve(callback) }
             }
-            setTextColor(if (primary) Color.WHITE else mutedColor)
-            setOnClickListener { resolve(callback) }
-        }
         actions.addView(makeAction(negativeLabel, false, onNegative), LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply { marginStart = dpToPx(6) })
@@ -1270,29 +1265,45 @@ class MainActivity : FlutterFragmentActivity() {
             if (!resolved) { resolved = true; onDismiss() }
             window.decorView.post { applyWindowTheme(readSavedThemeMode(), readSavedPureBlack()) }
         }
+        prepareNativeM3BottomSheet(dialog, dark, surfaceColor)
         try {
-            dialog.window?.setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
             dialog.show()
-            dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            dialog.window?.let { dialogWindow ->
-                dialogWindow.statusBarColor = if (dark) Color.rgb(18, 19, 21) else Color.rgb(205, 207, 211)
-                dialogWindow.navigationBarColor = surfaceColor
-                val attributes = dialogWindow.attributes
-                attributes.dimAmount = .38f
-                dialogWindow.attributes = attributes
-                dialogWindow.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                dialogWindow.setLayout(minOf(dpToPx(560), resources.displayMetrics.widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT)
-                dialogWindow.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    dialogWindow.insetsController?.setSystemBarsAppearance(
-                        if (dark) 0 else android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                    )
-                }
-            }
         } catch (_: RuntimeException) {
             if (!resolved) { resolved = true; onDismiss() }
+        }
+    }
+
+    private fun nativeModalBaseTheme(dark: Boolean, pureBlack: Boolean): Int = when {
+        !dark -> R.style.LooplyModalTheme_Light
+        pureBlack -> R.style.LooplyModalTheme_Amoled
+        else -> R.style.LooplyModalTheme_Dark
+    }
+
+    private fun nativeModalBottomSheetTheme(dark: Boolean, pureBlack: Boolean): Int = when {
+        !dark -> R.style.LooplyBottomSheetDialog_Light
+        pureBlack -> R.style.LooplyBottomSheetDialog_Amoled
+        else -> R.style.LooplyBottomSheetDialog_Dark
+    }
+
+    private fun prepareNativeM3BottomSheet(
+        dialog: BottomSheetDialog,
+        dark: Boolean,
+        surfaceColor: Int,
+    ) {
+        dialog.behavior.apply {
+            isFitToContents = true
+            skipCollapsed = true
+            isDraggable = true
+        }
+        dialog.setOnShowListener {
+            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            dialog.window?.apply {
+                setLayout(minOf(dpToPx(560), resources.displayMetrics.widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT)
+                navigationBarColor = surfaceColor
+                if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surfaceColor
+                if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+                WindowInsetsControllerCompat(this, decorView).isAppearanceLightNavigationBars = !dark
+            }
         }
     }
 
@@ -2355,7 +2366,7 @@ class MainActivity : FlutterFragmentActivity() {
         result.success(accepted)
     }
 
-    /** Mostra um diálogo Android real, mantendo o conteúdo de texto em Views nativas. */
+    /** Mostra um BottomSheetDialog Material 3 sem alterar texto nem valores do canal. */
     private fun showNativeDialog(call: MethodCall, result: MethodChannel.Result) {
         val title = call.argument<String>("title")
         val message = call.argument<String>("message")
@@ -2368,25 +2379,18 @@ class MainActivity : FlutterFragmentActivity() {
         val secondaryMessage = call.argument<String>("secondaryMessage")
         val barrierDismissible = call.argument<Boolean>("barrierDismissible") ?: true
         val dark = isAppDarkTheme()
-        val backgroundColor = when {
+        val pureBlack = isAppPureBlackTheme()
+        val surfaceColor = when {
             !dark -> Color.WHITE
-            isAppPureBlackTheme() -> Color.rgb(25, 25, 25)
-            else -> Color.rgb(43, 45, 48)
+            pureBlack -> Color.rgb(18, 18, 18)
+            else -> Color.rgb(28, 29, 30)
         }
-        val textColor = if (dark) Color.rgb(230, 230, 232) else Color.rgb(32, 33, 36)
-        val mutedColor = if (dark) Color.rgb(178, 180, 184) else Color.rgb(95, 99, 104)
-        val accentColor = if (dark) Color.rgb(138, 180, 248) else Color.rgb(26, 115, 232)
+        val textColor = if (dark) Color.rgb(245, 245, 245) else Color.rgb(32, 33, 36)
+        val mutedColor = if (dark) Color.rgb(180, 183, 188) else Color.rgb(95, 99, 104)
+        val accentColor = if (dark) Color.rgb(0, 149, 246) else Color.rgb(26, 115, 232)
         val destructiveColor = Color.rgb(255, 69, 58)
-        val themedContext = ContextThemeWrapper(
-            this,
-            if (dark) R.style.LooplyDialog_Dark else R.style.LooplyDialog_Light,
-        )
+        val themedContext = ContextThemeWrapper(this, nativeModalBaseTheme(dark, pureBlack))
         val dialogView = LayoutInflater.from(themedContext).inflate(R.layout.dialog_native, null, false)
-        dialogView.findViewById<View>(R.id.dialog_handle).background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpToPx(2).toFloat()
-            setColor(Color.argb(105, Color.red(mutedColor), Color.green(mutedColor), Color.blue(mutedColor)))
-        }
         val titleView = dialogView.findViewById<TextView>(R.id.dialog_title)
         val messageView = dialogView.findViewById<TextView>(R.id.dialog_message)
         val secondaryView = dialogView.findViewById<TextView>(R.id.dialog_secondary_message)
@@ -2397,8 +2401,6 @@ class MainActivity : FlutterFragmentActivity() {
         messageView.text = message
         messageView.setTextColor(mutedColor)
         if (!secondaryMessage.isNullOrBlank()) {
-            // No diálogo de informação do site, a primeira linha é o nome/título
-            // e a segunda é o endereço, com peso e contraste secundário.
             messageView.setTextColor(textColor)
             messageView.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             secondaryView.text = secondaryMessage
@@ -2407,25 +2409,13 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             secondaryView.visibility = View.GONE
         }
+        dialogView.background = ColorDrawable(Color.TRANSPARENT)
 
-        dialogView.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setCornerRadii(floatArrayOf(
-                dpToPx(16).toFloat(), dpToPx(16).toFloat(),
-                dpToPx(16).toFloat(), dpToPx(16).toFloat(),
-                0f, 0f, 0f, 0f,
-            ))
-            setColor(backgroundColor)
-        }
-
-        // Diálogo nativo no mesmo formato paper-sheet dos modals Flutter:
-        // superfície opaca, largura total e ancoragem inferior.
-        val dialog = Dialog(themedContext).apply {
+        val dialog = BottomSheetDialog(themedContext, nativeModalBottomSheetTheme(dark, pureBlack)).apply {
             setContentView(dialogView)
             setCancelable(barrierDismissible)
             setCanceledOnTouchOutside(barrierDismissible)
         }
-
         var completed = false
         fun finish(value: Any?) {
             if (completed) return
@@ -2438,7 +2428,7 @@ class MainActivity : FlutterFragmentActivity() {
             val value = action["value"]
             val isPrimary = action["isPrimary"] as? Boolean ?: false
             val isDestructive = action["isDestructive"] as? Boolean ?: false
-            val button = Button(themedContext).apply {
+            val button = MaterialButton(themedContext).apply {
                 text = label
                 isAllCaps = false
                 textSize = 14f
@@ -2446,25 +2436,20 @@ class MainActivity : FlutterFragmentActivity() {
                 minimumWidth = dpToPx(52)
                 minHeight = 0
                 minimumHeight = dpToPx(44)
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dpToPx(22)
                 setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
-                when {
-                    isPrimary -> {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.RECTANGLE
-                            cornerRadius = dpToPx(22).toFloat()
-                            setColor(accentColor)
-                        }
-                        setTextColor(Color.WHITE)
-                    }
-                    else -> {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.RECTANGLE
-                            cornerRadius = dpToPx(22).toFloat()
-                            setColor(Color.TRANSPARENT)
-                        }
-                        setTextColor(if (isDestructive) destructiveColor else accentColor)
-                    }
-                }
+                backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    if (isPrimary) accentColor else Color.TRANSPARENT,
+                )
+                setTextColor(
+                    when {
+                        isPrimary -> Color.WHITE
+                        isDestructive -> destructiveColor
+                        else -> accentColor
+                    },
+                )
                 setOnClickListener {
                     finish(value)
                     dialog.dismiss()
@@ -2473,9 +2458,7 @@ class MainActivity : FlutterFragmentActivity() {
             actionsContainer.addView(button, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                marginStart = dpToPx(6)
-            })
+            ).apply { marginStart = dpToPx(6) })
         }
 
         dialog.setOnDismissListener {
@@ -2483,35 +2466,10 @@ class MainActivity : FlutterFragmentActivity() {
             window.decorView.post { applyWindowTheme(readSavedThemeMode(), readSavedPureBlack()) }
         }
         dialog.setOnCancelListener { finish(null) }
+        prepareNativeM3BottomSheet(dialog, dark, surfaceColor)
         try {
-            dialog.window?.setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
             dialog.show()
-            dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            dialog.window?.let { dialogWindow ->
-                val dimmedBar = if (dark) Color.rgb(18, 19, 21) else Color.rgb(205, 207, 211)
-                dialogWindow.statusBarColor = dimmedBar
-                dialogWindow.navigationBarColor = backgroundColor
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    dialogWindow.insetsController?.setSystemBarsAppearance(
-                        if (dark) 0 else android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    dialogWindow.decorView.systemUiVisibility = if (dark) 0 else
-                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                }
-            }
-            dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            dialog.window?.let { dialogWindow ->
-                val attributes = dialogWindow.attributes
-                attributes.dimAmount = .34f
-                dialogWindow.attributes = attributes
-            }
-            dialog.window?.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            dialog.window?.setLayout(minOf(dpToPx(560), resources.displayMetrics.widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT)
-            dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        } catch (error: RuntimeException) {
+        } catch (_: RuntimeException) {
             finish(null)
         }
     }

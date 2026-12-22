@@ -89,6 +89,10 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.bottomsheet.BottomSheetDragHandleView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -352,18 +356,87 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             })();
         """
 
-        // Mobile pages keep the publisher's own viewport declaration. If a
-        // site omitted it, add the standard device-width viewport so local
-        // development servers and responsive SPAs do not render at 980px.
+        // Run before page layout. Orbit already reserves Android system-bar
+        // insets in its native root, so edge-to-edge viewport-fit would add the
+        // bottom inset a second time to sites' fixed bottom navigation bars.
+        private const val MOBILE_VIEWPORT_DOCUMENT_START_SCRIPT = """
+            (() => {
+              try {
+                if (window.top !== window) return;
+                if (window.__browseItViewportSafeAreaObserver) return;
+                const sanitize = () => {
+                  document.querySelectorAll('meta').forEach(meta => {
+                    if (String(meta.name || '').toLowerCase() !== 'viewport') return;
+                    const original = meta.getAttribute('content') || '';
+                    const normalized = original.split(',')
+                      .map(part => part.trim())
+                      .filter(part => !/^viewport-fit\s*=/i.test(part))
+                      .join(', ');
+                    if (normalized !== original) meta.setAttribute('content', normalized);
+                  });
+                };
+                const observer = new MutationObserver(sanitize);
+                observer.observe(document, {
+                  childList: true,
+                  subtree: true,
+                  attributes: true,
+                  attributeFilter: ['name', 'content']
+                });
+                window.__browseItViewportSafeAreaObserver = observer;
+                sanitize();
+              } catch (_) {}
+            })();
+        """
+
+        // Mobile pages keep the publisher's own viewport width and zoom. Only
+        // viewport-fit is removed because Orbit applies system-bar insets itself.
         private const val MOBILE_VIEWPORT_SCRIPT = """
             (() => {
               try {
-                const viewport = document.querySelector('meta[name="viewport"]');
-                if (!viewport) {
-                  const tag = document.createElement('meta');
-                  tag.name = 'viewport';
-                  tag.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
-                  (document.head || document.documentElement).appendChild(tag);
+                const sanitizeViewport = () => {
+                  const metas = document.querySelectorAll('meta[name="viewport" i]');
+                  if (!metas.length) {
+                    const tag = document.createElement('meta');
+                    tag.name = 'viewport';
+                    tag.content = 'width=device-width, initial-scale=1';
+                    (document.head || document.documentElement).appendChild(tag);
+                    return;
+                  }
+                  metas.forEach(meta => {
+                    const original = meta.getAttribute('content') || '';
+                    // Orbit is inset-aware rather than edge-to-edge. Removing
+                    // only viewport-fit prevents pages from adding the system
+                    // navigation inset a second time to fixed bottom bars.
+                    const normalized = original
+                      .split(',')
+                      .map(part => part.trim())
+                      .filter(part => !/^viewport-fit\s*=/i.test(part))
+                      .join(', ');
+                    if (normalized !== original) meta.setAttribute('content', normalized);
+                  });
+                };
+
+                sanitizeViewport();
+                if (!window.__browseItViewportSafeAreaObserver) {
+                  const observer = new MutationObserver(() => sanitizeViewport());
+                  const startObserver = () => {
+                    const target = document.head || document.documentElement;
+                    if (!target) return false;
+                    observer.observe(target, {
+                      childList: true,
+                      subtree: true,
+                      attributes: true,
+                      attributeFilter: ['name', 'content']
+                    });
+                    window.__browseItViewportSafeAreaObserver = observer;
+                    return true;
+                  };
+                  if (!startObserver()) {
+                    const rootObserver = new MutationObserver(() => {
+                      if (startObserver()) rootObserver.disconnect();
+                    });
+                    rootObserver.observe(document, { childList: true, subtree: true });
+                  }
                 }
                 document.documentElement.style.minWidth = '';
                 if (document.body) document.body.style.minWidth = '';
@@ -466,6 +539,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var webView: WebView
     private val extensionScriptHandlers = mutableListOf<ScriptHandler>()
+    private var mobileViewportScriptHandler: ScriptHandler? = null
     private var fallbackExtensionInjections: List<String> = emptyList()
     private lateinit var homeButtonIcon: TextView
     private lateinit var findBar: LinearLayout
@@ -524,6 +598,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     @Volatile private var pullRefreshCanStart = false
     private var pullRefreshGestureActive = false
     private var pullRefreshGestureHorizontal = false
+    // Once a gesture has moved upward as a normal page scroll, it can never
+    // turn into a refresh by reversing direction before the finger is lifted.
+    private var pullRefreshGestureVerticalScroll = false
     // If the DOM hit-test has not completed before the finger starts moving,
     // keep this gesture protected. This prevents SwipeRefreshLayout from
     // taking over a nested carousel/list halfway through the gesture.
@@ -1119,11 +1196,17 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }.apply {
             setColorSchemeColors(accent)
             setProgressBackgroundColorSchemeColor(toolbarPillColor())
+            // A longer pull distance reduces accidental refresh while the user
+            // is simply scrolling a page or interacting with a nested surface.
+            setDistanceToTriggerSync(dp(112))
+            setSlingshotDistance(dp(124))
             setOnChildScrollUpCallback { _, _ ->
                 !prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true) ||
                     !pullRefreshCanStart ||
                     pullRefreshProbePending ||
+                    !pullRefreshProbeAllows ||
                     pullRefreshBlockedByNestedScroll ||
+                    !::webView.isInitialized ||
                     webView.canScrollVertically(-1) ||
                     webView.scrollY > dp(1)
             }
@@ -1134,12 +1217,12 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 pullRefreshProbePending = false
                 pullRefreshProbeAllows = false
                 pullRefreshBlockedByNestedScroll = true
-                if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)) {
+                val stillAtDocumentTop = ::webView.isInitialized &&
+                    !webView.canScrollVertically(-1) && webView.scrollY <= dp(1)
+                if (!prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true) || !stillAtDocumentTop) {
                     isRefreshing = false
-                } else if (::webView.isInitialized) {
-                    reloadCurrentPage()
                 } else {
-                    isRefreshing = false
+                    reloadCurrentPage()
                 }
             }
             addView(webView, ViewGroup.LayoutParams(-1, -1))
@@ -1327,6 +1410,21 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
     }
 
+    /** Keeps mobile pages inside the non-edge-to-edge WebView viewport. */
+    private fun updateMobileViewportCompatibility() {
+        mobileViewportScriptHandler?.let { handler -> runCatching { handler.remove() } }
+        mobileViewportScriptHandler = null
+        if (desktopMode || previewOnly || !::webView.isInitialized) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        mobileViewportScriptHandler = runCatching {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                MOBILE_VIEWPORT_DOCUMENT_START_SCRIPT,
+                setOf("*"),
+            )
+        }.getOrNull()
+    }
+
     /**
      * Track the DOM element that owns the current pointer gesture.  This is
      * called from the single WebView touch listener (the previous version
@@ -1353,16 +1451,24 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }
 
         fun refreshEligibility(x: Float, y: Float) {
+            val dx = abs(x - pullRefreshGestureStartX)
+            val dy = y - pullRefreshGestureStartY
+            val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
+
+            // A swipe that has already travelled upward is a page-scroll
+            // gesture. Never reinterpret its return movement as pull-to-refresh.
+            if (dy <= -touchSlop && abs(dy) > dx * .85f) {
+                pullRefreshGestureVerticalScroll = true
+            }
+
             if (!pullRefreshGestureActive || pullRefreshGestureHorizontal ||
-                pullRefreshProbePending || !pullRefreshProbeAllows) {
+                pullRefreshGestureVerticalScroll || pullRefreshProbePending || !pullRefreshProbeAllows) {
                 pullRefreshCanStart = false
                 pullRefreshBlockedByNestedScroll = true
                 return
             }
-            val dx = abs(x - pullRefreshGestureStartX)
-            val dy = y - pullRefreshGestureStartY
-            val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-            val deliberateDownwardPull = dy > touchSlop && dy > dx * 1.18f
+            val deliberatePullDistance = maxOf(dp(48).toFloat(), touchSlop * 2.2f)
+            val deliberateDownwardPull = dy >= deliberatePullDistance && dy > dx * 1.45f
             val pageIsAtTop = !view.canScrollVertically(-1) && view.scrollY <= dp(1)
             pullRefreshCanStart = deliberateDownwardPull && pageIsAtTop
             pullRefreshBlockedByNestedScroll = !pullRefreshCanStart
@@ -1374,6 +1480,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 val gestureId = pullRefreshGestureId
                 pullRefreshGestureActive = true
                 pullRefreshGestureHorizontal = false
+                pullRefreshGestureVerticalScroll = false
                 pullRefreshGestureStartX = event.x
                 pullRefreshGestureStartY = event.y
                 pullRefreshProbePending = true
@@ -1401,6 +1508,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 val script = """(() => {
                   try {
                     let node = document.elementFromPoint($cssX, $cssY);
+                    const root = document.scrollingElement || document.documentElement;
+                    const pageOffset = window.pageYOffset || (root && root.scrollTop) || (document.body && document.body.scrollTop) || 0;
+                    if (pageOffset > 1) return true;
                     const nestedSurface = 'iframe,frame,input,textarea,select,button,[contenteditable="true"],[role="slider"],input[type="range"],[aria-roledescription="carousel"],[data-horizontal-scroll],[data-scroll-container],.swiper,.swiper-container,.slick-slider,.slick-list,.owl-carousel,.splide,.splide__track,.glide,.embla,.flickity-viewport,.carousel,.slider,.horizontal-scroll,.overflow-auto,.overflow-y-auto,.overflow-x-auto';
                     while (node && node !== document.documentElement) {
                       if (node.matches && node.matches(nestedSurface)) return true;
@@ -1411,16 +1521,16 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                       const horizontalScroller = overflowX && node.scrollWidth > node.clientWidth + 2;
                       const touchAction = style.touchAction || '';
                       const scrollSnap = style.scrollSnapType && style.scrollSnapType !== 'none';
+                      const fixedSurface = style.position === 'fixed' || style.position === 'sticky';
                       const gestureSurface = /(^|\s)(pan-x|none)(\s|$)/.test(touchAction) || !!scrollSnap;
-                      if (verticalScroller || horizontalScroller || gestureSurface) return true;
+                      if (verticalScroller || horizontalScroller || gestureSurface || fixedSurface) return true;
                       if (node.parentElement) node = node.parentElement;
                       else {
                         const tree = node.getRootNode && node.getRootNode();
                         node = tree && tree.host ? tree.host : null;
                       }
                     }
-                    const root = document.scrollingElement || document.documentElement;
-                    return !!((root && root.scrollTop > 1) || (document.body && document.body.scrollTop > 1));
+                    return false;
                   } catch (_) { return true; }
                 })()"""
                 runCatching {
@@ -1447,13 +1557,23 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                     val dx = abs(event.x - pullRefreshGestureStartX)
                     val dy = abs(event.y - pullRefreshGestureStartY)
                     val touchSlop = maxOf(dp(8).toFloat(), android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-                    if (!pullRefreshGestureHorizontal && dx > touchSlop && dx > dy * .82f) {
+                    if (!pullRefreshGestureHorizontal && dx > touchSlop && dx > dy * .85f) {
                         // Horizontal galleries, carousels and tab rails always
                         // keep their gesture; the parent may not intercept it.
                         pullRefreshGestureHorizontal = true
                         pullRefreshCanStart = false
                         pullRefreshBlockedByNestedScroll = true
+                        swipeRefreshLayout.requestDisallowInterceptTouchEvent(true)
                     } else {
+                        // Lock upward page scrolling even while the async DOM
+                        // hit-test is pending. A later downward reversal cannot
+                        // be mistaken for a refresh gesture.
+                        val signedDy = event.y - pullRefreshGestureStartY
+                        if (signedDy < -touchSlop && abs(signedDy) > dx * .85f) {
+                            pullRefreshGestureVerticalScroll = true
+                            pullRefreshCanStart = false
+                            pullRefreshBlockedByNestedScroll = true
+                        }
                         refreshEligibility(event.x, event.y)
                     }
                 }
@@ -1462,6 +1582,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // Multi-touch gestures (pinch/zoom) must never become a refresh.
                 pullRefreshGestureHorizontal = true
+                pullRefreshGestureVerticalScroll = true
                 pullRefreshCanStart = false
                 pullRefreshBlockedByNestedScroll = true
             }
@@ -1473,6 +1594,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 pullRefreshCanStart = false
                 pullRefreshBlockedByNestedScroll = false
                 pullRefreshGestureHorizontal = false
+                pullRefreshGestureVerticalScroll = false
                 pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
                 pullRefreshProbeTimeout = null
             }
@@ -1590,7 +1712,10 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         settings.databaseEnabled = !incognito
         settings.loadsImagesAutomatically = imagesEnabled
         settings.blockNetworkImage = false
-        settings.loadWithOverviewMode = false
+        // Match Chrome's mobile viewport sizing. Overview mode prevents pages
+        // that omit/undervalue their viewport width from scaling fixed headers
+        // and bottom navigation surfaces beyond the visible device viewport.
+        settings.loadWithOverviewMode = !desktopMode
         settings.useWideViewPort = true
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
@@ -1645,6 +1770,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         originalUserAgent = settings.userAgentString
         applyPageModeForUrl(webView, currentUrl)
         configureUserScripts()
+        updateMobileViewportCompatibility()
 
         CookieManager.getInstance().setAcceptCookie(!incognito)
         CookieManager.getInstance().setAcceptThirdPartyCookies(
@@ -1730,6 +1856,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 pullRefreshProbePending = false
                 pullRefreshProbeAllows = false
                 pullRefreshBlockedByNestedScroll = true
+                pullRefreshGestureVerticalScroll = true
                 applyPageModeForUrl(view, url)
                 if (url.startsWith(INTERNAL_ERROR_BASE)) {
                     showingInternalErrorPage = true
@@ -2603,12 +2730,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     /**
-     * Shared native Paper-Sheet surface used by every OrbitBrowser modal.
-     * Keeping the handle, top-corner shape, clipping and elevation here avoids
-     * subtle visual differences between address, context, reader and preview sheets.
+     * Creates an M3 bottom-sheet content root. The actual surface, elevation,
+     * rounded top corners, scrim, drag behavior and entrance/exit animation
+     * are provided by BottomSheetDialog and the active theme overlay.
      */
-    private fun createOrbitPaperSheet(
-        surfaceColor: Int,
+    private fun createOrbitBottomSheetContent(
         horizontalPadding: Int,
         topPadding: Int,
         bottomPadding: Int,
@@ -2618,78 +2744,62 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(horizontalPadding, topPadding, horizontalPadding, bottomPadding)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                val radius = dp(13).toFloat()
-                setCornerRadii(floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f))
-                setColor(surfaceColor)
-            }
-            elevation = dp(16).toFloat()
-            clipToOutline = true
-            val dragHandle = FrameLayout(this@OrbitBrowserActivity).apply {
-                isClickable = true
-                isFocusable = true
+            setBackgroundColor(Color.TRANSPARENT)
+            val dragHandle = BottomSheetDragHandleView(this@OrbitBrowserActivity).apply {
                 contentDescription = localizedBrowserText("Desliza para fechar", "Swipe down to dismiss")
-                addView(View(this@OrbitBrowserActivity).apply {
-                    background = rounded(
-                        if (dark) Color.rgb(112, 115, 120) else Color.rgb(186, 189, 194),
-                        99,
-                    )
-                }, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER))
             }
-            addView(dragHandle, LinearLayout.LayoutParams(-1, dp(30)).apply {
+            addView(dragHandle, LinearLayout.LayoutParams(-1, dp(48)).apply {
                 topMargin = handleTopMargin
                 bottomMargin = handleBottomMargin
             })
         }
     }
 
-    private fun attachPaperSheetDragToDismiss(dialog: Dialog, sheet: View) {
-        val handle = (sheet as? ViewGroup)?.getChildAt(0) ?: return
-        var startY = 0f
-        var dragDistance = 0f
-        handle.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startY = event.rawY
-                    dragDistance = 0f
-                    sheet.animate().cancel()
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    dragDistance = (event.rawY - startY).coerceAtLeast(0f)
-                    sheet.translationY = dragDistance
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    view.performClick()
-                    if (dragDistance > dp(84)) {
-                        sheet.animate()
-                            .translationY((resources.displayMetrics.heightPixels * .65f).coerceAtLeast(dp(220).toFloat()))
-                            .alpha(.96f)
-                            .setDuration(170)
-                            .withEndAction { if (dialog.isShowing) dialog.dismiss() }
-                            .start()
-                    } else {
-                        sheet.animate().translationY(0f).setDuration(190)
-                            .setInterpolator(DecelerateInterpolator()).start()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    sheet.animate().translationY(0f).setDuration(170)
-                        .setInterpolator(DecelerateInterpolator()).start()
-                    true
-                }
-                else -> true
-            }
-        }
+    private fun browserModalBaseTheme(): Int = when {
+        !dark -> R.style.LooplyModalTheme_Light
+        pureBlack -> R.style.LooplyModalTheme_Amoled
+        else -> R.style.LooplyModalTheme_Dark
     }
 
-    /**
-     * Native dialog surface drawn with BrowseIt's own spacing, typography,
-     * rounded fields and pill actions. It intentionally avoids MaterialAlertDialog.
-     */
+    private fun browserModalContext(): Context = ContextThemeWrapper(this, browserModalBaseTheme())
+
+    private fun browserModalAlertTheme(): Int = when {
+        !dark -> R.style.LooplyBrowserDialog_Light
+        pureBlack -> R.style.LooplyBrowserDialog_Amoled
+        else -> R.style.LooplyBrowserDialog_Dark
+    }
+
+    private fun browserModalBottomSheetTheme(): Int = when {
+        !dark -> R.style.LooplyBottomSheetDialog_Light
+        pureBlack -> R.style.LooplyBottomSheetDialog_Amoled
+        else -> R.style.LooplyBottomSheetDialog_Dark
+    }
+
+    private fun createOrbitBottomSheetDialog(): BottomSheetDialog =
+        BottomSheetDialog(browserModalContext(), browserModalBottomSheetTheme()).apply {
+            setCanceledOnTouchOutside(true)
+            behavior.isFitToContents = true
+            behavior.skipCollapsed = true
+            behavior.isDraggable = true
+        }
+
+    private fun configureOrbitBottomSheetWindow(dialog: BottomSheetDialog, surfaceColor: Int) {
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(
+                resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+            )
+            navigationBarColor = surfaceColor
+            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surfaceColor
+            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        applyModalNavigationBar(dialog, surfaceColor)
+    }
+
+    /** M3 AlertDialog wrapper for JS prompts, permission prompts and information dialogs. */
     private inner class OrbitDialogBuilder {
         private var dialogTitle: CharSequence? = null
         private var dialogMessage: CharSequence? = null
@@ -2724,36 +2834,9 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         fun setOnCancelListener(action: (() -> Unit)?): OrbitDialogBuilder = apply { cancelAction = action }
 
         fun create(): Dialog {
-            val dialog = Dialog(this@OrbitBrowserActivity)
-            val surface = browserModalSurface()
-            val card = createOrbitPaperSheet(
-                surfaceColor = surface,
-                horizontalPadding = dp(22),
-                topPadding = dp(20),
-                bottomPadding = dp(18),
-                handleTopMargin = 0,
-                handleBottomMargin = dp(18),
-            )
-
-            dialogTitle?.takeIf { it.isNotBlank() }?.let { heading ->
-                card.addView(TextView(this@OrbitBrowserActivity).apply {
-                    text = heading
-                    setTextColor(primaryText)
-                    textSize = 18f
-                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                    includeFontPadding = false
-                    maxLines = 2
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-            }
-            dialogMessage?.takeIf { it.isNotBlank() }?.let { message ->
-                card.addView(TextView(this@OrbitBrowserActivity).apply {
-                    text = message
-                    setTextColor(secondaryText)
-                    textSize = 14f
-                    includeFontPadding = false
-                    setLineSpacing(dp(3).toFloat(), 1f)
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-            }
+            val builder = MaterialAlertDialogBuilder(browserModalContext(), browserModalAlertTheme())
+            dialogTitle?.let { builder.setTitle(it) }
+            dialogMessage?.let { builder.setMessage(it) }
             customContent?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)
                 if (view is ScrollView) {
@@ -2764,81 +2847,31 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                         (resources.displayMetrics.heightPixels * .62f).toInt().coerceAtMost(dp(540)),
                     )
                 }
-                card.addView(view, LinearLayout.LayoutParams(-1, if (view is ScrollView) view.layoutParams.height else -2).apply {
-                    topMargin = if (dialogTitle == null && dialogMessage == null) 0 else dp(2)
-                    bottomMargin = dp(14)
+                builder.setView(view)
+            }
+            negativeText?.let { label ->
+                builder.setNegativeButton(label, negativeAction?.let { callback ->
+                    DialogInterface.OnClickListener { dialog, which -> callback(dialog, which) }
                 })
             }
-
-            if (positiveText != null || negativeText != null) {
-                val actions = LinearLayout(this@OrbitBrowserActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                }
-                fun addAction(text: CharSequence, primary: Boolean, which: Int, callback: ((DialogInterface, Int) -> Unit)?) {
-                    val button = TextView(this@OrbitBrowserActivity).apply {
-                        this.text = text
-                        textSize = 14f
-                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        minWidth = dp(76)
-                        setPadding(dp(16), 0, dp(16), 0)
-                        setTextColor(if (primary) Color.WHITE else primaryText)
-                        background = rounded(if (primary) accent else toolbarPillColor(), 99)
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener {
-                            dialog.dismiss()
-                            callback?.invoke(dialog, which)
-                        }
-                    }
-                    actions.addView(button, LinearLayout.LayoutParams(-2, dp(42)).apply {
-                        marginStart = dp(8)
-                    })
-                }
-                negativeText?.let { addAction(it, false, android.app.AlertDialog.BUTTON_NEGATIVE, negativeAction) }
-                positiveText?.let { addAction(it, true, android.app.AlertDialog.BUTTON_POSITIVE, positiveAction) }
-                card.addView(actions, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
+            positiveText?.let { label ->
+                builder.setPositiveButton(label, positiveAction?.let { callback ->
+                    DialogInterface.OnClickListener { dialog, which -> callback(dialog, which) }
+                })
             }
-
-            dialog.setContentView(card)
-            attachPaperSheetDragToDismiss(dialog, card)
-            dialog.setCanceledOnTouchOutside(true)
-            dialog.setOnCancelListener { cancelAction?.invoke() }
-            dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                val attrs = attributes
-                attrs.dimAmount = .34f
-                attributes = attrs
-                setLayout(
-                    resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                )
-                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                attributes = attributes.apply { y = 0 }
-                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
+            return builder.create().also { dialog ->
+                dialog.setOnCancelListener { cancelAction?.invoke() }
+                dialog.window?.let { window ->
+                    window.navigationBarColor = browserModalSurface()
+                    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+                    WindowInsetsControllerCompat(window, window.decorView)
+                        .isAppearanceLightNavigationBars = isLight(browserModalSurface())
+                }
             }
-            return dialog
         }
 
         fun show(): Dialog = create().also { dialog ->
             dialog.show()
-            // Android may recalculate decor/window size when the dialog is attached.
-            // Re-apply the shared Paper-Sheet geometry after show() so the sheet
-            // stays bottom-anchored and full-width on every display density.
-            dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                setLayout(
-                    resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                )
-                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                attributes = attributes.apply { y = 0 }
-                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
             applyModalNavigationBar(dialog, browserModalSurface())
             applyLooplyDialogDim(dialog)
         }
@@ -2864,48 +2897,20 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     private fun orbitDialogBuilder(): OrbitDialogBuilder = OrbitDialogBuilder()
 
     private fun showOrbitBottomSheet(content: View): Dialog {
-        val dialog = Dialog(this)
-        val sheet = createOrbitPaperSheet(
-            surfaceColor = pageBg,
+        val dialog = createOrbitBottomSheetDialog()
+        val sheet = createOrbitBottomSheetContent(
             horizontalPadding = 0,
-            topPadding = dp(12),
+            topPadding = dp(4),
             bottomPadding = dp(12),
             handleTopMargin = 0,
-            handleBottomMargin = dp(16),
+            handleBottomMargin = dp(8),
         )
         (content.parent as? ViewGroup)?.removeView(content)
         if (content is LinearLayout) content.background = null
         sheet.addView(content, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(sheet)
-        attachPaperSheetDragToDismiss(dialog, sheet)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            val attrs = attributes
-            attrs.dimAmount = .38f
-            attributes = attrs
-            setLayout(
-                resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-                WindowManager.LayoutParams.WRAP_CONTENT,
-            )
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = 0 }
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
-        }
         dialog.show()
-        dialog.window?.setLayout(
-            resources.displayMetrics.widthPixels.coerceAtMost(dp(560)),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-        )
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            attributes = attributes.apply { y = 0 }
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-        applyModalNavigationBar(dialog, pageBg)
+        configureOrbitBottomSheetWindow(dialog, browserModalSurface())
         return dialog
     }
 
@@ -3481,16 +3486,15 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         }.ifBlank { hit.pageUrl }
         if (!isSafeWebUrl(primaryTarget)) return
 
-        val dialog = Dialog(this)
+        val dialog = createOrbitBottomSheetDialog()
         val surface = if (!dark) Color.WHITE else if (pureBlack) Color.rgb(18, 18, 18) else Color.rgb(28, 29, 30)
         val divider = if (!dark) Color.rgb(232, 234, 237) else Color.rgb(52, 53, 54)
-        val card = createOrbitPaperSheet(
-            surfaceColor = surface,
+        val card = createOrbitBottomSheetContent(
             horizontalPadding = 0,
             topPadding = 0,
             bottomPadding = 0,
-            handleTopMargin = dp(12),
-            handleBottomMargin = dp(6),
+            handleTopMargin = 0,
+            handleBottomMargin = dp(4),
         )
 
         val header = LinearLayout(this).apply {
@@ -3651,31 +3655,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         actionScroll.addView(actions, android.widget.FrameLayout.LayoutParams(-1, -2))
         card.addView(actionScroll, LinearLayout.LayoutParams(-1, -2))
         dialog.setContentView(card, ViewGroup.LayoutParams(-1, -2))
-        attachPaperSheetDragToDismiss(dialog, card)
-        val dialogWidth = minOf(dp(560), resources.displayMetrics.widthPixels)
-        val maxDialogHeight = (resources.displayMetrics.heightPixels * .82f).toInt()
-        card.measure(
-            View.MeasureSpec.makeMeasureSpec(dialogWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(maxDialogHeight, View.MeasureSpec.AT_MOST),
-        )
-        val dialogHeight = card.measuredHeight.coerceAtLeast(dp(180)).coerceAtMost(maxDialogHeight)
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
-            setLayout(dialogWidth, dialogHeight)
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(.46f)
-            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            navigationBarColor = surface
-            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surface
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            attributes = attributes.apply { y = 0 }
-        }
         dialog.show()
-        dialog.window?.setLayout(dialogWidth, dialogHeight)
-        applyModalNavigationBar(dialog, surface)
+        configureOrbitBottomSheetWindow(dialog, surface)
         loadContextThumbnail(thumbnailUrl, thumb, dialog, primaryTarget)
     }
 
@@ -4036,14 +4017,13 @@ open class OrbitBrowserActivity : AppCompatActivity() {
     }
 
     private fun showWebContentDialog(target: String, kind: String) {
-        val dialog = Dialog(this)
-        val container = createOrbitPaperSheet(
-            surfaceColor = pageBg,
+        val dialog = createOrbitBottomSheetDialog()
+        val container = createOrbitBottomSheetContent(
             horizontalPadding = 0,
             topPadding = 0,
             bottomPadding = 0,
-            handleTopMargin = dp(12),
-            handleBottomMargin = dp(8),
+            handleTopMargin = 0,
+            handleBottomMargin = dp(4),
         )
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4129,7 +4109,6 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         )
         container.addView(preview, LinearLayout.LayoutParams(-1, previewHeight))
         dialog.setContentView(container)
-        attachPaperSheetDragToDismiss(dialog, container)
         dialog.setOnDismissListener {
             previewWebView?.let { view ->
                 runCatching {
@@ -4142,23 +4121,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             }
             previewWebView = null
         }
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setWindowAnimations(R.style.LooplyPaperSheetWindowAnimation)
-            setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(.42f)
-            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            navigationBarColor = pageBg
-            if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = pageBg
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            attributes = attributes.apply { y = 0 }
-        }
         dialog.show()
-        dialog.window?.setLayout(resources.displayMetrics.widthPixels.coerceAtMost(dp(560)), WindowManager.LayoutParams.WRAP_CONTENT)
-        applyModalNavigationBar(dialog, pageBg)
+        configureOrbitBottomSheetWindow(dialog, pageBg)
 
         val previewBackground = cssColor(pageBg)
         val previewForeground = cssColor(primaryText)
@@ -4551,7 +4515,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             else originalUserAgent ?: WebSettings.getDefaultUserAgent(this)
         if (view.settings.userAgentString != wantedAgent) view.settings.userAgentString = wantedAgent
         view.settings.useWideViewPort = true
-        view.settings.loadWithOverviewMode = useDesktop
+        view.settings.loadWithOverviewMode = !useDesktop
         return useDesktop
     }
 
@@ -4569,6 +4533,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     private fun toggleDesktopMode() {
         desktopMode = !desktopMode
+        updateMobileViewportCompatibility()
         val effectiveDesktop = applyPageModeForUrl(webView, currentUrl)
         webView.settings.setSupportZoom(true)
         webView.settings.builtInZoomControls = true
@@ -5919,6 +5884,8 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         geolocationPermissionDialog = null
         pullRefreshProbeTimeout?.let { pullRefreshGuardHandler.removeCallbacks(it) }
         pullRefreshProbeTimeout = null
+        mobileViewportScriptHandler?.let { handler -> runCatching { handler.remove() } }
+        mobileViewportScriptHandler = null
         pullRefreshProbePending = false
         pullRefreshGestureActive = false
         releaseRetainedActivity(this)

@@ -5,12 +5,10 @@
     android:orientation="vertical"
     android:padding="24dp">
 
-    <View
+    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
         android:id="@+id/dialog_handle"
-        android:layout_width="36dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="18dp" />
+        android:layout_width="match_parent"
+        android:layout_height="48dp" />
 
     <TextView
         android:id="@+id/dialog_title"

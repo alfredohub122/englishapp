@@ -55,7 +55,13 @@
         <item name="colorOnSecondary">#FFFFFFFF</item>
         <item name="colorTertiary">#0095F6</item>
         <item name="colorSurface">#FF1C1D1E</item>
+        <item name="colorSurfaceContainerLowest">#FF18191A</item>
+        <item name="colorSurfaceContainerLow">#FF1C1D1E</item>
+        <item name="colorSurfaceContainer">#FF242629</item>
+        <item name="colorSurfaceContainerHigh">#FF2B2D30</item>
+        <item name="colorSurfaceContainerHighest">#FF34373A</item>
         <item name="colorOnSurface">#FFF5F5F5</item>
+        <item name="colorOnSurfaceVariant">#FFB4B7BC</item>
         <item name="android:colorAccent">#0095F6</item>
     </style>
 
