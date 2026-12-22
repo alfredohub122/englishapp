@@ -123,7 +123,6 @@ class _HomeLandingState extends State<_HomeLanding> {
     loadHomeAppearancePreferences();
   }
 
-
   void _measureHeaderBackground() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -201,6 +200,13 @@ class _HomeLandingState extends State<_HomeLanding> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final statusInset = MediaQuery.of(context).padding.top;
     final statusBarIsTransparent = widget.isActive && !_hasScrolled;
+
+    // O home_header.png existente é mantido no tema escuro. O tema claro usa
+    // home_header_light.png, independente do estado de scroll.
+    final String homeHeaderAsset = isDark
+        ? 'assets/images/home_header.png'
+        : 'assets/images/home_header_light.png';
+
     final systemOverlay = (isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark)
@@ -217,136 +223,143 @@ class _HomeLandingState extends State<_HomeLanding> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemOverlay,
       child: SafeArea(
-      top: false,
-      bottom: false,
-      child: Stack(
-        key: _homeStackKey,
-        children: [
-          // Imagem de fundo que começa atrás da barra de pesquisa/contador
-          // de tabs e se estende por baixo da secção de sites, terminando
-          // a meio do card de sites com um fade progressivo de opacidade
-          // (máscara de alfa via ShaderMask, não um gradiente de cor).
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: _headerBackgroundHeight,
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: .82,
-                child: ShaderMask(
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.white, Colors.transparent],
-                    stops: [0.55, 1.0],
-                  ).createShader(rect),
-                  blendMode: BlendMode.dstIn,
-                  child: Image.asset(
-                    'assets/images/home_header.png',
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: _headerBackgroundHeight,
+        top: false,
+        bottom: false,
+        child: Stack(
+          key: _homeStackKey,
+          children: [
+            // O cabeçalho muda automaticamente conforme o tema ativo. Se o
+            // asset claro ainda não estiver instalado, usa o cabeçalho legado
+            // como fallback para evitar uma imagem em falta no ecrã inicial.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: _headerBackgroundHeight,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: .82,
+                  child: ShaderMask(
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.white, Colors.transparent],
+                      stops: [0.55, 1.0],
+                    ).createShader(rect),
+                    blendMode: BlendMode.dstIn,
+                    child: Image.asset(
+                      homeHeaderAsset,
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: _headerBackgroundHeight,
+                      gaplessPlayback: true,
+                      errorBuilder: (context, error, stackTrace) => Image.asset(
+                        'assets/images/home_header.png',
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: _headerBackgroundHeight,
+                        gaplessPlayback: true,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Column(
-            children: [
-              StaggeredTabItem(
-                active: widget.isActive,
-                index: 0,
-                child: AnimatedContainer(
-                duration: const Duration(milliseconds: 190),
-                curve: Curves.easeOut,
-                color: _hasScrolled ? bg : Colors.transparent,
-                child: Container(
-                decoration: BoxDecoration(
-                  border: _hasScrolled
-                      ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7))
-                      : null,
-                ),
-                padding: EdgeInsets.fromLTRB(18, statusInset + 8, 18, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: _openSearch,
-                        child: Hero(
-                          tag: 'browseit-home-search-field',
-                          child: Material(
-                            color: settingsCardColor(context),
-                            borderRadius: BorderRadius.circular(10),
-                            clipBehavior: Clip.antiAlias,
-                            child: SizedBox(
-                              height: 44,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 11),
-                                child: Row(
-                                  children: [
-                                    _searchEngineIcon(context),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        appText('search_hint', context),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(color: muted, fontSize: 14),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+            Column(
+              children: [
+                StaggeredTabItem(
+                  active: widget.isActive,
+                  index: 0,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 190),
+                    curve: Curves.easeOut,
+                    color: _hasScrolled ? bg : Colors.transparent,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: _hasScrolled
+                            ? Border(bottom: BorderSide(color: line.withOpacity(.7), width: .7))
+                            : null,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    AnimatedBuilder(
-                      animation: tabsController,
-                      builder: (context, _) {
-                        final count = tabsController.count;
-                        return GestureDetector(
-                          key: widget.tabCounterKey,
-                          onTap: widget.onOpenTabs,
-                          behavior: HitTestBehavior.opaque,
-                          child: SizedBox(
-                            width: 30,
-                            height: 34,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                AppSvgIcon('tabs-counter', size: 27, color: text),
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      count > 99 ? '99+' : '$count',
-                                      style: TextStyle(
-                                        color: text,
-                                        fontSize: count > 99 ? 8.5 : 11,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1,
+                      padding: EdgeInsets.fromLTRB(18, statusInset + 8, 18, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _openSearch,
+                              child: Hero(
+                                tag: 'browseit-home-search-field',
+                                child: Material(
+                                  color: settingsCardColor(context),
+                                  borderRadius: BorderRadius.circular(10),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: SizedBox(
+                                    height: 44,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                                      child: Row(
+                                        children: [
+                                          _searchEngineIcon(context),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              appText('search_hint', context),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(color: muted, fontSize: 14),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        );
-                      },
+                          const SizedBox(width: 8),
+                          AnimatedBuilder(
+                            animation: tabsController,
+                            builder: (context, _) {
+                              final count = tabsController.count;
+                              return GestureDetector(
+                                key: widget.tabCounterKey,
+                                onTap: widget.onOpenTabs,
+                                behavior: HitTestBehavior.opaque,
+                                child: SizedBox(
+                                  width: 30,
+                                  height: 34,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      AppSvgIcon('tabs-counter', size: 27, color: text),
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 1),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            count > 99 ? '99+' : '$count',
+                                            style: TextStyle(
+                                              color: text,
+                                              fontSize: count > 99 ? 8.5 : 11,
+                                              fontWeight: FontWeight.w700,
+                                              height: 1,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-                ),
-              ),
-              ),
-              Expanded(
-                child: CustomScrollView(
+                Expanded(
+                  child: CustomScrollView(
                     controller: _homeScroll,
                     physics: const ClampingScrollPhysics(),
                     slivers: [
@@ -419,17 +432,15 @@ class _HomeLandingState extends State<_HomeLanding> {
                       const SliverToBoxAdapter(child: SizedBox(height: 30)),
                     ],
                   ),
-              ),
-            ],
-          ),
-        ],
-      ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
-
 }
-
 
 class _NewsCategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _NewsCategoryHeaderDelegate({
@@ -473,7 +484,6 @@ class _NewsCategoryHeaderDelegate extends SliverPersistentHeaderDelegate {
       dividerColor != oldDelegate.dividerColor ||
       child != oldDelegate.child;
 }
-
 
 Future<void> _showAllSitesSheet(BuildContext context) async {
   await showModalBottomSheet<void>(
@@ -687,6 +697,7 @@ class _HomeActionTile extends StatelessWidget {
   final String title, icon;
   final Color color;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
@@ -697,7 +708,6 @@ class _HomeActionTile extends StatelessWidget {
         ]),
       );
 }
-
 
 class _AnimatedPrimaryNavIcon extends StatelessWidget {
   const _AnimatedPrimaryNavIcon({super.key, required this.icon, required this.selected, required this.color});

@@ -57,6 +57,5 @@ flutter:
     - assets/icons/svg/ai-models/
     - assets/games/
     - assets/games/covers/
-    - assets/images/looply_icon.png
-    - assets/images/home_header.png
+    - assets/images/
     - images/avatar.png
