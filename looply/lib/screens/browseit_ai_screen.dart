@@ -3015,3 +3015,55 @@ String _browseItGreetingForNow() {
   final seed = now.year * 100000 + now.month * 1000 + now.day * 24 + hour;
   return pool[seed % pool.length];
 }
+
+/// Rota transparente usada para apresentar o BrowseIt AI sobre a tela anterior.
+/// Mantém a página de origem viva e aplica apenas um fade curto, sem blur.
+class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
+  BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
+      : super(settings: settings);
+
+  final WidgetBuilder builder;
+
+  @override
+  Color? get barrierColor => const Color(0x12000000);
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get opaque => false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 360);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(opacity: curved, child: child);
+  }
+}
