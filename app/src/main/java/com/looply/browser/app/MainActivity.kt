@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** Explore is the actual launch screen of the Kotlin-only BrowseIt browser. */
 class MainActivity : AppCompatActivity() {
@@ -213,11 +214,11 @@ class MainActivity : AppCompatActivity() {
             background = rounded(Color.rgb(40, 40, 40), 27)
             clipToOutline = true
         }
-        val background = ImageView(this).apply {
+        val musicArtwork = ImageView(this).apply {
             setImageResource(R.drawable.explore_music_blur)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
-        card.addView(background, FrameLayout.LayoutParams(-1, -1))
+        card.addView(musicArtwork, FrameLayout.LayoutParams(-1, -1))
         card.addView(View(this).apply { setBackgroundColor(0x55000000) }, FrameLayout.LayoutParams(-1, -1))
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
