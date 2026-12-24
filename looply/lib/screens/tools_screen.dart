@@ -227,18 +227,23 @@ class _ToolsScreenState extends State<ToolsScreen> {
                       child: _recentAndMusicRow(context),
                     ),
                     const SizedBox(height: 16),
-                    if (_section == _ExploreSection.files)
-                      StaggeredTabItem(
-                        active: widget.isActive,
-                        index: 3,
-                        child: _filesCard(context, q),
-                      )
-                    else
-                      StaggeredTabItem(
-                        active: widget.isActive,
-                        index: 3,
-                        child: _toolsCard(context, q),
+                    StaggeredTabItem(
+                      active: widget.isActive,
+                      index: 3,
+                      child: AnimatedCrossFade(
+                        firstChild: _filesCard(context, q),
+                        secondChild: _toolsCard(context, q),
+                        crossFadeState: _section == _ExploreSection.files
+                            ? CrossFadeState.showFirst
+                            : CrossFadeState.showSecond,
+                        duration: const Duration(milliseconds: 320),
+                        reverseDuration: const Duration(milliseconds: 280),
+                        firstCurve: Curves.easeOutCubic,
+                        secondCurve: Curves.easeOutCubic,
+                        sizeCurve: Curves.easeInOutCubic,
+                        alignment: Alignment.topCenter,
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -252,26 +257,25 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Widget _recentAndMusicRow(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final gap = 10.0;
+        const gap = 10.0;
         final available = constraints.maxWidth - gap;
-        final musicWidth = (available * .52).clamp(135.0, 250.0).toDouble();
-        final recentWidth = available - musicWidth;
+        final cardWidth = available / 2;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: recentWidth,
-              height: musicWidth,
+              width: cardWidth,
+              height: cardWidth,
               child: RecentTabPreviewsCard(
                 previewKeys: widget.previewKeys,
                 compact: true,
-                height: musicWidth,
+                height: cardWidth,
               ),
             ),
-            SizedBox(width: gap),
+            const SizedBox(width: gap),
             SizedBox(
-              width: musicWidth,
-              height: musicWidth,
+              width: cardWidth,
+              height: cardWidth,
               child: _ExploreMusicPlayerCard(
                 fallbackTrack: _recentTrack,
                 queue: _music,
@@ -445,14 +449,18 @@ class _ExploreSectionSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = mutedText(context);
     final text = mainText(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = Theme.of(context).colorScheme.outlineVariant.withOpacity(isDark ? .28 : .42);
+
     return SizedBox(
-      width: 200,
-      height: 44,
+      width: 112,
+      height: 32,
       child: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: pillColor(context),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: border, width: .7),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) => Stack(
@@ -465,14 +473,14 @@ class _ExploreSectionSwitcher extends StatelessWidget {
                 curve: const Cubic(0.22, 0.8, 0.25, 1),
                 child: SizedBox(
                   width: constraints.maxWidth / 2,
-                  height: 36,
+                  height: 26,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: settingsCardColor(context),
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(8),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .12 : .055),
+                          color: Colors.black.withOpacity(isDark ? .12 : .055),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -537,7 +545,7 @@ class _ExploreTabLabel extends StatelessWidget {
               curve: Curves.easeOut,
               style: TextStyle(
                 color: selected ? selectedColor : mutedColor,
-                fontSize: 13.5,
+                fontSize: 12.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
               child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
