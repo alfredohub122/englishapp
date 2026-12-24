@@ -96,6 +96,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
   static const String _historyKey = 'browseit_ai_chat_history_v1';
+  static const String _aiNativeViewType = 'browseit/ai_webview';
+  MethodChannel? _aiWebViewChannel;
+  int? _aiWebViewId;
+  int _aiWebViewSyncVersion = 0;
+  bool _aiWebDrawerOpen = false;
 
   @override
   void initState() {
@@ -116,6 +121,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       });
     }
 
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(_syncAiWebView());
   }
 
   @override
@@ -142,7 +153,231 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     _inputFocus.dispose();
     _drawerController.dispose();
     _scrollController.dispose();
+    _aiWebViewChannel?.setMethodCallHandler(null);
+    _aiWebViewChannel = null;
+    _aiWebViewId = null;
     super.dispose();
+  }
+
+  void _onAiWebViewCreated(int viewId) {
+    _aiWebViewId = viewId;
+    final channel = MethodChannel('browseit/ai_webview/$viewId');
+    _aiWebViewChannel?.setMethodCallHandler(null);
+    _aiWebViewChannel = channel;
+    channel.setMethodCallHandler(_handleAiWebViewCall);
+    unawaited(_syncAiWebView());
+  }
+
+  Future<dynamic> _handleAiWebViewCall(MethodCall call) async {
+    if (call.method != 'event' || !mounted) return null;
+    Map<String, dynamic> event;
+    try {
+      final raw = call.arguments;
+      if (raw is String) {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) return null;
+        event = Map<String, dynamic>.from(decoded);
+      } else if (raw is Map) {
+        event = Map<String, dynamic>.from(raw);
+      } else {
+        return null;
+      }
+    } catch (_) {
+      return null;
+    }
+
+    final action = event['event']?.toString() ?? event['action']?.toString() ?? '';
+    switch (action) {
+      case 'sendPrompt':
+        _submit(event['query']?.toString() ?? '');
+        break;
+      case 'promptChanged':
+        final value = event['value']?.toString() ?? '';
+        _controller.value = TextEditingValue(
+          text: value,
+          selection: TextSelection.collapsed(offset: value.length),
+        );
+        break;
+      case 'drawerState':
+        final open = event['open'] == true;
+        if (mounted && open != _aiWebDrawerOpen) {
+          setState(() => _aiWebDrawerOpen = open);
+        }
+        break;
+      case 'stopGeneration':
+        _cancelCurrentGeneration();
+        break;
+      case 'newConversation':
+        await _startNewConversation();
+        break;
+      case 'conversationMenu':
+        await _handleConversationMenu(event['value']?.toString() ?? '');
+        break;
+      case 'openConversation':
+        final id = event['id']?.toString();
+        if (id != null) {
+          final history = await _loadConversations();
+          for (final item in history) {
+            if (item['id']?.toString() == id) {
+              await _openSavedConversation(item);
+              break;
+            }
+          }
+        }
+        break;
+      case 'historyAction':
+        final id = event['id']?.toString();
+        if (id != null) {
+          final history = await _loadConversations();
+          Map<String, dynamic>? selected;
+          for (final item in history) {
+            if (item['id']?.toString() == id) {
+              selected = item;
+              break;
+            }
+          }
+          if (selected != null) {
+            switch (event['action']?.toString()) {
+              case 'pin':
+                await _setConversationPinned(id, selected['pinned'] != true);
+                break;
+              case 'rename':
+                await _renameSavedConversation(selected);
+                break;
+              case 'delete':
+                await _deleteSavedConversation(selected);
+                break;
+            }
+          }
+        }
+        break;
+      case 'changeTab':
+        final index = (event['index'] as num?)?.toInt() ?? 0;
+        if (index >= 0 && index <= 2 && mounted) {
+          setState(() => _activeAiTab = index);
+          unawaited(_syncAiWebView());
+        }
+        break;
+      case 'messageAction':
+        final index = (event['index'] as num?)?.toInt() ?? -1;
+        final messageAction = event['action']?.toString() ?? '';
+        if (index >= 0 && index < _messages.length) {
+          if (messageAction == 'copy') {
+            await Clipboard.setData(ClipboardData(text: _messages[index].text));
+            _aiWebViewChannel?.invokeMethod<void>('toast', 'Resposta copiada');
+          } else if (messageAction == 'like' || messageAction == 'dislike') {
+            setState(() {
+              if (messageAction == 'like') {
+                final next = !(_messageLiked[index] ?? false);
+                _messageLiked[index] = next;
+                if (next) _messageDisliked[index] = false;
+              } else {
+                final next = !(_messageDisliked[index] ?? false);
+                _messageDisliked[index] = next;
+                if (next) _messageLiked[index] = false;
+              }
+            });
+            unawaited(_syncAiWebView());
+          } else if (messageAction == 'regenerate') {
+            await _regenerateAssistant(index);
+          }
+        }
+        break;
+      case 'openUrl':
+        final url = event['url']?.toString() ?? '';
+        final uri = Uri.tryParse(url);
+        if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty) {
+          openOrbitTab(context, uri.toString(), title: event['title']?.toString());
+        }
+        break;
+      case 'openLibrary':
+        await _openDrawerPage(const DocumentsScreen());
+        break;
+      case 'addSiteShortcut':
+        await _showAddSiteShortcut();
+        break;
+      case 'openPage':
+        switch (event['page']?.toString()) {
+          case 'library':
+            await _openDrawerPage(const DocumentsScreen());
+            break;
+          case 'models':
+            await _openDrawerPage(const AiModelsScreen());
+            break;
+          case 'settings':
+            await _openDrawerPage(const SettingsScreen());
+            break;
+        }
+        break;
+      case 'voice':
+        await _recordVoicePrompt();
+        break;
+      default:
+        break;
+    }
+    return null;
+  }
+
+  Future<void> _syncAiWebView() async {
+    final channel = _aiWebViewChannel;
+    if (!mounted || channel == null) return;
+    final syncVersion = ++_aiWebViewSyncVersion;
+    try {
+      final history = await _loadConversations();
+      if (!mounted || channel != _aiWebViewChannel || syncVersion != _aiWebViewSyncVersion) return;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      String hex(Color color) => '#${(color.value & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+      String rgba(Color color) => 'rgba(${color.red},${color.green},${color.blue},${color.opacity.toStringAsFixed(3)})';
+      final media = MediaQuery.of(context);
+      final payload = <String, dynamic>{
+        'messages': _messages.asMap().entries.map((entry) => <String, dynamic>{
+          'role': entry.value.role == _AiChatRole.user ? 'user' : 'assistant',
+          'text': entry.value.text,
+          'isStreaming': entry.value.isStreaming,
+          'liked': _messageLiked[entry.key] == true,
+          'disliked': _messageDisliked[entry.key] == true,
+        }).toList(growable: false),
+        'images': _aiImages,
+        'sources': _aiSources,
+        'history': history.map((item) => <String, dynamic>{
+          'id': item['id']?.toString() ?? '',
+          'title': item['title']?.toString() ?? 'Nova conversa',
+          'updatedAt': item['updatedAt']?.toString() ?? '',
+          'pinned': item['pinned'] == true,
+        }).toList(growable: false),
+        'shortcuts': _drawerShortcutSites().map((site) => <String, dynamic>{
+          'name': site.name,
+          'url': site.url,
+          'iconUrl': site.faviconUrl ?? '',
+          'iconData': (site.iconBase64?.length ?? 0) <= 32768 ? site.iconBase64 : null,
+        }).toList(growable: false),
+        'loading': _isLoading,
+        'tab': _activeAiTab,
+        'pinned': _isCurrentConversationPinned,
+        'currentConversationId': _currentConversationId,
+        'greeting': _browseItGreetingForNow(),
+        'isDark': dark,
+        'safeTop': media.padding.top,
+        'safeBottom': media.padding.bottom,
+        'accent': hex(accentColor(context)),
+        'background': hex(pageBg(context)),
+        'surface': hex(settingsCardColor(context)),
+        'input': hex(inputBarTone(context)),
+        'text': hex(mainText(context)),
+        'muted': hex(mutedText(context)),
+        'line': rgba(lineColor(context).withOpacity(.14)),
+        'transcribing': _isTranscribingSpeech,
+        'listening': _isSpeechListening,
+      };
+      if (!mounted || channel != _aiWebViewChannel || syncVersion != _aiWebViewSyncVersion) return;
+      await channel.invokeMethod<void>('render', payload);
+    } on MissingPluginException {
+      // A tela Flutter continua sem falhar se a integração Kotlin ainda não estiver registada.
+    } on PlatformException {
+      // Uma WebView que esteja a ser recriada receberá o estado no próximo onPlatformViewCreated.
+    } catch (_) {
+      // A ponte de apresentação não deve interromper a geração de respostas.
+    }
   }
 
   void _onComposerFocusChanged() {
@@ -190,6 +425,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     _currentConversationId = null;
     _remoteConversationId = null;
     _isCurrentConversationPinned = false;
+    _aiWebViewChannel?.invokeMethod<void>('clearPrompt');
+    unawaited(_syncAiWebView());
   }
 
   Future<List<Map<String, dynamic>>> _loadConversations() async {
@@ -240,6 +477,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       list.insert(0, jsonEncode(snapshot));
       await prefs.setStringList(_historyKey, list.take(60).toList(growable: false));
       _historyFuture = _loadConversations();
+      unawaited(_syncAiWebView());
     } catch (_) {}
   }
 
@@ -274,7 +512,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final savedUserMessages = _messages.where((message) => message.role == _AiChatRole.user).toList(growable: false);
     _isCurrentConversationPinned = item['pinned'] == true;
     await _closeDrawer();
+    _aiWebViewChannel?.invokeMethod<void>('clearPrompt');
     _scrollToBottom();
+    unawaited(_syncAiWebView());
   }
 
   void _cancelCurrentGeneration() {
@@ -293,6 +533,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _isLoading = false;
     });
     unawaited(_saveConversation());
+    unawaited(_syncAiWebView());
   }
 
   Future<void> _togglePinnedConversation() async {
@@ -322,6 +563,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     await prefs.setStringList(_historyKey, updated);
     _historyFuture = _loadConversations();
     if (mounted) setState(() {});
+    unawaited(_syncAiWebView());
   }
 
   Future<void> _searchInConversation() async {
@@ -982,6 +1224,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     if (id == _currentConversationId) _isCurrentConversationPinned = value;
     if (!mounted) return;
     setState(() => _historyFuture = _loadConversations());
+    unawaited(_syncAiWebView());
   }
 
   Future<void> _renameSavedConversation(Map<String, dynamic> item) async {
@@ -1025,6 +1268,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     }
     await prefs.setStringList(_historyKey, updated);
     if (mounted) setState(() => _historyFuture = _loadConversations());
+    unawaited(_syncAiWebView());
   }
 
   Future<void> _deleteSavedConversation(Map<String, dynamic> item) async {
@@ -1066,6 +1310,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       setState(() => _messages.clear());
     }
     if (mounted) setState(() => _historyFuture = _loadConversations());
+    unawaited(_syncAiWebView());
   }
 
   Widget _buildDrawer(BuildContext context) {
@@ -1267,6 +1512,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _isLoading = true;
     });
     _scrollToBottom();
+    unawaited(_syncAiWebView());
 
     var diagnosticAreaActivated = false;
     try {
@@ -1301,6 +1547,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       });
       unawaited(_saveConversation());
       unawaited(BrowseItNotifications.aiResponse(clean, answer));
+      unawaited(_syncAiWebView());
     } catch (error, stackTrace) {
       if (!mounted || request != _requestId) return;
       await DiagnosticsService.record(
@@ -1322,6 +1569,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         _isLoading = false;
       });
       unawaited(_saveConversation());
+      unawaited(_syncAiWebView());
     } finally {
       if (diagnosticAreaActivated) {
         try {
@@ -1331,7 +1579,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         }
       }
     }
-    if (mounted && request == _requestId) _scrollToBottom();
+    if (mounted && request == _requestId) {
+      _scrollToBottom();
+      unawaited(_syncAiWebView());
+    }
   }
 
   Widget _buildEmptyState(BuildContext context, {required double topPadding}) {
@@ -1581,6 +1832,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       }
 
       setState(() => _isSpeechListening = true);
+      unawaited(_syncAiWebView());
       _voiceLevel.value = 0;
       await _voiceAmplitudeSubscription?.cancel();
       _voiceAmplitudeSubscription = _voiceRecorder
@@ -1606,7 +1858,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final recordedPath = await _voiceRecorder.stop();
       await _voiceAmplitudeSubscription?.cancel();
       _voiceAmplitudeSubscription = null;
-      if (mounted) setState(() => _isSpeechListening = false);
+      if (mounted) {
+        setState(() => _isSpeechListening = false);
+        unawaited(_syncAiWebView());
+      }
 
       if (!shouldTranscribe) {
         final path = recordedPath ?? audioFile.path;
@@ -1628,7 +1883,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         throw StateError('A gravação ficou demasiado grande. Tenta uma gravação mais curta.');
       }
 
-      if (mounted) setState(() => _isTranscribingSpeech = true);
+      if (mounted) {
+        setState(() => _isTranscribingSpeech = true);
+        unawaited(_syncAiWebView());
+      }
       final audioBase64 = base64Encode(await audioFile.readAsBytes());
       final transcript = await BrowseItCloudSync.transcribeAiAudio(
         audioBase64: audioBase64,
@@ -1646,11 +1904,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         text: combined,
         selection: TextSelection.collapsed(offset: combined.length),
       );
+      _aiWebViewChannel?.invokeMethod<void>('setPrompt', combined);
       setState(() {});
       if (autoSubmit) {
         _submit(combined);
+        _aiWebViewChannel?.invokeMethod<void>('clearPrompt');
       } else {
-        _inputFocus.requestFocus();
+        _aiWebViewChannel?.invokeMethod<void>('focus');
       }
     } catch (error, stackTrace) {
       if (mounted) {
@@ -1675,7 +1935,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           if (await audioFile.exists()) await audioFile.delete();
         } catch (_) {}
       }
-      if (mounted) setState(() => _isTranscribingSpeech = false);
+      if (mounted) {
+        setState(() => _isTranscribingSpeech = false);
+        unawaited(_syncAiWebView());
+      }
     }
   }
 
@@ -2028,122 +2291,37 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-    final headerHeight = topInset + 6 + 40 + 10 + 12;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final drawerWidth = MediaQuery.sizeOf(context).width;
-
-    final bodyContent = Stack(children: [
-      Positioned.fill(
-        child: _activeAiTab == 1
-            ? _buildAiImages(context, headerHeight, _composerHeight + keyboardInset + 16)
-            : _activeAiTab == 2
-                ? _buildAiSources(context, headerHeight, _composerHeight + keyboardInset + 16)
-                : _messages.isEmpty
-                    ? _buildEmptyState(context, topPadding: headerHeight)
-                    : ListView.separated(
-                        controller: _scrollController,
-                        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                        padding: EdgeInsets.fromLTRB(16, headerHeight, 16, _composerHeight + keyboardInset + 12),
-                        itemCount: _messages.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 0),
-                        itemBuilder: (context, index) {
-                          final message = _messages[index];
-                          return RepaintBoundary(child: message.role == _AiChatRole.user ? _buildUserBubble(context, message) : _buildAssistantMessage(context, message, index));
-                        },
-                      ),
-      ),
-      _buildComposer(context),
-      Positioned(top: 0, left: 0, right: 0, child: _buildTopBar(context)),
-      if (_activeAiTab == 0 && _messages.length > 3)
-        Positioned(
-          right: 16, bottom: _composerHeight + keyboardInset + 12,
-          child: _NexaPressable(
-            onTap: () => _scrollToBottom(), scale: .90,
-            child: Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: AppSvgIcon('arrow-down', size: 18, color: mainText(context))),
-          ),
+    final background = pageBg(context);
+    if (!Platform.isAndroid) {
+      return Scaffold(
+        backgroundColor: background,
+        body: const Center(
+          child: Text('A versão HTML nativa do BrowseIt AI está disponível no Android.'),
         ),
-    ]);
-
-    return AnimatedBuilder(
-      animation: _drawerController,
-      builder: (context, _) {
-        final drawerOpen = _drawerController.value > .01;
-        return PopScope(
-          canPop: !drawerOpen,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop && drawerOpen) unawaited(_closeDrawer());
-          },
-          child: Scaffold(
-            resizeToAvoidBottomInset: false,
-            backgroundColor: Theme.of(context).brightness == Brightness.dark ? pageBg(context) : Colors.white,
-            body: Stack(children: [
-        GestureDetector(
-          behavior: HitTestBehavior.deferToChild,
-          onHorizontalDragStart: (_) => _drawerController.stop(),
-          onHorizontalDragUpdate: _updateDrawerDrag,
-          onHorizontalDragEnd: _settleDrawerDrag,
-          child: AnimatedBuilder(
-            animation: _drawerController,
-            builder: (context, child) => Transform.translate(offset: Offset(drawerWidth * .25 * _drawerController.value, 0), child: child),
-            child: bodyContent,
-          ),
-        ),
-        AnimatedBuilder(
-          animation: _drawerController,
-          builder: (context, _) {
-            final t = _drawerController.value;
-            return Positioned.fill(
-              child: IgnorePointer(
-                ignoring: t < .01,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _closeDrawer,
-                  onHorizontalDragStart: (_) => _drawerController.stop(),
-                  onHorizontalDragUpdate: _updateDrawerDrag,
-                  onHorizontalDragEnd: _settleDrawerDrag,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: const [0, .58, 1],
-                        colors: Theme.of(context).brightness == Brightness.dark
-                            ? <Color>[
-                                Colors.black.withOpacity(.025 * t),
-                                Colors.black.withOpacity(.24 * t),
-                                Colors.black.withOpacity(.68 * t),
-                              ]
-                            : <Color>[
-                                Colors.white.withOpacity(.025 * t),
-                                Colors.white.withOpacity(.32 * t),
-                                Colors.white.withOpacity(.78 * t),
-                              ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        Positioned(
-          top: 0, bottom: 0, left: 0, width: drawerWidth,
-          child: AnimatedBuilder(
-            animation: _drawerController,
-            builder: (context, child) => Transform.translate(offset: Offset(-drawerWidth * (1 - _drawerController.value), 0), child: child),
-            child: GestureDetector(
-              onHorizontalDragStart: (_) => _drawerController.stop(),
-              onHorizontalDragUpdate: _updateDrawerDrag,
-              onHorizontalDragEnd: _settleDrawerDrag,
-              child: _buildDrawer(context),
-            ),
-          ),
-        ),
-            ]),
-          ),
-        );
+      );
+    }
+    return PopScope(
+      canPop: !_aiWebDrawerOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _aiWebDrawerOpen) {
+          _aiWebViewChannel?.invokeMethod<void>('closeDrawer');
+          setState(() => _aiWebDrawerOpen = false);
+        }
       },
+      child: Scaffold(
+        backgroundColor: background,
+        body: AndroidView(
+          viewType: _aiNativeViewType,
+          layoutDirection: TextDirection.ltr,
+          creationParams: <String, dynamic>{
+            'isDark': Theme.of(context).brightness == Brightness.dark,
+            'safeTop': MediaQuery.paddingOf(context).top,
+            'safeBottom': MediaQuery.paddingOf(context).bottom,
+          },
+          creationParamsCodec: const StandardMessageCodec(),
+          onPlatformViewCreated: _onAiWebViewCreated,
+        ),
+      ),
     );
   }
 
@@ -3016,8 +3194,9 @@ String _browseItGreetingForNow() {
   return pool[seed % pool.length];
 }
 
-/// Rota transparente usada para apresentar o BrowseIt AI sobre a tela anterior.
-/// Mantém a página de origem viva e aplica apenas um fade curto, sem blur.
+/// Rota de Container Transform do BrowseIt AI.
+/// A superfície expande com cantos arredondados e termina em ecrã completo;
+/// a mesma curva é usada no sentido inverso para o regresso ser igualmente suave.
 class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
   BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
       : super(settings: settings);
@@ -3025,7 +3204,7 @@ class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
   final WidgetBuilder builder;
 
   @override
-  Color? get barrierColor => const Color(0x12000000);
+  Color? get barrierColor => const Color(0x18000000);
 
   @override
   bool get barrierDismissible => false;
@@ -3040,10 +3219,10 @@ class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 360);
+  Duration get transitionDuration => const Duration(milliseconds: 480);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 420);
 
   @override
   Widget buildPage(
@@ -3059,11 +3238,35 @@ class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(
+    final progress = CurvedAnimation(
       parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
+      curve: Curves.easeInOutCubicEmphasized,
+      reverseCurve: Curves.easeInOutCubicEmphasized,
     );
-    return FadeTransition(opacity: curved, child: child);
+    return AnimatedBuilder(
+      animation: progress,
+      child: RepaintBoundary(child: child),
+      builder: (context, animatedChild) {
+        final t = progress.value;
+        final size = MediaQuery.sizeOf(context);
+        final width = size.width * (.91 + .09 * t);
+        final height = size.height * (.93 + .07 * t);
+        return Opacity(
+          opacity: .94 + .06 * t,
+          child: Align(
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28 * (1 - t)),
+                clipBehavior: Clip.antiAlias,
+                child: animatedChild,
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 }

@@ -242,6 +242,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        // Regista a WebView nativa que apresenta o BrowseIt AI em HTML.
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "browseit/ai_webview",
+            BrowseItAiWebViewFactory(flutterEngine.dartExecutor.binaryMessenger),
+        )
+
         // RSS generation runs on-device. The crawler uses OkHttp + Jsoup and
         // writes an RSS 2.0 file inside the app's private files directory.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "browseit/news_rss")

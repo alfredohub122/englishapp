@@ -40,6 +40,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   bool _searchOpen = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  late final PageController _sectionPageController;
   String _query = '';
   bool _loadingMusic = true;
   List<MediaFileEntry> _music = const <MediaFileEntry>[];
@@ -48,6 +49,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
   @override
   void dispose() {
+    _sectionPageController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -56,6 +58,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   @override
   void initState() {
     super.initState();
+    _sectionPageController = PageController(initialPage: _section.index);
     unawaited(_loadMusic());
   }
 
@@ -112,6 +115,26 @@ class _ToolsScreenState extends State<ToolsScreen> {
     }
   }
 
+  void _setSection(_ExploreSection value) {
+    if (_section != value) {
+      setState(() => _section = value);
+    }
+    if (!_sectionPageController.hasClients) return;
+    unawaited(
+      _sectionPageController.animateToPage(
+        value.index,
+        duration: const Duration(milliseconds: 360),
+        curve: const Cubic(0.22, 0.8, 0.25, 1),
+      ),
+    );
+  }
+
+  void _handleSectionPageChanged(int index) {
+    final next = _ExploreSection.values[index];
+    if (_section == next || !mounted) return;
+    setState(() => _section = next);
+  }
+
   void _open(Widget screen) => Navigator.of(context).push<void>(
         BrowseItSlideUpRoute<void>(builder: (_) => screen),
       );
@@ -159,50 +182,75 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 active: widget.isActive,
                 index: 0,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(19, 14, 15, 8),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SizeTransition(
-                        sizeFactor: animation,
-                        axis: Axis.horizontal,
-                        axisAlignment: -1,
-                        child: child,
+                  padding: const EdgeInsets.fromLTRB(19, 8, 15, 8),
+                  child: SizedBox(
+                    height: 48,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SizeTransition(
+                          sizeFactor: animation,
+                          axis: Axis.horizontal,
+                          axisAlignment: -1,
+                          child: child,
+                        ),
                       ),
-                    ),
-                    child: _searchOpen
-                        ? LibrarySearchField(
-                            key: const ValueKey<String>('search-field'),
-                            controller: _searchController,
-                            focusNode: _searchFocusNode,
-                            hintText: appText('search_in_explore', context),
-                            onChanged: (value) => setState(() => _query = value),
-                            onBack: _closeSearch,
-                          )
-                        : Row(
-                            key: const ValueKey<String>('title'),
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  appText('explore', context),
-                                  style: TextStyle(
-                                    color: text,
-                                    fontSize: 29,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -.5,
+                      child: _searchOpen
+                          ? LibrarySearchField(
+                              key: const ValueKey<String>('search-field'),
+                              controller: _searchController,
+                              focusNode: _searchFocusNode,
+                              hintText: appText('search_in_explore', context),
+                              onChanged: (value) => setState(() => _query = value),
+                              onBack: _closeSearch,
+                            )
+                          : LayoutBuilder(
+                              key: const ValueKey<String>('explore-appbar'),
+                              builder: (context, constraints) => Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  if (constraints.maxWidth >= 310)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: SizedBox(
+                                        width: 82,
+                                        child: Text(
+                                          appText('explore', context),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: text,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -.25,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  Center(
+                                    child: _ExploreSectionSwitcher(
+                                      selected: _section,
+                                      onChanged: _setSection,
+                                    ),
                                   ),
-                                ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _openSearch,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: AppSvgIcon('search', color: text, size: 23),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              GestureDetector(
-                                onTap: _openSearch,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: AppSvgIcon('search', color: text, size: 23),
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -210,39 +258,23 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 active: widget.isActive,
                 index: 1,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 3, 18, 5),
-                  child: _ExploreSectionSwitcher(
-                    selected: _section,
-                    onChanged: (value) => setState(() => _section = value),
-                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 15),
+                  child: _recentAndMusicRow(context),
                 ),
               ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 26),
+                child: PageView(
+                  controller: _sectionPageController,
+                  onPageChanged: _handleSectionPageChanged,
+                  physics: const PageScrollPhysics(),
                   children: [
-                    StaggeredTabItem(
-                      active: widget.isActive,
-                      index: 2,
-                      child: _recentAndMusicRow(context),
+                    _sectionPage(
+                      key: const PageStorageKey<String>('explore-files-page'),
+                      child: _filesCard(context, q),
                     ),
-                    const SizedBox(height: 16),
-                    StaggeredTabItem(
-                      active: widget.isActive,
-                      index: 3,
-                      child: AnimatedCrossFade(
-                        firstChild: _filesCard(context, q),
-                        secondChild: _toolsCard(context, q),
-                        crossFadeState: _section == _ExploreSection.files
-                            ? CrossFadeState.showFirst
-                            : CrossFadeState.showSecond,
-                        duration: const Duration(milliseconds: 320),
-                        reverseDuration: const Duration(milliseconds: 280),
-                        firstCurve: Curves.easeOutCubic,
-                        secondCurve: Curves.easeOutCubic,
-                        sizeCurve: Curves.easeInOutCubic,
-                        alignment: Alignment.topCenter,
-                      ),
+                    _sectionPage(
+                      key: const PageStorageKey<String>('explore-tools-page'),
+                      child: _toolsCard(context, q),
                     ),
                   ],
                 ),
@@ -251,6 +283,21 @@ class _ToolsScreenState extends State<ToolsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _sectionPage({required Key key, required Widget child}) {
+    return ListView(
+      key: key,
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
+      physics: const BouncingScrollPhysics(),
+      children: [
+        StaggeredTabItem(
+          active: widget.isActive,
+          index: 2,
+          child: child,
+        ),
+      ],
     );
   }
 
@@ -439,79 +486,95 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 }
 
-class _ExploreSectionSwitcher extends StatelessWidget {
+class _ExploreSectionSwitcher extends StatefulWidget {
   const _ExploreSectionSwitcher({required this.selected, required this.onChanged});
 
   final _ExploreSection selected;
   final ValueChanged<_ExploreSection> onChanged;
 
   @override
+  State<_ExploreSectionSwitcher> createState() => _ExploreSectionSwitcherState();
+}
+
+class _ExploreSectionSwitcherState extends State<_ExploreSectionSwitcher> {
+  double _dragDelta = 0;
+
+  void _finishDrag() {
+    final delta = _dragDelta;
+    _dragDelta = 0;
+    if (delta < -12) {
+      widget.onChanged(_ExploreSection.tools);
+    } else if (delta > 12) {
+      widget.onChanged(_ExploreSection.files);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final muted = mutedText(context);
-    final text = mainText(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final border = Theme.of(context).colorScheme.outlineVariant.withOpacity(isDark ? .28 : .42);
+    final track = isDark ? const Color(0xFF202020) : const Color(0xFFE9EAED);
+    final selectedSurface = isDark ? const Color(0xFF414141) : Colors.white;
+    final activeColor = isDark ? const Color(0xFFEEEEEE) : mainText(context);
+    final inactiveColor = isDark ? const Color(0xFFB8B8B8) : mutedText(context);
 
     return SizedBox(
-      width: 112,
-      height: 32,
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: pillColor(context),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: border, width: .7),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Stack(
-            children: [
-              AnimatedAlign(
-                alignment: selected == _ExploreSection.files
-                    ? Alignment.centerLeft
-                    : Alignment.centerRight,
-                duration: const Duration(milliseconds: 280),
-                curve: const Cubic(0.22, 0.8, 0.25, 1),
-                child: SizedBox(
-                  width: constraints.maxWidth / 2,
-                  height: 26,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: settingsCardColor(context),
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(isDark ? .12 : .055),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Row(
+      width: 154,
+      height: 44,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) => _dragDelta = 0,
+        onHorizontalDragUpdate: (details) => _dragDelta += details.delta.dx,
+        onHorizontalDragEnd: (_) => _finishDrag(),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: track,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final itemWidth = constraints.maxWidth / 2;
+              return Stack(
                 children: [
-                  Expanded(
-                    child: _ExploreTabLabel(
-                      label: appText('files', context),
-                      selected: selected == _ExploreSection.files,
-                      selectedColor: text,
-                      mutedColor: muted,
-                      onTap: () => onChanged(_ExploreSection.files),
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 280),
+                    curve: const Cubic(0.22, 0.8, 0.25, 1),
+                    left: widget.selected == _ExploreSection.tools ? itemWidth : 0,
+                    top: 0,
+                    width: itemWidth,
+                    height: 36,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selectedSurface,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: _ExploreTabLabel(
-                      label: appText('tools', context),
-                      selected: selected == _ExploreSection.tools,
-                      selectedColor: text,
-                      mutedColor: muted,
-                      onTap: () => onChanged(_ExploreSection.tools),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ExploreTabLabel(
+                          label: appText('files', context),
+                          selected: widget.selected == _ExploreSection.files,
+                          selectedColor: activeColor,
+                          mutedColor: inactiveColor,
+                          onTap: () => widget.onChanged(_ExploreSection.files),
+                        ),
+                      ),
+                      Expanded(
+                        child: _ExploreTabLabel(
+                          label: appText('tools', context),
+                          selected: widget.selected == _ExploreSection.tools,
+                          selectedColor: activeColor,
+                          mutedColor: inactiveColor,
+                          onTap: () => widget.onChanged(_ExploreSection.tools),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
