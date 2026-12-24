@@ -1307,6 +1307,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (customView == null && ::root.isInitialized) applySystemBars()
         if (::swipeRefreshLayout.isInitialized) {
             swipeRefreshLayout.isEnabled = !previewOnly && prefs.getBoolean(PREF_BROWSER_PULL_TO_REFRESH, true)
         }
@@ -1336,6 +1337,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             }
             updateToolbarColors()
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && customView == null && ::root.isInitialized) applySystemBars()
     }
 
     private fun applyWebsiteDarkMode(settings: WebSettings) {
@@ -2884,15 +2890,19 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         else -> Color.rgb(28, 29, 30)
     }
 
-    /** Keep Android's gesture/three-button navigation area visually joined to the active modal. */
+    /** Keep the status bar visible and hide Android navigation while a modal is open. */
     private fun applyModalNavigationBar(dialog: Dialog, surfaceColor: Int) {
         val dialogWindow = dialog.window ?: return
         dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         dialogWindow.navigationBarColor = surfaceColor
         if (Build.VERSION.SDK_INT >= 28) dialogWindow.navigationBarDividerColor = surfaceColor
         if (Build.VERSION.SDK_INT >= 29) dialogWindow.isNavigationBarContrastEnforced = false
-        WindowInsetsControllerCompat(dialogWindow, dialogWindow.decorView)
-            .isAppearanceLightNavigationBars = isLight(surfaceColor)
+        WindowInsetsControllerCompat(dialogWindow, dialogWindow.decorView).apply {
+            isAppearanceLightNavigationBars = isLight(surfaceColor)
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            show(WindowInsetsCompat.Type.statusBars())
+            hide(WindowInsetsCompat.Type.navigationBars())
+        }
     }
 
     private fun orbitDialogBuilder(): OrbitDialogBuilder = OrbitDialogBuilder()
@@ -5419,8 +5429,11 @@ open class OrbitBrowserActivity : AppCompatActivity() {
         val controller = WindowInsetsControllerCompat(window, root)
         controller.isAppearanceLightStatusBars = isLight(status)
         controller.isAppearanceLightNavigationBars = !dark
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.show(WindowInsetsCompat.Type.statusBars())
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
 
-        if (Build.VERSION.SDK_INT >= 28) window.navigationBarDividerColor = pageBg
+        if (Build.VERSION.SDK_INT >= 28) window.navigationBarDividerColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false

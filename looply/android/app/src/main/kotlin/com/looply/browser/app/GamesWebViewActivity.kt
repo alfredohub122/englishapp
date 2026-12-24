@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -128,9 +129,12 @@ class GamesWebViewActivity : Activity() {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
         insetsController.isAppearanceLightStatusBars = false
         insetsController.isAppearanceLightNavigationBars = false
+        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController.show(WindowInsetsCompat.Type.statusBars())
+        insetsController.hide(WindowInsetsCompat.Type.navigationBars())
     }
 
     private fun buildGameContent() {
@@ -243,8 +247,8 @@ class GamesWebViewActivity : Activity() {
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
         )
 
-        // Insets are applied to the root itself, so the WebView's measured area
-        // starts below the status bar and ends above the system navigation bar.
+        // Insets are applied to the root itself. The status bar remains visible;
+        // the Android navigation bar is hidden by applyBlackSystemBars().
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -389,6 +393,11 @@ class GamesWebViewActivity : Activity() {
         super.onResume()
         if (::webView.isInitialized) webView.onResume()
         applyBlackSystemBars()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !isFinishing) applyBlackSystemBars()
     }
 
     override fun onDestroy() {

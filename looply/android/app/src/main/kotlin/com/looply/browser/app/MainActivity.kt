@@ -1010,6 +1010,9 @@ class MainActivity : FlutterFragmentActivity() {
     private fun applyNavigationBarVisibility() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.insetsController?.let { controller ->
+                // Keep the status bar (clock and status icons) visible, but remove
+                // the complete Android navigation area from the app layout.
+                // The system may reveal it temporarily only for an edge swipe.
                 controller.systemBarsBehavior =
                     android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.show(android.view.WindowInsets.Type.statusBars())
@@ -1303,7 +1306,12 @@ class MainActivity : FlutterFragmentActivity() {
                 navigationBarColor = surfaceColor
                 if (Build.VERSION.SDK_INT >= 28) navigationBarDividerColor = surfaceColor
                 if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
-                WindowInsetsControllerCompat(this, decorView).isAppearanceLightNavigationBars = !dark
+                WindowInsetsControllerCompat(this, decorView).apply {
+                    isAppearanceLightNavigationBars = !dark
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                    hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                }
             }
         }
     }
