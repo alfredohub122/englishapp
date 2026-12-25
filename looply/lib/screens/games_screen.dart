@@ -42,27 +42,20 @@ class _GamesScreenState extends State<GamesScreen> {
         _error = null;
       });
     }
-
     try {
       final snapshot =
           await BrowseItCatalogApi.instance.fetchCatalog(forceRefresh: force);
-
       if (!mounted) return;
-
       setState(() {
         _catalog = snapshot;
         _loading = false;
-
         if (_selectedCategory != 'all' &&
-            !snapshot.categories.any(
-              (category) => category.id == _selectedCategory,
-            )) {
+            !snapshot.categories.any((category) => category.id == _selectedCategory)) {
           _selectedCategory = 'all';
         }
       });
     } catch (error) {
       if (!mounted) return;
-
       setState(() {
         _error = error.toString();
         _loading = false;
@@ -72,9 +65,7 @@ class _GamesScreenState extends State<GamesScreen> {
 
   List<CatalogGame> get _visibleGames {
     final games = _catalog?.games ?? const <CatalogGame>[];
-
     if (_selectedCategory == 'all') return games;
-
     return games
         .where((game) => game.category == _selectedCategory)
         .toList(growable: false);
@@ -82,9 +73,7 @@ class _GamesScreenState extends State<GamesScreen> {
 
   List<CatalogGame> get _featuredGames {
     final featured = _visibleGames.where((game) => game.featured).toList();
-
     if (featured.isNotEmpty) return featured;
-
     return _visibleGames.take(6).toList(growable: false);
   }
 
@@ -92,28 +81,22 @@ class _GamesScreenState extends State<GamesScreen> {
     if (_openingGames.contains(game.id)) return;
 
     final url = game.onlineUrl.trim();
-
     if (url.isEmpty) {
       _showMessage('Este jogo ainda não tem um endereço de lançamento.');
       return;
     }
 
     setState(() => _openingGames.add(game.id));
-
     HapticFeedback.selectionClick();
 
     try {
-      await _nativeGameChannel.invokeMethod<bool>(
-        'openGame',
-        <String, Object?>{
-          'launchType': game.launchType,
-          'url': url,
-          'title': game.name,
-          'orientation': game.orientation,
-          'offline': false,
-        },
-      );
-
+      await _nativeGameChannel.invokeMethod<bool>('openGame', <String, Object?>{
+        'launchType': game.launchType,
+        'url': url,
+        'title': game.name,
+        'orientation': game.orientation,
+        'offline': false,
+      });
       activityController.log(ActivityKind.game, game.name, url);
     } on PlatformException catch (error) {
       _showMessage(error.message ?? 'Não foi possível abrir este jogo.');
@@ -122,34 +105,25 @@ class _GamesScreenState extends State<GamesScreen> {
     } catch (error) {
       _showMessage('Falha ao iniciar o jogo: $error');
     } finally {
-      if (mounted) {
-        setState(() => _openingGames.remove(game.id));
-      }
+      if (mounted) setState(() => _openingGames.remove(game.id));
     }
   }
 
-  // CORRIGIDO: TextStyle agora pertence ao Text, não ao SnackBar.
   void _showMessage(String message) {
     if (!mounted) return;
-
     final dark = Theme.of(context).brightness == Brightness.dark;
-
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            message,
-            style: TextStyle(
-              color: dark ? Colors.white : const Color(0xFF202124),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
+          content: Text(message),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: dark
-              ? const Color(0xFF303236)
-              : const Color(0xFFF1F3F4),
+          backgroundColor: dark ? const Color(0xFF303236) : const Color(0xFFF1F3F4),
+          contentTextStyle: TextStyle(
+            color: dark ? Colors.white : const Color(0xFF202124),
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -159,14 +133,10 @@ class _GamesScreenState extends State<GamesScreen> {
 
   void _scrollFeatured(double direction) {
     if (!_featuredController.hasClients) return;
-
     final position = _featuredController.position;
-
-    final target = (position.pixels +
-            position.viewportDimension * .72 * direction)
+    final target = (position.pixels + position.viewportDimension * .72 * direction)
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
-
     _featuredController.animateTo(
       target,
       duration: const Duration(milliseconds: 280),
@@ -178,10 +148,10 @@ class _GamesScreenState extends State<GamesScreen> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bg = pageBg(context);
+    final text = mainText(context);
 
-    final overlay =
-        (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
-            .copyWith(
+    final overlay = (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+        .copyWith(
       statusBarColor: bg,
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
@@ -203,18 +173,10 @@ class _GamesScreenState extends State<GamesScreen> {
               final width = constraints.maxWidth;
               final compact = width <= 390;
               final tablet = width >= 600;
-
-              final horizontal =
-                  compact ? 13.0 : (tablet ? 26.0 : 18.0);
-
-              final imageSize =
-                  compact ? 64.0 : (tablet ? 84.0 : 74.0);
-
-              final playWidth =
-                  compact ? 72.0 : (tablet ? 98.0 : 86.0);
-
-              final featuredWidth =
-                  compact ? 116.0 : (tablet ? 158.0 : 136.0);
+              final horizontal = compact ? 13.0 : (tablet ? 26.0 : 18.0);
+              final imageSize = compact ? 64.0 : (tablet ? 84.0 : 74.0);
+              final playWidth = compact ? 72.0 : (tablet ? 98.0 : 86.0);
+              final featuredWidth = compact ? 116.0 : (tablet ? 158.0 : 136.0);
 
               return Center(
                 child: ConstrainedBox(
@@ -245,13 +207,11 @@ class _GamesScreenState extends State<GamesScreen> {
                                     sliver: SliverToBoxAdapter(
                                       child: _ScreenHeading(
                                         total: _catalog?.games.length ?? 0,
-                                        onRefresh: () =>
-                                            _loadCatalog(force: true),
+                                        onRefresh: () => _loadCatalog(force: true),
                                       ),
                                     ),
                                   ),
-                                  if ((_catalog?.categories.isNotEmpty ??
-                                      false))
+                                  if ((_catalog?.categories.isNotEmpty ?? false))
                                     SliverToBoxAdapter(
                                       child: _CategoryRail(
                                         categories: _catalog!.categories,
@@ -303,8 +263,7 @@ class _GamesScreenState extends State<GamesScreen> {
                                       ),
                                       sliver: SliverToBoxAdapter(
                                         child: _FeaturedHeading(
-                                          onPrevious: () =>
-                                              _scrollFeatured(-1),
+                                          onPrevious: () => _scrollFeatured(-1),
                                           onNext: () => _scrollFeatured(1),
                                         ),
                                       ),
@@ -315,8 +274,7 @@ class _GamesScreenState extends State<GamesScreen> {
                                         child: ListView.separated(
                                           controller: _featuredController,
                                           scrollDirection: Axis.horizontal,
-                                          physics:
-                                              const BouncingScrollPhysics(),
+                                          physics: const BouncingScrollPhysics(),
                                           padding: EdgeInsets.symmetric(
                                             horizontal: horizontal,
                                             vertical: 1,
@@ -325,14 +283,12 @@ class _GamesScreenState extends State<GamesScreen> {
                                           separatorBuilder: (_, __) =>
                                               const SizedBox(width: 10),
                                           itemBuilder: (context, index) {
-                                            final game =
-                                                _featuredGames[index];
-
+                                            final game = _featuredGames[index];
                                             return _FeaturedGameCard(
                                               game: game,
                                               width: featuredWidth,
-                                              opening: _openingGames
-                                                  .contains(game.id),
+                                              opening:
+                                                  _openingGames.contains(game.id),
                                               onTap: () => _playGame(game),
                                             );
                                           },
@@ -445,8 +401,7 @@ class _CategoryRail extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
-        padding:
-            EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 1),
+        padding: EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 1),
         itemCount: options.length,
         separatorBuilder: (_, __) => const SizedBox(width: 7),
         itemBuilder: (context, index) {
@@ -463,14 +418,10 @@ class _CategoryRail extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: active
-                    ? accent.withOpacity(.13)
-                    : pillColor(context),
+                color: active ? accent.withOpacity(.13) : pillColor(context),
                 borderRadius: BorderRadius.circular(30),
                 border: Border.all(
-                  color: active
-                      ? accent.withOpacity(.35)
-                      : lineColor(context),
+                  color: active ? accent.withOpacity(.35) : lineColor(context),
                 ),
               ),
               child: Text(
@@ -492,10 +443,7 @@ class _CategoryRail extends StatelessWidget {
 }
 
 class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({
-    required this.title,
-    required this.count,
-  });
+  const _SectionHeading({required this.title, required this.count});
 
   final String title;
   final int count;
@@ -578,17 +526,13 @@ class _MatchesPanel extends StatelessWidget {
           child: Text(
             'No games are available in this category.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: mutedText(context),
-              fontSize: 13,
-            ),
+            style: TextStyle(color: mutedText(context), fontSize: 13),
           ),
         ),
       );
     }
 
     final compact = MediaQuery.sizeOf(context).width <= 390;
-
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 9 : 12,
@@ -738,7 +682,6 @@ class _MatchRow extends StatelessWidget {
 
   String _prettyCategory(String raw) {
     if (raw.isEmpty) return 'Game';
-
     return raw
         .replaceAll('-', ' ')
         .replaceAll('_', ' ')
@@ -751,10 +694,7 @@ class _MatchRow extends StatelessWidget {
 }
 
 class _MetaChip extends StatelessWidget {
-  const _MetaChip({
-    required this.label,
-    this.icon,
-  });
+  const _MetaChip({required this.label, this.icon});
 
   final String label;
   final String? icon;
@@ -763,9 +703,7 @@ class _MetaChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final muted = mutedText(context);
-
-    final iconColor =
-        icon == 'star' ? const Color(0xFFE4B64A) : accentColor(context);
+    final iconColor = icon == 'star' ? const Color(0xFFE4B64A) : accentColor(context);
 
     return Container(
       constraints: const BoxConstraints(minHeight: 19),
@@ -814,7 +752,6 @@ class _PlayGameButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = accentColor(context);
-
     return Semantics(
       button: true,
       label: 'Play game',
@@ -874,7 +811,6 @@ class _FeaturedHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = mainText(context);
     final muted = mutedText(context);
-
     return SizedBox(
       height: 34,
       child: Row(
@@ -927,7 +863,6 @@ class _FeaturedGameCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(14);
     final dark = Theme.of(context).brightness == Brightness.dark;
-
     return SizedBox(
       width: width,
       child: Material(
@@ -960,7 +895,7 @@ class _FeaturedGameCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
                       fontSize: 10.5,
                       height: 1.2,
@@ -1010,9 +945,7 @@ class _GameImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final candidate =
-        game.cover.trim().isNotEmpty ? game.cover : game.icon;
-
+    final candidate = game.cover.trim().isNotEmpty ? game.cover : game.icon;
     final uri = BrowseItCatalogApi.instance.resolveRemote(candidate);
     final accent = accentColor(context);
 
@@ -1029,11 +962,9 @@ class _GameImage extends StatelessWidget {
                 height: height,
                 fit: fit,
                 filterQuality: FilterQuality.medium,
-                errorBuilder: (_, __, ___) =>
-                    _ImagePlaceholder(accent: accent),
+                errorBuilder: (_, __, ___) => _ImagePlaceholder(accent: accent),
                 frameBuilder: (context, child, frame, sync) {
                   if (sync || frame != null) return child;
-
                   return _ImagePlaceholder(accent: accent);
                 },
               ),
@@ -1043,9 +974,7 @@ class _GameImage extends StatelessWidget {
 }
 
 class _ImagePlaceholder extends StatelessWidget {
-  const _ImagePlaceholder({
-    required this.accent,
-  });
+  const _ImagePlaceholder({required this.accent});
 
   final Color accent;
 
@@ -1054,11 +983,7 @@ class _ImagePlaceholder extends StatelessWidget {
     return ColoredBox(
       color: softColor(context),
       child: Center(
-        child: AppSvgIcon(
-          'games',
-          size: 25,
-          color: accent.withOpacity(.68),
-        ),
+        child: AppSvgIcon('games', size: 25, color: accent.withOpacity(.68)),
       ),
     );
   }
@@ -1102,7 +1027,6 @@ class _LoadingState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = accentColor(context);
-
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1144,7 +1068,6 @@ class _ErrorState extends StatelessWidget {
     final text = mainText(context);
     final muted = mutedText(context);
     final accent = accentColor(context);
-
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(30),
@@ -1167,11 +1090,7 @@ class _ErrorState extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: muted,
-                fontSize: 12,
-                height: 1.4,
-              ),
+              style: TextStyle(color: muted, fontSize: 12, height: 1.4),
             ),
             const SizedBox(height: 16),
             TextButton(

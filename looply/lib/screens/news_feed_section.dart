@@ -43,7 +43,6 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   bool _loadingMore = false;
   bool _loadMoreScheduled = false;
   StreamSubscription<List<NewsArticle>>? _feedUpdateSubscription;
-  int _visibleCount = 12;
   late final int _feedOrderSeed = DateTime.now().year * 10000 + DateTime.now().month * 100 + DateTime.now().day;
   String _category = 'Para si';
   List<NewsArticle>? _cachedSourceArticles;
@@ -79,7 +78,6 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   void didUpdateWidget(covariant NewsFeedSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.category != widget.category) {
-      _visibleCount = 12;
       _cachedSourceArticles = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _ensureCategoryHasStories();
@@ -173,7 +171,6 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
         _dismissedArticleIds.clear();
         _loading = false;
         _failed = articles.isEmpty;
-        _visibleCount = 12;
       });
     } catch (_) {
       if (mounted) {
@@ -197,18 +194,10 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
   }
 
   void loadMoreIfNeeded() {
-    if (!mounted || _loading || _failed || _loadMoreScheduled) return;
-    final total = _visibleArticles.length;
+    if (!mounted || _loading || _failed || _loadMoreScheduled || _loadingMore) return;
+    if (!NewsService.hasMoreCommunityPosts) return;
     _loadMoreScheduled = true;
-    if (_visibleCount < total) {
-      setState(() {
-        _visibleCount = (_visibleCount + 12).clamp(0, total).toInt();
-      });
-    }
-    final reachedLoadedEdge = _visibleCount >= math.max(0, total - 8);
-    if (reachedLoadedEdge && NewsService.hasMoreCommunityPosts && !_loadingMore) {
-      _loadNextCommunityPage();
-    }
+    unawaited(_loadNextCommunityPage());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadMoreScheduled = false;
     });
@@ -484,7 +473,10 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     }
 
     final visibleArticles = _lightlyShuffle(_visibleArticles);
-    final count = visibleArticles.length.clamp(0, _visibleCount).toInt();
+    // Every article received from the Worker is part of the feed. SliverList
+    // builds rows lazily, so rendering the complete list does not create a
+    // large initial widget cost or hide articles behind a local 12-item cap.
+    final count = visibleArticles.length;
     final feedEntries = _buildFeedEntries(visibleArticles, count);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final sidePadding = screenWidth > 760
@@ -510,7 +502,6 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
                       onSelected: (category) {
                         setState(() {
                           _category = category;
-                          _visibleCount = 12;
                           _cachedSourceArticles = null;
                         });
                         _ensureCategoryHasStories();

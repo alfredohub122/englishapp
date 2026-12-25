@@ -131,6 +131,7 @@ class BrowseItCloudSync {
   static Future<List<Map<String, dynamic>>> fetchCommunityFeed({
     int limit = 40,
     int? before,
+    String? beforeId,
   }) async {
     if (!isConfigured) return const <Map<String, dynamic>>[];
     final headers = <String, String>{'Accept': 'application/json'};
@@ -139,10 +140,12 @@ class BrowseItCloudSync {
     }
     final query = <String, String>{'limit': '${limit.clamp(1, 50)}'};
     if (before != null && before > 0) query['before'] = '$before';
+    final cursorId = beforeId?.trim() ?? '';
+    if (cursorId.isNotEmpty) query['beforeId'] = cursorId;
     final response = await http.get(
       _uri('/api/v1/feed').replace(queryParameters: query),
       headers: headers,
-    ).timeout(const Duration(seconds: 10));
+    ).timeout(const Duration(seconds: 15));
     final body = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError(body['error']?.toString() ?? 'Não foi possível carregar o feed da comunidade.');
@@ -272,6 +275,7 @@ class BrowseItCloudSync {
     if (rows is! List) return <Map<String, dynamic>>[];
     return rows
         .whereType<Map>()
+        .take(100)
         .map((item) => Map<String, dynamic>.from(item))
         .toList(growable: false);
   }

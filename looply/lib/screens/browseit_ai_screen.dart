@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature;
+import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
@@ -42,11 +42,13 @@ class _AiChatMessage {
     required this.role,
     required this.text,
     this.isStreaming = false,
-  });
+    List<Map<String, dynamic>> sources = const <Map<String, dynamic>>[],
+  }) : sources = sources;
 
   final _AiChatRole role;
   String text;
   bool isStreaming;
+  List<Map<String, dynamic>> sources;
 }
 
 /// Ecrã BrowseIt AI em estilo de conversa com navegação simples.
@@ -68,7 +70,7 @@ class BrowseItAiScreen extends StatefulWidget {
   State<BrowseItAiScreen> createState() => _BrowseItAiScreenState();
 }
 
-class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerProviderStateMixin {
+class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProviderStateMixin {
   late final TextEditingController _controller;
   final AudioRecorder _voiceRecorder = AudioRecorder();
   StreamSubscription<Amplitude>? _voiceAmplitudeSubscription;
@@ -76,14 +78,16 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   bool _isSpeechListening = false;
   bool _isTranscribingSpeech = false;
   late final AnimationController _drawerController;
+  late final AnimationController _waveRiseController;
+  late final AnimationController _crestRiseController;
+  late final AnimationController _waveDriftController;
+  late final AnimationController _composerEntranceController;
   final FocusNode _inputFocus = FocusNode();
-  final GlobalKey _composerKey = GlobalKey();
   bool _pinnedExpanded = true;
   bool _recentExpanded = true;
   bool _shortcutsExpanded = true;
   final Map<int, bool> _messageLiked = <int, bool>{};
   final Map<int, bool> _messageDisliked = <int, bool>{};
-  double _composerHeight = 128;
   late Future<List<Map<String, dynamic>>> _historyFuture;
   String? _currentConversationId;
   bool _isCurrentConversationPinned = false;
@@ -95,12 +99,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
   String? _remoteConversationId;
   List<Map<String, dynamic>> _aiImages = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
+  bool _isLoadingAiImages = false;
+  String? _imagesQueryLoaded;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
-  static const String _aiNativeViewType = 'browseit/ai_webview';
-  MethodChannel? _aiWebViewChannel;
-  int? _aiWebViewId;
-  int _aiWebViewSyncVersion = 0;
-  bool _aiWebDrawerOpen = false;
 
   @override
   void initState() {
@@ -111,6 +112,30 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       duration: const Duration(milliseconds: 320),
       value: 0,
     );
+    _waveRiseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1550),
+    )..forward();
+    _crestRiseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1900),
+    );
+    _waveDriftController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 6800),
+    );
+    _composerEntranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 820),
+    )..forward();
+    _waveRiseController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted && !_waveDriftController.isAnimating) {
+        _waveDriftController.repeat(reverse: true);
+      }
+    });
+    Future<void>.delayed(const Duration(milliseconds: 120), () {
+      if (mounted) _crestRiseController.forward();
+    });
     _inputFocus.addListener(_onComposerFocusChanged);
     _historyFuture = _loadConversations();
 
@@ -119,14 +144,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_runSearch(initial));
       });
+    } else {
+      Future<void>.delayed(const Duration(milliseconds: 560), () {
+        if (mounted && !_isLoading && !_isSpeechListening) _inputFocus.requestFocus();
+      });
     }
 
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    unawaited(_syncAiWebView());
   }
 
   @override
@@ -152,226 +175,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     _inputFocus.removeListener(_onComposerFocusChanged);
     _inputFocus.dispose();
     _drawerController.dispose();
+    _waveRiseController.dispose();
+    _crestRiseController.dispose();
+    _waveDriftController.dispose();
+    _composerEntranceController.dispose();
     _scrollController.dispose();
-    _aiWebViewChannel?.setMethodCallHandler(null);
-    _aiWebViewChannel = null;
-    _aiWebViewId = null;
     super.dispose();
-  }
-
-  void _onAiWebViewCreated(int viewId) {
-    _aiWebViewId = viewId;
-    final channel = MethodChannel('browseit/ai_webview/$viewId');
-    _aiWebViewChannel?.setMethodCallHandler(null);
-    _aiWebViewChannel = channel;
-    channel.setMethodCallHandler(_handleAiWebViewCall);
-    unawaited(_syncAiWebView());
-  }
-
-  Future<dynamic> _handleAiWebViewCall(MethodCall call) async {
-    if (call.method != 'event' || !mounted) return null;
-    Map<String, dynamic> event;
-    try {
-      final raw = call.arguments;
-      if (raw is String) {
-        final decoded = jsonDecode(raw);
-        if (decoded is! Map) return null;
-        event = Map<String, dynamic>.from(decoded);
-      } else if (raw is Map) {
-        event = Map<String, dynamic>.from(raw);
-      } else {
-        return null;
-      }
-    } catch (_) {
-      return null;
-    }
-
-    final action = event['event']?.toString() ?? event['action']?.toString() ?? '';
-    switch (action) {
-      case 'sendPrompt':
-        _submit(event['query']?.toString() ?? '');
-        break;
-      case 'promptChanged':
-        final value = event['value']?.toString() ?? '';
-        _controller.value = TextEditingValue(
-          text: value,
-          selection: TextSelection.collapsed(offset: value.length),
-        );
-        break;
-      case 'drawerState':
-        final open = event['open'] == true;
-        if (mounted && open != _aiWebDrawerOpen) {
-          setState(() => _aiWebDrawerOpen = open);
-        }
-        break;
-      case 'stopGeneration':
-        _cancelCurrentGeneration();
-        break;
-      case 'newConversation':
-        await _startNewConversation();
-        break;
-      case 'conversationMenu':
-        await _handleConversationMenu(event['value']?.toString() ?? '');
-        break;
-      case 'openConversation':
-        final id = event['id']?.toString();
-        if (id != null) {
-          final history = await _loadConversations();
-          for (final item in history) {
-            if (item['id']?.toString() == id) {
-              await _openSavedConversation(item);
-              break;
-            }
-          }
-        }
-        break;
-      case 'historyAction':
-        final id = event['id']?.toString();
-        if (id != null) {
-          final history = await _loadConversations();
-          Map<String, dynamic>? selected;
-          for (final item in history) {
-            if (item['id']?.toString() == id) {
-              selected = item;
-              break;
-            }
-          }
-          if (selected != null) {
-            switch (event['action']?.toString()) {
-              case 'pin':
-                await _setConversationPinned(id, selected['pinned'] != true);
-                break;
-              case 'rename':
-                await _renameSavedConversation(selected);
-                break;
-              case 'delete':
-                await _deleteSavedConversation(selected);
-                break;
-            }
-          }
-        }
-        break;
-      case 'changeTab':
-        final index = (event['index'] as num?)?.toInt() ?? 0;
-        if (index >= 0 && index <= 2 && mounted) {
-          setState(() => _activeAiTab = index);
-          unawaited(_syncAiWebView());
-        }
-        break;
-      case 'messageAction':
-        final index = (event['index'] as num?)?.toInt() ?? -1;
-        final messageAction = event['action']?.toString() ?? '';
-        if (index >= 0 && index < _messages.length) {
-          if (messageAction == 'copy') {
-            await Clipboard.setData(ClipboardData(text: _messages[index].text));
-            _aiWebViewChannel?.invokeMethod<void>('toast', 'Resposta copiada');
-          } else if (messageAction == 'like' || messageAction == 'dislike') {
-            setState(() {
-              if (messageAction == 'like') {
-                final next = !(_messageLiked[index] ?? false);
-                _messageLiked[index] = next;
-                if (next) _messageDisliked[index] = false;
-              } else {
-                final next = !(_messageDisliked[index] ?? false);
-                _messageDisliked[index] = next;
-                if (next) _messageLiked[index] = false;
-              }
-            });
-            unawaited(_syncAiWebView());
-          } else if (messageAction == 'regenerate') {
-            await _regenerateAssistant(index);
-          }
-        }
-        break;
-      case 'openUrl':
-        final url = event['url']?.toString() ?? '';
-        final uri = Uri.tryParse(url);
-        if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty) {
-          openOrbitTab(context, uri.toString(), title: event['title']?.toString());
-        }
-        break;
-      case 'openLibrary':
-        await _openDrawerPage(const DocumentsScreen());
-        break;
-      case 'addSiteShortcut':
-        await _showAddSiteShortcut();
-        break;
-      case 'openPage':
-        switch (event['page']?.toString()) {
-          case 'library':
-            await _openDrawerPage(const DocumentsScreen());
-            break;
-          case 'models':
-            await _openDrawerPage(const AiModelsScreen());
-            break;
-          case 'settings':
-            await _openDrawerPage(const SettingsScreen());
-            break;
-        }
-        break;
-      case 'voice':
-        await _recordVoicePrompt();
-        break;
-      default:
-        break;
-    }
-    return null;
-  }
-
-  Future<void> _syncAiWebView() async {
-    final channel = _aiWebViewChannel;
-    if (!mounted || channel == null) return;
-    final syncVersion = ++_aiWebViewSyncVersion;
-    try {
-      final history = await _loadConversations();
-      if (!mounted || channel != _aiWebViewChannel || syncVersion != _aiWebViewSyncVersion) return;
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      String hex(Color color) => '#${(color.value & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-      String rgba(Color color) => 'rgba(${color.red},${color.green},${color.blue},${color.opacity.toStringAsFixed(3)})';
-      final media = MediaQuery.of(context);
-      final payload = <String, dynamic>{
-        'messages': _messages.asMap().entries.map((entry) => <String, dynamic>{
-          'role': entry.value.role == _AiChatRole.user ? 'user' : 'assistant',
-          'text': entry.value.text,
-          'isStreaming': entry.value.isStreaming,
-          'liked': _messageLiked[entry.key] == true,
-          'disliked': _messageDisliked[entry.key] == true,
-        }).toList(growable: false),
-        'images': _aiImages,
-        'sources': _aiSources,
-        'history': history.map((item) => <String, dynamic>{
-          'id': item['id']?.toString() ?? '',
-          'title': item['title']?.toString() ?? 'Nova conversa',
-          'updatedAt': item['updatedAt']?.toString() ?? '',
-          'pinned': item['pinned'] == true,
-        }).toList(growable: false),
-        'loading': _isLoading,
-        'tab': _activeAiTab,
-        'pinned': _isCurrentConversationPinned,
-        'currentConversationId': _currentConversationId,
-        'greeting': _browseItGreetingForNow(),
-        'isDark': dark,
-        'safeTop': media.padding.top,
-        'safeBottom': media.padding.bottom,
-        'accent': hex(accentColor(context)),
-        'background': hex(pageBg(context)),
-        'surface': hex(settingsCardColor(context)),
-        'input': hex(inputBarTone(context)),
-        'text': hex(mainText(context)),
-        'muted': hex(mutedText(context)),
-        'line': rgba(lineColor(context).withOpacity(.14)),
-        'transcribing': _isTranscribingSpeech,
-        'listening': _isSpeechListening,
-      };
-      if (!mounted || channel != _aiWebViewChannel || syncVersion != _aiWebViewSyncVersion) return;
-      await channel.invokeMethod<void>('render', payload);
-    } on MissingPluginException {
-      // A tela Flutter continua sem falhar se a integração Kotlin ainda não estiver registada.
-    } on PlatformException {
-      // Uma WebView que esteja a ser recriada receberá o estado no próximo onPlatformViewCreated.
-    } catch (_) {
-      // A ponte de apresentação não deve interromper a geração de respostas.
-    }
   }
 
   void _onComposerFocusChanged() {
@@ -413,14 +222,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _messageDisliked.clear();
       _aiImages = <Map<String, dynamic>>[];
       _aiSources = <Map<String, dynamic>>[];
+      _imagesQueryLoaded = null;
+      _isLoadingAiImages = false;
       _activeAiTab = 0;
       _isLoading = false;
     });
     _currentConversationId = null;
     _remoteConversationId = null;
     _isCurrentConversationPinned = false;
-    _aiWebViewChannel?.invokeMethod<void>('clearPrompt');
-    unawaited(_syncAiWebView());
   }
 
   Future<List<Map<String, dynamic>>> _loadConversations() async {
@@ -458,7 +267,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         'remoteConversationId': _remoteConversationId,
         'images': _aiImages,
         'sources': _aiSources,
-        'messages': entries.map((m) => <String, String>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text}).toList(growable: false),
+        'messages': entries.map((m) => <String, Object?>{'role': m.role == _AiChatRole.user ? 'user' : 'assistant', 'text': m.text, 'sources': m.sources}).toList(growable: false),
       };
       list.removeWhere((value) {
         try {
@@ -471,7 +280,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       list.insert(0, jsonEncode(snapshot));
       await prefs.setStringList(_historyKey, list.take(60).toList(growable: false));
       _historyFuture = _loadConversations();
-      unawaited(_syncAiWebView());
     } catch (_) {}
   }
 
@@ -481,23 +289,43 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     if (!mounted) return;
     final rawMessages = item['messages'];
     if (rawMessages is! List) return;
+    final restoredSources = (item['sources'] as List? ?? const <dynamic>[])
+        .whereType<Map>()
+        .map((value) => Map<String, dynamic>.from(value))
+        .toList(growable: false);
+    final restoredMessages = rawMessages.whereType<Map>().map((message) {
+      final messageSources = (message['sources'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList(growable: false);
+      return _AiChatMessage(
+        role: message['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user,
+        text: message['text']?.toString() ?? '',
+        sources: messageSources,
+      );
+    }).toList(growable: false);
+    // Históricos antigos guardavam as fontes apenas no nível da conversa.
+    if (restoredSources.isNotEmpty && restoredMessages.every((message) => message.sources.isEmpty)) {
+      for (final message in restoredMessages.reversed) {
+        if (message.role == _AiChatRole.assistant) {
+          message.sources = restoredSources;
+          break;
+        }
+      }
+    }
     setState(() {
       _messageLiked.clear();
       _messageDisliked.clear();
       _messages
         ..clear()
-        ..addAll(rawMessages.whereType<Map>().map((message) => _AiChatMessage(
-          role: message['role'] == 'assistant' ? _AiChatRole.assistant : _AiChatRole.user,
-          text: message['text']?.toString() ?? '',
-        )));
+        ..addAll(restoredMessages);
       _aiImages = (item['images'] as List? ?? const <dynamic>[])
           .whereType<Map>()
           .map((value) => Map<String, dynamic>.from(value))
           .toList(growable: false);
-      _aiSources = (item['sources'] as List? ?? const <dynamic>[])
-          .whereType<Map>()
-          .map((value) => Map<String, dynamic>.from(value))
-          .toList(growable: false);
+      _aiSources = restoredSources;
+      _imagesQueryLoaded = null;
+      _isLoadingAiImages = false;
       _activeAiTab = 0;
       _isLoading = false;
     });
@@ -506,9 +334,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final savedUserMessages = _messages.where((message) => message.role == _AiChatRole.user).toList(growable: false);
     _isCurrentConversationPinned = item['pinned'] == true;
     await _closeDrawer();
-    _aiWebViewChannel?.invokeMethod<void>('clearPrompt');
     _scrollToBottom();
-    unawaited(_syncAiWebView());
   }
 
   void _cancelCurrentGeneration() {
@@ -527,12 +353,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _isLoading = false;
     });
     unawaited(_saveConversation());
-    unawaited(_syncAiWebView());
   }
 
   Future<void> _togglePinnedConversation() async {
     if (_messages.isEmpty) {
-      showBrowseItSnackbar(context, const SnackBar(content: Text('Ainda não existe uma conversa para fixar.')));
+      showBrowseItSnackbar(context, SnackBar(content: Text(appText('pin_conversation_missing', context))));
       return;
     }
     await _saveConversation();
@@ -557,7 +382,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     await prefs.setStringList(_historyKey, updated);
     _historyFuture = _loadConversations();
     if (mounted) setState(() {});
-    unawaited(_syncAiWebView());
   }
 
   Future<void> _searchInConversation() async {
@@ -579,7 +403,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(9))),
           const SizedBox(height: 18),
           Row(children: [
-            Expanded(child: Text('Buscar na conversa', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
+            Expanded(child: Text(appText('search_conversation_action', sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
             _NexaPressable(onTap: () => Navigator.pop(sheetContext), child: AppSvgIcon('close', size: 20, color: mutedText(sheetContext))),
           ]),
           const SizedBox(height: 14),
@@ -594,13 +418,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
               style: TextStyle(color: mainText(sheetContext), fontSize: 15),
               decoration: InputDecoration(
                 border: InputBorder.none,
-                hintText: 'Pesquisar mensagem',
+                hintText: appText('search_message', sheetContext),
                 hintStyle: TextStyle(color: mutedText(sheetContext)),
               ),
             ),
           ),
           const SizedBox(height: 12),
-          _NexaTextAction(label: 'Pesquisar', primary: true, onTap: () => Navigator.of(sheetContext).pop(searchController.text)),
+          _NexaTextAction(label: appText('search_action', sheetContext), primary: true, onTap: () => Navigator.of(sheetContext).pop(searchController.text)),
         ]),
       )),
     );
@@ -737,7 +561,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                                       ),
                                       decoration: InputDecoration(
                                         border: InputBorder.none,
-                                        hintText: 'Pesquisar conversas',
+                                        hintText: appText('search_conversation', context),
                                         hintStyle: TextStyle(
                                           color: mutedText(dialogContext),
                                           fontSize: 15,
@@ -770,8 +594,8 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           ? Center(
                               child: Text(
                                 saved.isEmpty
-                                    ? 'Sem conversas guardadas'
-                                    : 'Nenhuma conversa encontrada',
+                                    ? appText('no_saved_conversations', dialogContext)
+                                    : appText('no_conversations_found', dialogContext),
                                 style: TextStyle(
                                   color: mutedText(dialogContext),
                                   fontSize: 14,
@@ -862,12 +686,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
   Future<void> _shareConversation() async {
     if (_messages.isEmpty) {
-      showBrowseItSnackbar(context, const SnackBar(content: Text('Ainda não existe uma conversa para partilhar.')));
+      showBrowseItSnackbar(context, SnackBar(content: Text(appText('share_conversation_missing', context))));
       return;
     }
     final transcript = _messages
         .where((message) => !message.isStreaming && message.text.trim().isNotEmpty)
-        .map((message) => '${message.role == _AiChatRole.user ? 'Utilizador' : 'BrowseIt AI'}:\n${message.text}')
+        .map((message) => '${message.role == _AiChatRole.user ? appText('you', context) : 'BrowseIt AI'}:\n${message.text}')
         .join('\n\n');
     await SharePlus.instance.share(ShareParams(text: transcript, title: 'Conversa BrowseIt AI'));
   }
@@ -923,7 +747,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     } catch (error, stackTrace) {
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha durante o gesto de arrastar o drawer',
+        title: appText('diag_ai_drawer_drag_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'gesture': 'drawer_horizontal_drag'},
@@ -940,7 +764,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     } catch (error, stackTrace) {
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha ao terminar o gesto do drawer',
+        title: appText('diag_ai_drawer_end_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'gesture': 'drawer_horizontal_drag_end'},
@@ -978,10 +802,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     final date = DateTime.tryParse(raw?.toString() ?? '');
     if (date == null) return '';
     final delta = DateTime.now().difference(date);
-    if (delta.inMinutes < 1) return 'Agora';
-    if (delta.inHours < 1) return 'Há ${delta.inMinutes} min';
-    if (delta.inDays < 1) return 'Há ${delta.inHours} h';
-    if (delta.inDays < 7) return 'Há ${delta.inDays} d';
+    if (delta.inMinutes < 1) return appText('now', context);
+    if (delta.inHours < 1) return appText('minutes_ago', context).replaceAll('{count}', delta.inMinutes.toString());
+    if (delta.inDays < 1) return appText('hours_ago', context).replaceAll('{count}', delta.inHours.toString());
+    if (delta.inDays < 7) return appText('days_ago', context).replaceAll('{count}', delta.inDays.toString());
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
 
@@ -1122,11 +946,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
           const SizedBox(height: 16),
-          Align(alignment: Alignment.centerLeft, child: Text('Adicionar atalho', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
+          Align(alignment: Alignment.centerLeft, child: Text(appText('add_shortcut', sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
           const SizedBox(height: 12),
           Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(14)), child: TextField(controller: controller, autofocus: true, keyboardType: TextInputType.url, textInputAction: TextInputAction.done, onSubmitted: (value) => Navigator.pop(sheetContext, value), style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: 'https://exemplo.com', hintStyle: TextStyle(color: mutedText(sheetContext))))),
           const SizedBox(height: 12),
-          _NexaTextAction(label: 'Adicionar', primary: true, onTap: () => Navigator.pop(sheetContext, controller.text.trim())),
+          _NexaTextAction(label: appText('add', sheetContext), primary: true, onTap: () => Navigator.pop(sheetContext, controller.text.trim())),
         ]),
       )),
     );
@@ -1154,12 +978,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
           const SizedBox(height: 15),
-          Text((item['title']?.toString() ?? 'Conversa').trim(), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w700)),
+          Text((item['title']?.toString() ?? appText('conversation', sheetContext)).trim(), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: mainText(sheetContext), fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          _sheetItem(sheetContext, 'new-chat', 'Abrir conversa', 'open'),
-          _sheetItem(sheetContext, 'pin', pinned ? 'Desafixar' : 'Fixar', 'pin'),
-          _sheetItem(sheetContext, 'edit', 'Renomear', 'rename'),
-          _sheetItem(sheetContext, 'trash', 'Eliminar', 'delete', danger: true),
+          _sheetItem(sheetContext, 'new-chat', appText('open_conversations', sheetContext), 'open'),
+          _sheetItem(sheetContext, 'pin', pinned ? appText('unpin_conversation', sheetContext) : appText('pin_conversation', sheetContext), 'pin'),
+          _sheetItem(sheetContext, 'edit', appText('rename_conversation', sheetContext), 'rename'),
+          _sheetItem(sheetContext, 'trash', appText('delete', sheetContext), 'delete', danger: true),
         ]),
       )),
     );
@@ -1218,7 +1042,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     if (id == _currentConversationId) _isCurrentConversationPinned = value;
     if (!mounted) return;
     setState(() => _historyFuture = _loadConversations());
-    unawaited(_syncAiWebView());
   }
 
   Future<void> _renameSavedConversation(Map<String, dynamic> item) async {
@@ -1235,11 +1058,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
           const SizedBox(height: 16),
-          Text('Renomear conversa', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
+          Text(appText('rename_conversation', sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
           const SizedBox(height: 14),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(14)), child: TextField(controller: controller, autofocus: true, style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: 'Nome da conversa', hintStyle: TextStyle(color: mutedText(sheetContext))))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(14)), child: TextField(controller: controller, autofocus: true, style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: appText('conversation_name', sheetContext), hintStyle: TextStyle(color: mutedText(sheetContext))))),
           const SizedBox(height: 12),
-          _NexaTextAction(label: 'Guardar', primary: true, onTap: () => Navigator.of(sheetContext).pop(controller.text.trim())),
+          _NexaTextAction(label: appText('save_action', sheetContext), primary: true, onTap: () => Navigator.of(sheetContext).pop(controller.text.trim())),
         ]),
       )),
     );
@@ -1262,7 +1085,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     }
     await prefs.setStringList(_historyKey, updated);
     if (mounted) setState(() => _historyFuture = _loadConversations());
-    unawaited(_syncAiWebView());
   }
 
   Future<void> _deleteSavedConversation(Map<String, dynamic> item) async {
@@ -1279,11 +1101,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
           const SizedBox(height: 16),
-          Text('Eliminar conversa?', style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
+          Text(appText('delete_conversation_title', sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700)),
           const SizedBox(height: 7),
-          Text('Esta ação remove o histórico guardado neste dispositivo.', textAlign: TextAlign.center, style: TextStyle(color: mutedText(sheetContext), fontSize: 13)),
+          Text(appText('delete_conversation_description', sheetContext), textAlign: TextAlign.center, style: TextStyle(color: mutedText(sheetContext), fontSize: 13)),
           const SizedBox(height: 16),
-          Row(children: [Expanded(child: _NexaTextAction(label: 'Cancelar', onTap: () => Navigator.pop(sheetContext, false))), const SizedBox(width: 10), Expanded(child: _NexaTextAction(label: 'Eliminar', danger: true, onTap: () => Navigator.pop(sheetContext, true)))]),
+          Row(children: [Expanded(child: _NexaTextAction(label: appText('cancel', sheetContext), onTap: () => Navigator.pop(sheetContext, false))), const SizedBox(width: 10), Expanded(child: _NexaTextAction(label: appText('delete', sheetContext), danger: true, onTap: () => Navigator.pop(sheetContext, true)))]),
         ]),
       )),
     );
@@ -1304,7 +1126,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       setState(() => _messages.clear());
     }
     if (mounted) setState(() => _historyFuture = _loadConversations());
-    unawaited(_syncAiWebView());
   }
 
   Widget _buildDrawer(BuildContext context) {
@@ -1334,18 +1155,18 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           const _BrowseItDrawerSkeleton()
                         else ...[
                           Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), child: Row(children: [
-                            _drawerSquareAction(context, 'settings', 'Personalizar', () => _openDrawerPage(const SettingsScreen())),
+                            _drawerSquareAction(context, 'settings', appText('personalize', context), () => _openDrawerPage(const SettingsScreen())),
                             const SizedBox(width: 10),
-                            _drawerSquareAction(context, 'folder-open', 'Biblioteca', () => _openDrawerPage(const DocumentsScreen())),
+                            _drawerSquareAction(context, 'folder-open', appText('library', context), () => _openDrawerPage(const DocumentsScreen())),
                             const SizedBox(width: 10),
-                            _drawerSquareAction(context, 'ai-models', 'Modelos de IA', () => _openDrawerPage(const AiModelsScreen())),
+                            _drawerSquareAction(context, 'ai-models', appText('ai_models', context), () => _openDrawerPage(const AiModelsScreen())),
                           ])),
                           _drawerShortcutsSection(context),
                           if (items.isEmpty)
-                            Padding(padding: const EdgeInsets.fromLTRB(24, 36, 24, 24), child: Text('Sem conversas ainda', textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 14))),
+                            Padding(padding: const EdgeInsets.fromLTRB(24, 36, 24, 24), child: Text(appText('no_conversations_yet', context), textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 14))),
                         ],
                         if (pinned.isNotEmpty) ...[
-                          _drawerGroupHeader('Conversas fixadas', _pinnedExpanded, () => setState(() => _pinnedExpanded = !_pinnedExpanded)),
+                          _drawerGroupHeader(appText('pinned_conversations', context), _pinnedExpanded, () => setState(() => _pinnedExpanded = !_pinnedExpanded)),
                           AnimatedCrossFade(
                             duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
                             crossFadeState: _pinnedExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
@@ -1362,7 +1183,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                           ),
                         ],
                         if (recent.isNotEmpty) ...[
-                          _drawerGroupHeader('Todas as conversas', _recentExpanded, () => setState(() => _recentExpanded = !_recentExpanded)),
+                          _drawerGroupHeader(appText('all_conversations', context), _recentExpanded, () => setState(() => _recentExpanded = !_recentExpanded)),
                           AnimatedCrossFade(
                             duration: const Duration(milliseconds: 260), sizeCurve: Curves.easeOutCubic,
                             crossFadeState: _recentExpanded ? CrossFadeState.showFirst : CrossFadeState.showSecond,
@@ -1387,23 +1208,14 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             ]),
             Positioned(
               top: 0, left: 0, right: 0,
-              child: Container(
-                height: 52,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, .56, 1],
-                    colors: [
-                      pageBg(context).withOpacity(.28),
-                      pageBg(context).withOpacity(.76),
-                      pageBg(context).withOpacity(.98),
-                    ],
-                  ),
-                  border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10))),
-                ),
-                child: Row(children: [
+              child: ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                  child: Container(
+                    height: 52,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(color: pageBg(context).withOpacity(.78), border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10)))),
+                    child: Row(children: [
                       _NexaPressable(
                         onTap: () => _openDrawerPage(const SettingsScreen()),
                         scale: .92,
@@ -1423,7 +1235,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                         onTap: _closeDrawer,
                         child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: AppSvgIcon('chevron-right', size: 17, color: mainText(context))),
                       ),
-                ]),
+                    ]),
+                  ),
+                ),
               ),
             ),
             Positioned(left: 0, right: 0, bottom: 0, child: _drawerBottomBar(context)),
@@ -1451,7 +1265,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
               height: 48,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(999)),
-              child: Row(children: [AppSvgIcon('search', size: 20, color: mutedText(context)), const SizedBox(width: 10), Text('Pesquisar', style: TextStyle(color: mutedText(context), fontSize: 15))]),
+              child: Row(children: [AppSvgIcon('search', size: 20, color: mutedText(context)), const SizedBox(width: 10), Text(appText('search_action', context), style: TextStyle(color: mutedText(context), fontSize: 15))]),
             ),
           ),
         ),
@@ -1482,96 +1296,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 36, height: 4, decoration: BoxDecoration(color: mutedText(sheetContext).withOpacity(.35), borderRadius: BorderRadius.circular(99))),
           const SizedBox(height: 15),
-          _sheetItem(sheetContext, 'folder-open', 'Biblioteca', 'library'),
-          _sheetItem(sheetContext, 'settings', 'Personalizar', 'settings'),
+          _sheetItem(sheetContext, 'folder-open', appText('library', sheetContext), 'library'),
+          _sheetItem(sheetContext, 'settings', appText('personalize', sheetContext), 'settings'),
         ]),
       )),
     );
     if (!mounted || action == null) return;
     await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
-  }
-
-  Future<bool> _streamAssistantAnswer(String answer, int request) async {
-    if (_messages.isEmpty || _messages.last.role != _AiChatRole.assistant) return false;
-    final channel = _aiWebViewChannel;
-    if (channel == null) {
-      _messages.last.text = answer;
-      return true;
-    }
-
-    final runes = answer.runes.toList(growable: false);
-    const chunkSize = 18;
-    for (var offset = 0; offset < runes.length; offset += chunkSize) {
-      if (!mounted || request != _requestId || _messages.isEmpty || !_messages.last.isStreaming) {
-        return false;
-      }
-      final end = offset + chunkSize < runes.length ? offset + chunkSize : runes.length;
-      final chunk = String.fromCharCodes(runes.sublist(offset, end));
-      _messages.last.text += chunk;
-      try {
-        await channel.invokeMethod<void>('appendStreamChunk', chunk);
-      } on PlatformException {
-        // Se a WebView estiver a ser recriada, o texto completo é sincronizado no fim.
-      } on MissingPluginException {
-        // A lista Dart continua a guardar o texto mesmo sem a ponte nativa.
-      }
-      if (offset % (chunkSize * 3) == 0) {
-        _scrollToBottom(animate: false);
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 18));
-    }
-    return mounted && request == _requestId;
-  }
-
-  List<Map<String, dynamic>> _normalizeAiImages(Iterable<dynamic> values) {
-    final normalized = <Map<String, dynamic>>[];
-    final seenUrls = <String>{};
-    for (final value in values) {
-      if (value is! Map) continue;
-      final item = Map<String, dynamic>.from(value);
-      final rawUrl = (item['imageUrl'] ?? item['image_url'] ?? item['url'] ??
-              item['thumbnailUrl'] ?? item['thumbnail_url'])
-          ?.toString()
-          .trim();
-      if (rawUrl == null || rawUrl.isEmpty) continue;
-      final uri = Uri.tryParse(rawUrl);
-      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) continue;
-      final url = uri.toString();
-      if (!seenUrls.add(url)) continue;
-      item['imageUrl'] = url;
-      normalized.add(item);
-    }
-    return normalized;
-  }
-
-  Future<void> _loadAllAiImages({
-    required String query,
-    required String? conversationId,
-    required int request,
-    required List<Map<String, dynamic>> initialImages,
-  }) async {
-    try {
-      // The dedicated image route is queried for every prompt. Merge it with
-      // the images already included in /ai/search without a client-side cap.
-      final fetched = await BrowseItCloudSync.searchAiImages(
-        query,
-        conversationId: conversationId,
-      );
-      if (!mounted || request != _requestId) return;
-      final combined = _normalizeAiImages(<dynamic>[...initialImages, ...fetched]);
-      final oldUrls = _aiImages.map((image) => image['imageUrl']).toList(growable: false);
-      final newUrls = combined.map((image) => image['imageUrl']).toList(growable: false);
-      final unchanged = oldUrls.length == newUrls.length &&
-          List<int>.generate(oldUrls.length, (index) => index)
-              .every((index) => oldUrls[index] == newUrls[index]);
-      if (unchanged) return;
-      setState(() => _aiImages = combined);
-      unawaited(_syncAiWebView());
-      unawaited(_saveConversation());
-    } catch (_) {
-      // Keep every usable image already returned by /ai/search if the
-      // dedicated image route is temporarily unavailable.
-    }
   }
 
   Future<void> _runSearch(String query) async {
@@ -1584,12 +1315,13 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       _activeAiTab = 0;
       _aiImages = <Map<String, dynamic>>[];
       _aiSources = <Map<String, dynamic>>[];
+      _imagesQueryLoaded = null;
+      _isLoadingAiImages = false;
       _messages.add(_AiChatMessage(role: _AiChatRole.user, text: clean));
       _messages.add(_AiChatMessage(role: _AiChatRole.assistant, text: '', isStreaming: true));
       _isLoading = true;
     });
     _scrollToBottom();
-    unawaited(_syncAiWebView());
 
     var diagnosticAreaActivated = false;
     try {
@@ -1602,10 +1334,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       if (!mounted || request != _requestId) return;
 
       final answer = result['answer']?.toString().trim() ?? '';
-      if (answer.isEmpty) throw StateError('O OpenRouter não devolveu uma resposta válida.');
-      final images = _normalizeAiImages(
-        result['images'] as List? ?? const <dynamic>[],
-      );
+      if (answer.isEmpty) throw StateError(appText('ai_openrouter_empty_response', context));
+      final images = (result['images'] as List? ?? const <dynamic>[])
+          .whereType<Map>()
+          .take(100)
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false);
       final sources = (result['sources'] as List? ?? const <dynamic>[])
           .whereType<Map>()
           .take(50)
@@ -1616,30 +1350,22 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       setState(() {
         _aiImages = images;
         _aiSources = sources;
-      });
-      unawaited(_loadAllAiImages(
-        query: clean,
-        conversationId: _remoteConversationId,
-        request: request,
-        initialImages: images,
-      ));
-      // Primeiro sincroniza o estado de espera e os resultados auxiliares;
-      // depois apresenta a resposta progressivamente na WebView.
-      await _syncAiWebView();
-      final streamed = await _streamAssistantAnswer(answer, request);
-      if (!streamed || !mounted || request != _requestId) return;
-      setState(() {
+        _imagesQueryLoaded = images.isNotEmpty ? clean : null;
+        _messages.last.text = answer;
+        _messages.last.sources = sources;
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
       unawaited(_saveConversation());
       unawaited(BrowseItNotifications.aiResponse(clean, answer));
-      unawaited(_syncAiWebView());
+      if (_activeAiTab == 1 && images.isEmpty) {
+        unawaited(_loadAiImagesForCurrentQuery());
+      }
     } catch (error, stackTrace) {
       if (!mounted || request != _requestId) return;
       await DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha na geração de resposta OpenRouter',
+        title: appText('ai_openrouter_error_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{
@@ -1651,12 +1377,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       if (!mounted || request != _requestId) return;
       final message = error.toString().replaceFirst(RegExp(r'^(Bad state|Exception):\s*'), '');
       setState(() {
-        _messages.last.text = message.isEmpty ? appText('answer_failed') : message;
+        _messages.last.text = message.isEmpty ? appText('answer_failed', context) : message;
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
       unawaited(_saveConversation());
-      unawaited(_syncAiWebView());
     } finally {
       if (diagnosticAreaActivated) {
         try {
@@ -1666,10 +1391,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         }
       }
     }
-    if (mounted && request == _requestId) {
-      _scrollToBottom();
-      unawaited(_syncAiWebView());
-    }
+    if (mounted && request == _requestId) _scrollToBottom();
   }
 
   Widget _buildEmptyState(BuildContext context, {required double topPadding}) {
@@ -1682,7 +1404,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             _BrowseItShimmerLogo(color: mainText(context), size: 112),
             const SizedBox(height: 14),
-            Text(_browseItGreetingForNow(), textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w400)),
+            Text(_browseItGreetingForNow(context), textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 20, fontWeight: FontWeight.w400)),
           ]),
         ),
       ),
@@ -1734,55 +1456,21 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         margin: const EdgeInsets.only(bottom: 18),
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .92),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, .035),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: waiting
-                ? Row(
-                    key: ValueKey<String>('assistant-waiting-$index'),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const BrowseItLoader(size: 23, strokeWidth: 2.4),
-                      const SizedBox(width: 10),
-                      Text(
-                        appText('searching_answer'),
-                        style: TextStyle(color: mutedText(context), fontSize: 13),
-                      ),
-                    ],
-                  )
-                : Padding(
-                    key: ValueKey<String>('assistant-answer-$index'),
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                    child: RichAiText(
-                      text: message.text,
-                      bodyTextStyle: TextStyle(
-                        color: mainText(context),
-                        fontSize: 15,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-          ),
+          if (waiting)
+            Row(mainAxisSize: MainAxisSize.min, children: [const BrowseItLoader(size: 23, strokeWidth: 2.4), const SizedBox(width: 10), Text(appText('searching_answer', context), style: TextStyle(color: mutedText(context), fontSize: 13))])
+          else
+            RichAiText(text: message.text, bodyTextStyle: TextStyle(color: mainText(context), fontSize: 15, height: 1.45)),
+          if (!message.isStreaming && message.sources.isNotEmpty)
+            _buildMessageSources(context, message.sources),
           if (!message.isStreaming && message.text.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 9),
             Row(children: [
               _messageAction('thumbs_up', () => setState(() { final next = !(_messageLiked[index] ?? false); _messageLiked[index] = next; if (next) _messageDisliked[index] = false; }), selected: _messageLiked[index] ?? false),
-              const SizedBox(width: 4),
+              const SizedBox(width: 7),
               _messageAction('thumbs_down', () => setState(() { final next = !(_messageDisliked[index] ?? false); _messageDisliked[index] = next; if (next) _messageLiked[index] = false; }), selected: _messageDisliked[index] ?? false),
-              const SizedBox(width: 4),
+              const SizedBox(width: 7),
               _messageAction('copy', () => Clipboard.setData(ClipboardData(text: message.text))),
-              const SizedBox(width: 4),
+              const SizedBox(width: 7),
               _messageAction('refresh', () => unawaited(_regenerateAssistant(index))),
             ]),
           ],
@@ -1791,99 +1479,146 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     );
   }
 
+  Widget _buildMessageSources(BuildContext context, List<Map<String, dynamic>> sources) {
+    if (sources.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(appText('ai_tab_sources', context), style: TextStyle(color: mutedText(context), fontSize: 11.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          for (final source in sources.take(5)) ...[
+            _AiInlineSourceCard(source: source),
+            const SizedBox(height: 7),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildTopBar(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
     final color = mainText(context);
-    Widget circleButton({required Widget icon, required String label, required VoidCallback onTap, GlobalKey? key}) {
+    final surface = pillColor(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final tabsWidth = math.max(130.0, math.min(screenWidth - 118.0, 220.0)).toDouble();
+
+    Widget roundedAction({required Widget icon, required String label, required VoidCallback onTap}) {
       return Semantics(
         button: true,
         label: label,
-        child: GestureDetector(
-          key: key,
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: settingsCardColor(context),
-              shape: BoxShape.circle,
-            ),
-            child: icon,
+        child: Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(17),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.13), blurRadius: 12, offset: const Offset(0, 3))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Stack(children: [
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 17)))),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(17), child: Center(child: icon)),
+              ),
+            ]),
           ),
         ),
       );
     }
 
-    final surface = pageBg(context);
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0, .62, 1],
-          colors: [
-            surface.withOpacity(.30),
-            surface.withOpacity(.78),
-            surface.withOpacity(.98),
-          ],
-        ),
-        border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10))),
-      ),
-      padding: EdgeInsets.only(top: topInset + 6, bottom: 10, left: 16, right: 10),
+    return SizedBox(
+      height: 45,
       child: Row(children: [
-            circleButton(
-              label: 'Abrir conversas',
-              onTap: () => unawaited(_openDrawer()),
-              icon: SvgPicture.asset(
-                'assets/icons/nexa/menu-line.svg',
-                width: 22,
-                height: 22,
-                colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: _buildAiTabs(context)),
-            const SizedBox(width: 4),
-            SizedBox.square(
-              dimension: 40,
-              child: ClipOval(
-                child: Material(
-                  color: settingsCardColor(context),
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: LooplyPopupMenuButton<String>(
-                    tooltip: 'Opções da conversa',
-                    svgIcon: 'more-vertical',
-                    iconColor: color,
-                    menuWidth: 220,
-                    actions: <LooplyPopupAction<String>>[
-                      const LooplyPopupAction(value: 'new', label: 'Nova conversa', svgIcon: 'new-chat'),
-                      LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? 'Desafixar conversa' : 'Fixar conversa', svgIcon: 'pin'),
-                      const LooplyPopupAction(value: 'search', label: 'Buscar na conversa', svgIcon: 'search'),
-                      const LooplyPopupAction(value: 'share', label: 'Compartilhar', svgIcon: 'share'),
-                      const LooplyPopupAction(value: 'close', label: 'Fechar o chat', svgIcon: 'close'),
-                    ],
-                    onSelected: (value) => unawaited(_handleConversationMenu(value)),
-                  ),
-                ),
-              ),
-            ),
-          ]),
+        roundedAction(
+          label: appText('open_conversations', context),
+          onTap: () => unawaited(_openDrawer()),
+          icon: AppSvgIcon('menu', size: 22, color: color),
+        ),
+        const Spacer(),
+        SizedBox(width: tabsWidth, height: 44, child: _buildAiTabs(context)),
+        const Spacer(),
+        Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(17),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(.13), blurRadius: 12, offset: const Offset(0, 3))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Stack(children: [
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 17)))),
+              Center(child: LooplyPopupMenuButton<String>(
+                tooltip: appText('conversation_options', context),
+                svgIcon: 'more-vertical',
+                iconColor: color,
+                menuWidth: 220,
+                actions: <LooplyPopupAction<String>>[
+                  LooplyPopupAction(value: 'new', label: appText('new_conversation', context), svgIcon: 'new-chat'),
+                  LooplyPopupAction(value: 'pin', label: _isCurrentConversationPinned ? appText('unpin_conversation', context) : appText('pin_conversation', context), svgIcon: 'pin'),
+                  LooplyPopupAction(value: 'search', label: appText('search_conversation_action', context), svgIcon: 'search'),
+                  LooplyPopupAction(value: 'share', label: appText('share_action', context), svgIcon: 'share'),
+                  LooplyPopupAction(value: 'close', label: appText('close_chat', context), svgIcon: 'close'),
+                ],
+                onSelected: (value) => unawaited(_handleConversationMenu(value)),
+              )),
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 
   Widget _buildAiTabs(BuildContext context) {
     return BrowseItSlidingTabs(
-      labels: const <String>['Resposta', 'Imagens', 'Fontes'],
+      labels: <String>[appText('ai_tab_answer', context), appText('ai_tab_images', context)],
       selectedIndex: _activeAiTab,
-      height: 42,
-      fontSize: 12.5,
-      onSelected: (index) {
-        if (_activeAiTab != index) setState(() => _activeAiTab = index);
-      },
+      height: 44,
+      fontSize: 11.5,
+      borderRadius: 14,
+      onSelected: _selectAiTab,
     );
+  }
+
+  void _selectAiTab(int index) {
+    if (_activeAiTab == index) return;
+    setState(() => _activeAiTab = index);
+    if (index == 1 && _aiImages.isEmpty) unawaited(_loadAiImagesForCurrentQuery());
+  }
+
+  Future<void> _loadAiImagesForCurrentQuery() async {
+    if (_isLoadingAiImages || _isLoading) return;
+    String query = '';
+    for (final message in _messages.reversed) {
+      if (message.role == _AiChatRole.user) { query = message.text.trim(); break; }
+    }
+    if (query.isEmpty || _imagesQueryLoaded == query) return;
+    final requestId = _requestId;
+    setState(() => _isLoadingAiImages = true);
+    try {
+      final images = await BrowseItCloudSync.searchAiImages(query, conversationId: _remoteConversationId);
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _aiImages = images;
+        _imagesQueryLoaded = query;
+        _isLoadingAiImages = false;
+      });
+      unawaited(_saveConversation());
+    } catch (error, stackTrace) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() => _isLoadingAiImages = false);
+      unawaited(DiagnosticsService.record(
+        area: 'ai',
+        title: appText('diag_ai_message_action_title', context),
+        error: error,
+        stackTrace: stackTrace,
+        metadata: <String, Object?>{'phase': 'serper_images'},
+      ));
+    }
   }
 
   Future<void> _recordVoicePrompt({bool autoSubmit = false}) async {
@@ -1895,7 +1630,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final permitted = await _voiceRecorder.hasPermission();
       if (!permitted) {
         if (mounted) {
-          showBrowseItSnackbar(context, const SnackBar(content: Text('Permite o acesso ao microfone para ditar a tua pergunta.')));
+          showBrowseItSnackbar(context, SnackBar(content: Text(appText('microphone_permission', context))));
         }
         return;
       }
@@ -1919,7 +1654,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       }
 
       setState(() => _isSpeechListening = true);
-      unawaited(_syncAiWebView());
       _voiceLevel.value = 0;
       await _voiceAmplitudeSubscription?.cancel();
       _voiceAmplitudeSubscription = _voiceRecorder
@@ -1945,10 +1679,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final recordedPath = await _voiceRecorder.stop();
       await _voiceAmplitudeSubscription?.cancel();
       _voiceAmplitudeSubscription = null;
-      if (mounted) {
-        setState(() => _isSpeechListening = false);
-        unawaited(_syncAiWebView());
-      }
+      if (mounted) setState(() => _isSpeechListening = false);
 
       if (!shouldTranscribe) {
         final path = recordedPath ?? audioFile.path;
@@ -1960,20 +1691,17 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       final path = recordedPath ?? audioFile.path;
       audioFile = File(path);
       if (!await audioFile.exists()) {
-        throw StateError('A gravação não foi guardada corretamente.');
+        throw StateError(appText('recording_not_saved', context));
       }
       final byteLength = await audioFile.length();
       if (byteLength < 512) {
-        throw StateError('Não foi detetada fala suficiente. Tenta novamente.');
+        throw StateError(appText('speech_not_detected', context));
       }
       if (byteLength > 3.3 * 1024 * 1024) {
-        throw StateError('A gravação ficou demasiado grande. Tenta uma gravação mais curta.');
+        throw StateError(appText('recording_too_large', context));
       }
 
-      if (mounted) {
-        setState(() => _isTranscribingSpeech = true);
-        unawaited(_syncAiWebView());
-      }
+      if (mounted) setState(() => _isTranscribingSpeech = true);
       final audioBase64 = base64Encode(await audioFile.readAsBytes());
       final transcript = await BrowseItCloudSync.transcribeAiAudio(
         audioBase64: audioBase64,
@@ -1981,7 +1709,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       );
       if (!mounted) return;
       if (transcript.trim().isEmpty) {
-        showBrowseItSnackbar(context, const SnackBar(content: Text('Não foi possível reconhecer palavras nesta gravação.')));
+        showBrowseItSnackbar(context, SnackBar(content: Text(appText('no_words_recognized', context))));
         return;
       }
 
@@ -1991,21 +1719,19 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
         text: combined,
         selection: TextSelection.collapsed(offset: combined.length),
       );
-      _aiWebViewChannel?.invokeMethod<void>('setPrompt', combined);
       setState(() {});
       if (autoSubmit) {
         _submit(combined);
-        _aiWebViewChannel?.invokeMethod<void>('clearPrompt');
       } else {
-        _aiWebViewChannel?.invokeMethod<void>('focus');
+        _inputFocus.requestFocus();
       }
     } catch (error, stackTrace) {
       if (mounted) {
-        showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível transcrever o áudio: $error')));
+        showBrowseItSnackbar(context, SnackBar(content: Text(appText('transcription_failed', context).replaceAll('{error}', error.toString()))));
       }
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha na gravação ou transcrição de voz OpenRouter',
+        title: appText('diag_ai_voice_transcribe_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'provider': 'fish-audio/transcribe-2-pro:free'},
@@ -2022,243 +1748,182 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           if (await audioFile.exists()) await audioFile.delete();
         } catch (_) {}
       }
-      if (mounted) {
-        setState(() => _isTranscribingSpeech = false);
-        unawaited(_syncAiWebView());
-      }
+      if (mounted) setState(() => _isTranscribingSpeech = false);
     }
   }
 
-  void _measureComposer() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final render = _composerKey.currentContext?.findRenderObject();
-      if (render is! RenderBox || !render.hasSize) return;
-      final next = render.size.height;
-      if ((next - _composerHeight).abs() > 1) setState(() => _composerHeight = next);
-    });
+  bool _composerWraps(BuildContext context, double stackWidth) {
+    final value = _controller.text;
+    if (value.contains('\n')) return true;
+    if (value.isEmpty) return false;
+    final style = TextStyle(
+      color: mainText(context),
+      fontSize: 15,
+      height: 1.4,
+      letterSpacing: -.15,
+    );
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: math.max(90.0, stackWidth - 142).toDouble());
+    return painter.height > 22.5;
   }
 
   Widget _buildComposer(BuildContext context) {
     final hasText = _controller.text.trim().isNotEmpty;
-    final focused = _inputFocus.hasFocus;
-    final isExpanded = hasText || focused;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = mutedText(context);
-    _measureComposer();
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final stackWidth = math.min(screenWidth - 36, 470.0).toDouble();
+    final isMultiline = _composerWraps(context, stackWidth);
 
-    Widget circleAction({
-      required Widget icon,
-      required VoidCallback? onTap,
-      Color? background,
-      double size = 36,
-      String? semanticLabel,
-    }) {
+    Widget plusButton({required bool pill}) {
       return Semantics(
         button: true,
-        label: semanticLabel,
+        label: appText('attach_file_library', context),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
+          onTap: _showComposerActions,
           child: Container(
-            width: size,
-            height: size,
+            width: pill ? 46 : 40,
+            height: pill ? 36 : 40,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: background ?? settingsCardColor(context),
-              shape: BoxShape.circle,
-            ),
-            child: icon,
+            decoration: pill
+                ? BoxDecoration(
+                    color: pillColor(context),
+                    border: Border.all(color: lineColor(context).withOpacity(.70)),
+                    borderRadius: BorderRadius.circular(999),
+                  )
+                : null,
+            child: AppSvgIcon('plus', size: pill ? 19 : 21, color: muted),
           ),
         ),
       );
     }
 
-    Widget micButton() => circleAction(
-      semanticLabel: 'Ditar por voz',
-      onTap: _isLoading || _isTranscribingSpeech ? null : () => unawaited(_recordVoicePrompt()),
-      background: _isSpeechListening ? accentColor(context).withOpacity(.14) : settingsCardColor(context),
-      icon: SvgPicture.asset(
-        'assets/icons/nexa/mic.svg',
-        width: 20,
-        height: 20,
-        colorFilter: ColorFilter.mode(_isSpeechListening ? accentColor(context) : mainText(context), BlendMode.srcIn),
+    Widget roundAction() {
+      final actionColor = _isLoading
+          ? (isDark ? Colors.white : accentColor(context))
+          : hasText
+              ? accentColor(context).withOpacity(.14)
+              : (_isSpeechListening ? accentColor(context).withOpacity(.16) : accentColor(context).withOpacity(.12));
+      final foreground = _isLoading
+          ? (isDark ? Colors.black : Colors.white)
+          : hasText || _isSpeechListening
+              ? accentColor(context)
+              : accentColor(context);
+      return Semantics(
+        button: true,
+        label: _isLoading
+            ? appText('stop_response', context)
+            : hasText
+                ? appText('send_message', context)
+                : appText('dictate_by_voice', context),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _isLoading
+              ? _cancelCurrentGeneration
+              : _isTranscribingSpeech
+                  ? null
+                  : hasText
+                      ? () => _submit(_controller.text)
+                      : () => unawaited(_recordVoicePrompt(autoSubmit: true)),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 230),
+            curve: Curves.easeOutCubic,
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: actionColor, shape: BoxShape.circle),
+            child: _isTranscribingSpeech
+                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: foreground))
+                : _isLoading
+                    ? Icon(Icons.stop_rounded, size: 17, color: foreground)
+                    : hasText
+                        ? AppSvgIcon('arrow-up', size: 21, color: foreground)
+                        : AppSvgIcon('microphone', size: 21, color: foreground),
+          ),
+        ),
+      );
+    }
+
+    final surface = isDark ? const Color(0xFF202124) : Colors.white;
+    final border = lineColor(context).withOpacity(isDark ? .62 : .72);
+    final composerRadius = isMultiline ? 27.0 : 9999.0;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border.all(color: border, width: 1),
+        borderRadius: BorderRadius.circular(composerRadius),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .32 : .14), blurRadius: 27, offset: const Offset(0, 9)),
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .12 : .045), blurRadius: 8, offset: const Offset(0, 2)),
+        ],
       ),
-    );
-
-    Widget sendButton({bool compact = false}) {
-      final canSend = hasText && !_isLoading && !_isTranscribingSpeech;
-      return circleAction(
-        semanticLabel: _isLoading ? 'Parar resposta' : 'Enviar mensagem',
-        size: compact ? 38 : 36,
-        background: _isLoading ? (isDark ? Colors.white : accentColor(context)) : (canSend ? accentColor(context) : settingsCardColor(context)),
-        onTap: _isLoading ? _cancelCurrentGeneration : (canSend ? () => _submit(_controller.text) : null),
-        icon: _isLoading
-            ? Icon(Icons.stop_rounded, size: 17, color: isDark ? Colors.black : Colors.white)
-            : SvgPicture.asset(
-                'assets/icons/nexa/arrow-up.svg',
-                width: 21,
-                height: 21,
-                colorFilter: ColorFilter.mode(canSend ? Colors.white : muted.withOpacity(.5), BlendMode.srcIn),
-              ),
-      );
-    }
-
-    Widget plusButton() => circleAction(
-      semanticLabel: 'Anexar ficheiro ou abrir biblioteca',
-      onTap: _showComposerActions,
-      icon: AppSvgIcon('plus', size: 21, color: mainText(context)),
-    );
-
-    final panelSurface = pageBg(context);
-
-    return AnimatedPositioned(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
-      left: 0,
-      right: 0,
-      bottom: bottomInset,
-      child: Container(
-        key: _composerKey,
-        padding: EdgeInsets.fromLTRB(12, isExpanded ? 12 : 8, 12, bottomInset > 0 ? 8 : safeBottom + 6),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: const [0, .22, .62, 1],
-            colors: [
-              panelSurface.withOpacity(0),
-              panelSurface.withOpacity(.34),
-              panelSurface.withOpacity(.82),
-              panelSurface,
-            ],
-          ),
-        ),
-        child: AnimatedContainer(
-              duration: const Duration(milliseconds: 320),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(composerRadius),
+        child: Stack(children: [
+          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), composerRadius)))),
+          Padding(
+            padding: EdgeInsets.fromLTRB(10, isMultiline ? 10 : 8, 9, 8),
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 280),
               curve: Curves.easeOutCubic,
-              constraints: BoxConstraints(minHeight: isExpanded ? 116 : 58, maxHeight: 230),
-              decoration: BoxDecoration(
-                color: inputBarTone(context),
-                borderRadius: BorderRadius.circular(28),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                child: AnimatedSize(
-                  duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: isExpanded
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 54, maxHeight: 150),
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                              reverse: true,
-                              child: TextField(
-                                controller: _controller,
-                                focusNode: _inputFocus,
-                                minLines: 1,
-                                maxLines: null,
-                                keyboardType: TextInputType.multiline,
-                                textInputAction: TextInputAction.send,
-                                textCapitalization: TextCapitalization.sentences,
-                                onChanged: (_) => setState(() {}),
-                                onSubmitted: _submit,
-                                style: TextStyle(color: mainText(context), fontSize: 16, letterSpacing: .1, height: 1.35),
-                                cursorColor: accentColor(context),
-                                decoration: InputDecoration(
-                                  hintText: 'Pergunte qualquer coisa aqui...',
-                                  hintStyle: TextStyle(color: muted, fontSize: 16),
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-                            child: Row(children: [
-                              plusButton(),
-                              const Spacer(),
-                              if (_isTranscribingSpeech)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 10),
-                                  child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                                )
-                              else
-                                micButton(),
-                              const SizedBox(width: 8),
-                              sendButton(),
-                            ]),
-                          ),
-                        ],
-                      )
-                    : SizedBox(
-                        height: 58,
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 9),
-                            plusButton(),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                                child: TextField(
-                                  controller: _controller,
-                                  focusNode: _inputFocus,
-                                  minLines: 1,
-                                maxLines: 1,
-                                textInputAction: TextInputAction.send,
-                                textCapitalization: TextCapitalization.sentences,
-                                onChanged: (_) => setState(() {}),
-                                onSubmitted: _submit,
-                                style: TextStyle(color: mainText(context), fontSize: 15.5, height: 1.25),
-                                cursorColor: accentColor(context),
-                                decoration: InputDecoration(
-                                  hintText: 'Pergunte qualquer coisa...',
-                                  hintStyle: TextStyle(color: muted, fontSize: 15.5),
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                            ),
-                            ),
-                            const SizedBox(width: 6),
-                            if (_isTranscribingSpeech)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 8),
-                                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                              )
-                            else
-                              micButton(),
-                            const SizedBox(width: 7),
-                            circleAction(
-                              semanticLabel: 'Conversar por voz',
-                              size: 39,
-                              background: Colors.white,
-                              onTap: _isTranscribingSpeech || _isLoading ? null : () => unawaited(_recordVoicePrompt(autoSubmit: true)),
-                              icon: AppSvgIcon('voice', size: 21, color: const Color(0xFF202124)),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                        ),
-                      ),
+              alignment: Alignment.topCenter,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(crossAxisAlignment: isMultiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+            Expanded(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: isMultiline ? 54 : 48, maxHeight: isMultiline ? 132 : 48),
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _inputFocus,
+                  minLines: 1,
+                  maxLines: isMultiline ? 5 : 1,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.send,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: _submit,
+                  style: TextStyle(color: mainText(context), fontSize: 15.5, letterSpacing: -.15, height: 1.4),
+                  cursorColor: accentColor(context),
+                  decoration: InputDecoration(
+                    hintText: appText('ai_prompt_anything', context),
+                    hintStyle: TextStyle(color: muted.withOpacity(.92), fontSize: 15.5),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.fromLTRB(5, isMultiline ? 9 : 13, 5, 8),
+                  ),
                 ),
               ),
             ),
+            if (!isMultiline) ...[
+              const SizedBox(width: 3),
+              plusButton(pill: false),
+              const SizedBox(width: 3),
+              roundAction(),
+            ],
+          ]),
+          if (isMultiline) ...[
+            const SizedBox(height: 3),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 0, 1, 0),
+              child: Row(children: [
+                plusButton(pill: true),
+                const Spacer(),
+                roundAction(),
+              ]),
+            ),
+          ],
+              ]),
+            ),
           ),
+        ]),
+      ),
     );
   }
 
@@ -2280,8 +1945,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       return Center(
         child: Padding(
           padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
-          child: Text(
-            'As imagens aparecem aqui quando a pergunta precisa de informação visual da internet.',
+          child: _isLoadingAiImages
+              ? const BrowseItLoader(size: 25, strokeWidth: 2.4)
+              : Text(
+            appText('ai_images_placeholder', context),
             textAlign: TextAlign.center,
             style: TextStyle(color: mutedText(context), fontSize: 13),
           ),
@@ -2293,7 +1960,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       crossAxisCount: 2,
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      itemCount: _aiImages.length,
+      itemCount: _aiImages.length.clamp(0, 100).toInt(),
       itemBuilder: (context, index) {
         final item = _aiImages[index];
         final imageUrl = item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '';
@@ -2315,26 +1982,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                 child: Image.network(
                   imageUrl,
                   fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
-                  gaplessPlayback: true,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return ColoredBox(
-                      color: settingsCardColor(context),
-                      child: Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            value: progress.expectedTotalBytes == null
-                                ? null
-                                : progress.cumulativeBytesLoaded / progress.expectedTotalBytes!,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
                   errorBuilder: (_, __, ___) => ColoredBox(
                     color: settingsCardColor(context),
                     child: Center(child: AppSvgIcon('gallery', color: mutedText(context), size: 28)),
@@ -2348,96 +1995,476 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     );
   }
 
-  Widget _buildAiSources(BuildContext context, double headerHeight, double bottomPadding) {
-    if (_aiSources.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, headerHeight, 28, bottomPadding),
-          child: Text(
-            'Não foram encontradas fontes nesta pesquisa.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: mutedText(context), fontSize: 13),
+
+  double _responseCardHeight(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final maxHeight = math.max(150.0, math.min(math.min(media.size.height * .56, 620.0), media.size.height - media.viewInsets.bottom - 210.0)).toDouble();
+    if (_activeAiTab != 0) return maxHeight;
+    final usableWidth = math.max(180.0, math.min(media.size.width - 76.0, 430.0)).toDouble();
+    final charsPerLine = math.max(22.0, usableWidth / 7.3).toDouble();
+    var estimatedBody = 22.0;
+    for (final message in _messages) {
+      final lines = message.text.isEmpty
+          ? 2
+          : math.max(1, (message.text.length / charsPerLine).ceil() + '\n'.allMatches(message.text).length);
+      estimatedBody += math.min(lines, 70).toDouble() * 21.5 + (message.role == _AiChatRole.user ? 27.0 : 40.0);
+      if (message.role == _AiChatRole.assistant && message.sources.isNotEmpty) {
+        estimatedBody += 24.0 + math.min(message.sources.length, 5) * 58.0;
+      }
+    }
+    if (_isLoading) estimatedBody += 42;
+    final minHeight = math.min(150.0, maxHeight).toDouble();
+    return (estimatedBody + 18.0).clamp(minHeight, maxHeight).toDouble();
+  }
+
+  Widget _buildResponseCard(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? settingsCardColor(context) : Colors.white;
+    final maxCardHeight = _responseCardHeight(context);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      height: maxCardHeight,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border.all(color: lineColor(context).withOpacity(isDark ? .65 : .78), width: .8),
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .34 : .13), blurRadius: 30, offset: const Offset(0, 11)),
+          BoxShadow(color: Colors.black.withOpacity(isDark ? .12 : .045), blurRadius: 8, offset: const Offset(0, 2)),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(children: [
+        Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _InsetAccentGlowPainter(accentColor(context).withOpacity(.35), 30)))),
+        Column(children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
+              child: _activeAiTab == 1
+                  ? _buildAiImages(context, 0, 14)
+                  : ListView.separated(
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+                      itemCount: _messages.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 0),
+                      itemBuilder: (context, index) {
+                        final message = _messages[index];
+                        return RepaintBoundary(
+                          child: message.role == _AiChatRole.user
+                              ? _buildUserBubble(context, message)
+                              : _buildAssistantMessage(context, message, index),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _buildOverlayWaves() {
+    return LayoutBuilder(
+      builder: (context, constraints) => AnimatedBuilder(
+        animation: Listenable.merge(<Listenable>[_waveRiseController, _crestRiseController, _waveDriftController]),
+        builder: (context, _) {
+          final width = constraints.maxWidth;
+          final height = constraints.maxHeight;
+          final rise = Curves.easeOutCubic.transform(_waveRiseController.value);
+          final crestRise = Curves.easeOutCubic.transform(_crestRiseController.value);
+          final drift = _waveDriftController.value;
+          final waveHeight = math.min(height * .91, 900.0).toDouble();
+          final crestHeight = math.min(height * .76, 730.0).toDouble();
+          return Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: -width * .22,
+              right: -width * .22,
+              bottom: -height * .16,
+              height: waveHeight,
+              child: IgnorePointer(
+                child: Transform.translate(
+                  offset: Offset((drift - .5) * width * .024, (1 - rise) * waveHeight * .58),
+                  child: Transform.scale(
+                    scaleY: .38 + rise * .62,
+                    child: CustomPaint(
+                      painter: _AiOverlayWavePainter(crest: false, opacity: rise, drift: drift),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: -width * .34,
+              right: -width * .34,
+              bottom: -height * .23,
+              height: crestHeight,
+              child: IgnorePointer(
+                child: Transform.translate(
+                  offset: Offset((.5 - drift) * width * .036, (1 - crestRise) * crestHeight * .72 + 10),
+                  child: Transform.scale(
+                    scaleY: .30 + crestRise * .70,
+                    child: CustomPaint(
+                      painter: _AiOverlayWavePainter(crest: true, opacity: crestRise * .72, drift: drift),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final drawerWidth = MediaQuery.sizeOf(context).width;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final showResponse = _messages.isNotEmpty || _isLoading || _aiImages.isNotEmpty || _aiSources.isNotEmpty;
+    final bottomClearance = keyboardInset > 0
+        ? keyboardInset + 10
+        : math.max(18.0, safeBottom + 18.0).toDouble();
+    // bottomClearance já inclui o teclado; subtraí-lo apenas uma vez evita
+    // encolher o overlay em excesso quando o campo recebe foco.
+    final availableHeight = math.max(210.0, screenHeight - bottomClearance - 8).toDouble();
+
+    final overlayStack = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              Navigator.of(context).maybePop();
+            },
+            child: const SizedBox.expand(),
           ),
         ),
-      );
-    }
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(15, headerHeight, 15, bottomPadding),
-      itemCount: _aiSources.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 9),
-      itemBuilder: (context, index) {
-        final source = _aiSources[index];
-        final url = source['link']?.toString() ?? source['url']?.toString() ?? '';
-        final title = source['title']?.toString() ?? url;
-        return GestureDetector(
-          onTap: url.isEmpty ? null : () => openOrbitTab(context, url, title: title),
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(15)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: _AiSourceFavicon(url: url),
+        Positioned.fill(child: IgnorePointer(child: _buildOverlayWaves())),
+        AnimatedBuilder(
+          animation: _drawerController,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(drawerWidth * .25 * _drawerController.value, 0),
+            child: child,
+          ),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: AnimatedPadding(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomClearance),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 470, maxHeight: availableHeight),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 34,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: mainText(context).withOpacity(.28),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildTopBar(context),
+                    if (showResponse) ...[
+                      const SizedBox(height: 10),
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: KeyedSubtree(
+                          key: const ValueKey<String>('ai-response-visible'),
+                          child: _buildResponseCard(context),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ] else
+                      const SizedBox(height: 12),
+                    AnimatedBuilder(
+                      animation: _composerEntranceController,
+                      child: _buildComposer(context),
+                      builder: (context, child) {
+                        final t = Curves.easeOutCubic.transform(_composerEntranceController.value);
+                        return Opacity(
+                          opacity: t,
+                          child: Transform.translate(
+                            offset: Offset(0, 18 * (1 - t)),
+                            child: Transform.scale(
+                              scale: .99 + .01 * t,
+                              child: child,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 9),
-                Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 12.5, fontWeight: FontWeight.w800))),
-              ]),
-              const SizedBox(height: 7),
-              Text(source['snippet']?.toString() ?? source['description']?.toString() ?? url, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 11.5, height: 1.4)),
-              if (url.isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Text(Uri.tryParse(url)?.host ?? url, style: TextStyle(color: accentColor(context), fontSize: 10.5, fontWeight: FontWeight.w700)),
-              ],
-            ]),
+              ),
+            ),
+          ),
+        ),
+        AnimatedBuilder(
+          animation: _drawerController,
+          builder: (context, _) {
+            final t = _drawerController.value;
+            if (t <= .001) return const SizedBox.shrink();
+            return Positioned.fill(
+              child: IgnorePointer(
+                ignoring: false,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeDrawer,
+                  onHorizontalDragStart: (_) => _drawerController.stop(),
+                  onHorizontalDragUpdate: _updateDrawerDrag,
+                  onHorizontalDragEnd: _settleDrawerDrag,
+                  child: ColoredBox(color: Colors.black.withOpacity(.22 * t)),
+                ),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: drawerWidth,
+          child: AnimatedBuilder(
+            animation: _drawerController,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(-drawerWidth * (1 - _drawerController.value), 0),
+              child: child,
+            ),
+            child: GestureDetector(
+              onHorizontalDragStart: (_) => _drawerController.stop(),
+              onHorizontalDragUpdate: _updateDrawerDrag,
+              onHorizontalDragEnd: _settleDrawerDrag,
+              child: _buildDrawer(context),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return AnimatedBuilder(
+      animation: _drawerController,
+      builder: (context, _) {
+        final drawerOpen = _drawerController.value > .01;
+        return PopScope<void>(
+          canPop: !drawerOpen,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && drawerOpen) unawaited(_closeDrawer());
+          },
+          child: Material(
+            type: MaterialType.transparency,
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              backgroundColor: Colors.transparent,
+              body: overlayStack,
+            ),
           ),
         );
       },
     );
   }
 
+}
+
+class _AiOverlayWavePainter extends CustomPainter {
+  const _AiOverlayWavePainter({required this.crest, required this.opacity, required this.drift});
+
+  final bool crest;
+  final double opacity;
+  final double drift;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || opacity <= 0) return;
+    final rect = Offset.zero & size;
+    final oval = Rect.fromLTWH(
+      size.width * (crest ? .02 : .04),
+      size.height * (crest ? .23 : .16),
+      size.width * (crest ? .96 : .92),
+      size.height * 1.18,
+    ).shift(Offset((drift - .5) * size.width * (crest ? .028 : .018), 0));
+    final colors = crest
+        ? <Color>[
+            const Color(0x4D202329),
+            const Color(0x2620242A),
+            const Color(0x16101418),
+            Colors.transparent,
+          ]
+        : <Color>[
+            const Color(0x70202024),
+            const Color(0x52202024),
+            const Color(0x2812161B),
+            Colors.transparent,
+          ];
+    final stops = crest ? const <double>[0, .38, .66, 1] : const <double>[0, .34, .63, 1];
+    canvas.saveLayer(rect, Paint());
+    final glow = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0, .72),
+        radius: crest ? 1.05 : .98,
+        colors: colors.map((color) => color.withOpacity(color.opacity * opacity)).toList(growable: false),
+        stops: stops,
+      ).createShader(oval)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, crest ? 24 : 15);
+    canvas.drawOval(oval, glow);
+    final mask = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: <Color>[Colors.black, Colors.black, Color(0xCC000000), Color(0x47000000), Colors.transparent],
+        stops: <double>[0, .43, .65, .82, 1],
+      ).createShader(rect)
+      ..blendMode = BlendMode.dstIn;
+    canvas.drawRect(rect, mask);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _AiOverlayWavePainter oldDelegate) =>
+      oldDelegate.crest != crest || oldDelegate.opacity != opacity || oldDelegate.drift != drift;
+}
+
+/// Modal transparente da IA.
+///
+/// É uma PopupRoute não opaca: bloqueia a interação com a página anterior,
+/// mantém essa página visível por trás e deixa o próprio overlay controlar
+/// o toque exterior, o drawer e os efeitos de gradiente.
+class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
+  BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
+      : super(settings: settings);
+
+  final WidgetBuilder builder;
+
+  @override
+  Color? get barrierColor => const Color(0x12000000);
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get opaque => false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 360);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(opacity: curved, child: child);
+  }
+}
+
+class _AiInlineSourceCard extends StatelessWidget {
+  const _AiInlineSourceCard({required this.source});
+  final Map<String, dynamic> source;
+
   @override
   Widget build(BuildContext context) {
-    final background = pageBg(context);
-    if (!Platform.isAndroid) {
-      return Scaffold(
-        backgroundColor: background,
-        body: const Center(
-          child: Text('A versão HTML nativa do BrowseIt AI está disponível no Android.'),
-        ),
-      );
-    }
-    return PopScope(
-      canPop: !_aiWebDrawerOpen,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _aiWebDrawerOpen) {
-          _aiWebViewChannel?.invokeMethod<void>('closeDrawer');
-          setState(() => _aiWebDrawerOpen = false);
-        }
-      },
-      child: Scaffold(
-        backgroundColor: background,
-        body: AndroidView(
-          viewType: _aiNativeViewType,
-          layoutDirection: TextDirection.ltr,
-          creationParams: <String, dynamic>{
-            'isDark': Theme.of(context).brightness == Brightness.dark,
-            'safeTop': MediaQuery.paddingOf(context).top,
-            'safeBottom': MediaQuery.paddingOf(context).bottom,
-            'accent': '#${(accentColor(context).value & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
-          },
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onAiWebViewCreated,
+    final rawUrl = (source['link'] ?? source['url'] ?? '').toString().trim();
+    final parsedUri = Uri.tryParse(rawUrl);
+    final Uri? uri = parsedUri != null &&
+            (parsedUri.scheme == 'https' || parsedUri.scheme == 'http') &&
+            parsedUri.host.isNotEmpty
+        ? parsedUri
+        : null;
+    final title = (source['title'] ?? (uri?.host ?? appText('ai_tab_sources', context))).toString().trim();
+    final snippet = (source['snippet'] ?? source['description'] ?? '').toString().trim();
+    final host = (uri?.host ?? '').replaceFirst(RegExp(r'^www\.'), '');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: uri == null ? null : () => openOrbitTab(context, uri!.toString(), title: title),
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: settingsCardColor(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: lineColor(context).withOpacity(.55), width: .7),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(.055), blurRadius: 8, offset: const Offset(0, 2)),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: SizedBox(width: 28, height: 28, child: _AiSourceFavicon(url: uri?.toString() ?? '')),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title.isEmpty ? host : title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: mainText(context), fontSize: 12.2, fontWeight: FontWeight.w600, height: 1.2)),
+                      if (snippet.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(snippet, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: mutedText(context), fontSize: 11, height: 1.25)),
+                      ],
+                      if (host.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: mutedText(context).withOpacity(.82), fontSize: 10.5)),
+                      ],
+                    ],
+                  ),
+                ),
+                if (uri != null) ...[
+                  const SizedBox(width: 7),
+                  Icon(Icons.open_in_new_rounded, size: 16, color: mutedText(context)),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
-
 }
-
-
-
-
 
 class _AiSourceFavicon extends StatelessWidget {
   const _AiSourceFavicon({required this.url});
@@ -2521,7 +2548,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
       if (mounted) setState(() => _paused = !_paused);
     } catch (error) {
       if (mounted) {
-        showBrowseItSnackbar(context, SnackBar(content: Text('Não foi possível ${_paused ? 'retomar' : 'pausar'} a gravação: $error')));
+        showBrowseItSnackbar(context, SnackBar(content: Text('${appText('recording_action_failed', context).replaceAll('{action}', appText(_paused ? 'resume_recording' : 'pause_recording', context)).replaceAll('{error}', error.toString())}')));
       }
     } finally {
       if (mounted) setState(() => _changingPause = false);
@@ -2536,7 +2563,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
       backgroundColor: pageBg(context),
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 21, 20, 17),
         child: Column(
@@ -2552,7 +2579,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
               ),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_paused ? 'Gravação pausada' : 'A ouvir...', style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
+                Text(_paused ? appText('recording_paused', context) : appText('listening', context), style: TextStyle(color: text, fontSize: 16, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(_timeLabel, style: TextStyle(color: muted, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()])),
               ])),
@@ -2578,7 +2605,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
               ),
             ),
             const SizedBox(height: 16),
-            Text(_paused ? 'Podes retomar quando estiveres pronto.' : 'Fala naturalmente. A gravação será transcrita pela IA.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12.5, height: 1.4)),
+            Text(_paused ? appText('voice_recording_tip_paused', context) : appText('voice_recording_tip', context), textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12.5, height: 1.4)),
             const SizedBox(height: 20),
             Row(children: [
               Expanded(
@@ -2590,7 +2617,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  child: const Text('Cancelar'),
+                  child: Text(appText('cancel', context)),
                 ),
               ),
               const SizedBox(width: 9),
@@ -2598,7 +2625,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
                 child: OutlinedButton.icon(
                   onPressed: _changingPause ? null : _togglePause,
                   icon: Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18),
-                  label: Text(_paused ? 'Retomar' : 'Pausar'),
+                  label: Text(_paused ? appText('resume', context) : appText('pause', context)),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: text,
                     side: BorderSide(color: lineColor(context)),
@@ -2617,7 +2644,7 @@ class _BrowseItVoiceCaptureDialogState extends State<_BrowseItVoiceCaptureDialog
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  child: const Text('OK'),
+                  child: Text(appText('confirm_ok', context)),
                 ),
               ),
             ]),
@@ -2724,7 +2751,7 @@ class _BrowseItDrawerQuickActionState extends State<_BrowseItDrawerQuickAction> 
     } catch (error, stackTrace) {
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha ao abrir uma ação do drawer',
+        title: appText('diag_ai_drawer_action_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'gesture': 'drawer_quick_action', 'label': widget.label},
@@ -2780,6 +2807,38 @@ class _BrowseItDrawerQuickActionState extends State<_BrowseItDrawerQuickAction> 
   }
 }
 
+class _InsetAccentGlowPainter extends CustomPainter {
+  const _InsetAccentGlowPainter(this.color, this.radius);
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final bounds = Offset.zero & size;
+    final outerRadius = math.min(radius, size.shortestSide / 2).toDouble();
+    final clip = RRect.fromRectAndRadius(bounds, Radius.circular(outerRadius));
+    final inset = math.min(13.0, size.shortestSide * .23).toDouble();
+    final innerRect = bounds.deflate(inset);
+    if (innerRect.width <= 0 || innerRect.height <= 0) return;
+    final innerRadius = math.max(0.0, outerRadius - inset).toDouble();
+    final glowPath = RRect.fromRectAndRadius(innerRect, Radius.circular(innerRadius));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = inset * 2 + 5
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, inset * .9);
+    canvas.save();
+    canvas.clipRRect(clip);
+    canvas.drawRRect(glowPath, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _InsetAccentGlowPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
 class _BrowseItMessageAction extends StatefulWidget {
   const _BrowseItMessageAction({
     required this.asset,
@@ -2809,7 +2868,7 @@ class _BrowseItMessageActionState extends State<_BrowseItMessageAction> {
     } catch (error, stackTrace) {
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha numa ação da mensagem da IA',
+        title: appText('diag_ai_message_action_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'gesture': 'assistant_message_action', 'asset': widget.asset},
@@ -2827,16 +2886,18 @@ class _BrowseItMessageActionState extends State<_BrowseItMessageAction> {
       onTapUp: (_) => _setPressed(false),
       onTap: () => unawaited(_invokeTap()),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        width: 28,
-        height: 28,
+        width: 34,
+        height: 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: _pressed ? pillColor(context) : Colors.transparent,
+          color: _pressed || widget.selected ? accentColor(context).withOpacity(.13) : pillColor(context).withOpacity(.72),
           shape: BoxShape.circle,
+          border: Border.all(color: lineColor(context).withOpacity(.68), width: .7),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.09), blurRadius: 7, offset: const Offset(0, 2))],
         ),
-        child: _iconForAction(widget.asset, color),
+        child: _iconForAction(widget.asset, widget.selected ? accentColor(context) : color),
       ),
     );
   }
@@ -2886,7 +2947,7 @@ class _BrowseItConversationTileState extends State<_BrowseItConversationTile> {
     } catch (error, stackTrace) {
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha ao interagir com uma conversa guardada',
+        title: appText('diag_ai_saved_conversation_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'gesture': gesture},
@@ -3152,7 +3213,7 @@ class _NexaPressableState extends State<_NexaPressable> {
       // unhandled exception inside GestureBinding.
       unawaited(DiagnosticsService.record(
         area: 'ai',
-        title: 'Falha numa ação do chat',
+        title: appText('diag_ai_chat_action_title', context),
         error: error,
         stackTrace: stackTrace,
         metadata: <String, Object?>{'gesture': gesture},
@@ -3235,146 +3296,26 @@ class _BrowseItShimmerLogoState extends State<_BrowseItShimmerLogo> with SingleT
 }
 
 
-String _browseItGreetingForNow() {
+String _browseItGreetingForNow(BuildContext context) {
   final now = DateTime.now();
   final hour = now.hour;
   final weekday = now.weekday;
-  List<String> pool;
-
-  if (hour < 5) {
-    pool = [
-      'Ainda acordado pela madrugada, vamos nessa!',
-      'A esta hora? Respeito. O que criamos?',
-      'Madrugada produtiva. Diz o que precisas.',
-      'A cidade dorme, nós trabalhamos.',
-      'Silêncio lá fora, ideias aqui dentro.',
-    ];
-  } else if (hour < 12) {
-    pool = [
-      'Bom dia! O que vamos criar hoje?',
-      'Café pronto? Vamos a isto.',
-      'Manhã fresca, ideias novas.',
-      'Bom dia! Por onde começamos?',
-      'Começar o dia com o pé direito.',
-    ];
-  } else if (hour < 14) {
-    pool = [
-      'Boa tarde! Já almoçaste? Vamos trabalhar.',
-      'Meio do dia, meio do caminho.',
-      'Boa tarde! O que temos para hoje?',
-    ];
-  } else if (hour < 19) {
-    pool = [
-      'Boa tarde! Em que estamos a trabalhar?',
-      'A tarde é longa, o tempo é curto. Vamos lá.',
-      'Boa tarde! Diz o que precisas.',
-      'A meio da tarde, cheio de ideias?',
-    ];
-  } else if (hour < 23) {
-    pool = [
-      'Boa noite! Vamos fechar o dia com chave de ouro.',
-      'Boa noite! O que criamos agora?',
-      'A noite é jovem, as ideias também.',
-      'Boa noite! Diz-me o que tens em mente.',
-    ];
-  } else {
-    pool = [
-      'É tarde, mas as boas ideias não têm hora.',
-      'Quase meia-noite e ainda a criar. Adoro.',
-      'Última hora do dia, primeira boa ideia.',
-    ];
-  }
-
+  final key = hour < 5
+      ? 'ai_greeting_early'
+      : hour < 12
+          ? 'ai_greeting_morning'
+          : hour < 14
+              ? 'ai_greeting_noon'
+              : hour < 19
+                  ? 'ai_greeting_afternoon'
+                  : hour < 23
+                      ? 'ai_greeting_evening'
+                      : 'ai_greeting_late';
+  var greeting = appText(key, context);
   if (weekday == DateTime.friday && hour >= 16) {
-    pool = [...pool, 'Sexta à tarde! Vamos fechar isto com estilo.'];
+    greeting = appText('friday_greeting', context);
+  } else if (weekday == DateTime.saturday || weekday == DateTime.sunday) {
+    greeting = appText('weekend_greeting', context);
   }
-  if (weekday == DateTime.saturday || weekday == DateTime.sunday) {
-    pool = [...pool, 'Fim de semana e continuas a criar? Isso é dedicação.'];
-  }
-  if (now.month == 1 && now.day == 1) {
-    pool = ['Feliz Ano Novo! Vamos começar bem.'];
-  }
-  if (now.month == 12 && now.day == 25) {
-    pool = ['Feliz Natal! O que vamos criar hoje?'];
-  }
-
-  final seed = now.year * 100000 + now.month * 1000 + now.day * 24 + hour;
-  return pool[seed % pool.length];
-}
-
-/// Rota de Container Transform do BrowseIt AI.
-/// A superfície expande com cantos arredondados e termina em ecrã completo;
-/// a mesma curva é usada no sentido inverso para o regresso ser igualmente suave.
-class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
-  BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
-      : super(settings: settings);
-
-  final WidgetBuilder builder;
-
-  @override
-  Color? get barrierColor => const Color(0x18000000);
-
-  @override
-  bool get barrierDismissible => false;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get opaque => false;
-
-  @override
-  bool get maintainState => true;
-
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 480);
-
-  @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 420);
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => builder(context);
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    final progress = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeInOutCubicEmphasized,
-      reverseCurve: Curves.easeInOutCubicEmphasized,
-    );
-    return AnimatedBuilder(
-      animation: progress,
-      child: RepaintBoundary(child: child),
-      builder: (context, animatedChild) {
-        final t = progress.value;
-        final size = MediaQuery.sizeOf(context);
-        final width = size.width * (.91 + .09 * t);
-        final height = size.height * (.93 + .07 * t);
-        return Opacity(
-          opacity: .94 + .06 * t,
-          child: Align(
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(28 * (1 - t)),
-                clipBehavior: Clip.antiAlias,
-                child: animatedChild,
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  return greeting;
 }

@@ -137,11 +137,13 @@ class _CommunityPageData {
   const _CommunityPageData({
     required this.articles,
     required this.cursor,
+    required this.cursorId,
     required this.hasMore,
   });
 
   final List<NewsArticle> articles;
   final int? cursor;
+  final String? cursorId;
   final bool hasMore;
 }
 
@@ -197,6 +199,7 @@ class NewsService {
   static List<NewsArticle> _cachedArticles = const <NewsArticle>[];
   static bool _cacheRestored = false;
   static int? _communityCursor;
+  static String? _communityCursorId;
   static bool _communityHasMore = false;
   static Future<bool>? _communityRefreshInFlight;
   static Future<List<NewsArticle>>? _communityPageInFlight;
@@ -284,35 +287,20 @@ class NewsService {
     return parsed == null ? null : parsed.millisecondsSinceEpoch ~/ 1000;
   }
 
-  /// The Worker caps a page at 50 and uses a timestamp cursor. Do not split a
-  /// timestamp group across pages: reduce the requested limit to the number of
-  /// newer records, then let the next request retrieve the complete older group.
-  /// This preserves every article even when a bulk import shares one timestamp.
-  static Future<_CommunityPageData?> _fetchCommunityPosts({int? before}) async {
+  /// The Worker caps each page at 50. Pagination uses both published_at and
+  /// the post ID so bulk-imported stories sharing the same timestamp are not
+  /// skipped between pages.
+  static Future<_CommunityPageData?> _fetchCommunityPosts({
+    int? before,
+    String? beforeId,
+  }) async {
     try {
-      var requestedLimit = _communityPageSize;
-      var rawPosts = await BrowseItCloudSync.fetchCommunityFeed(
+      const requestedLimit = _communityPageSize;
+      final rawPosts = await BrowseItCloudSync.fetchCommunityFeed(
         limit: requestedLimit,
         before: before,
+        beforeId: beforeId,
       );
-      if (rawPosts.length == _communityPageSize) {
-        final oldestTimestamp = _publishedAtSeconds(rawPosts.last['published_at']);
-        if (oldestTimestamp != null) {
-          final newerCount = rawPosts.where((post) {
-            final timestamp = _publishedAtSeconds(post['published_at']);
-            // Legacy rows with an unparseable timestamp are stored as text by
-            // SQLite and sort before numeric timestamps in descending order.
-            return timestamp == null || timestamp > oldestTimestamp;
-          }).length;
-          if (newerCount > 0 && newerCount < _communityPageSize) {
-            requestedLimit = newerCount;
-            rawPosts = await BrowseItCloudSync.fetchCommunityFeed(
-              limit: requestedLimit,
-              before: before,
-            );
-          }
-        }
-      }
 
       final articles = rawPosts
           .where((post) => post['status'] == null || post['status'] == 'published')
@@ -320,13 +308,15 @@ class NewsService {
           .map(_parseCommunityPost)
           .where((post) => post.id.isNotEmpty && post.title.isNotEmpty)
           .toList(growable: false);
-      final cursor = rawPosts.isEmpty
-          ? null
-          : _publishedAtSeconds(rawPosts.last['published_at']);
+      final lastPost = rawPosts.isEmpty ? null : rawPosts.last;
+      final cursor = lastPost == null ? null : _publishedAtSeconds(lastPost['published_at']);
+      final rawCursorId = lastPost?['id']?.toString().trim();
+      final cursorId = rawCursorId == null || rawCursorId.isEmpty ? null : rawCursorId;
       return _CommunityPageData(
         articles: articles,
         cursor: cursor,
-        hasMore: rawPosts.length == requestedLimit && cursor != null,
+        cursorId: cursorId,
+        hasMore: rawPosts.length >= requestedLimit && cursor != null && cursorId != null,
       );
     } catch (_) {
       return null;
@@ -338,28 +328,67 @@ class NewsService {
     if (pending != null) return pending;
 
     final request = () async {
-      final page = await _fetchCommunityPosts();
+      var page = await _fetchCommunityPosts();
       // A failed request is not authoritative. Keep the previous feed intact.
       if (page == null) return false;
 
-      _communityCursor = page.cursor;
-      _communityHasMore = page.hasMore;
-      // Replace the previously loaded Worker posts on a refresh. A deleted
-      // or archived post must not survive merely because it was in memory;
-      // keep only independent RSS/GDELT fallback articles from the old list.
+      // Importações em lote podem ultrapassar uma página. Buscar várias páginas
+      // sequencialmente no refresh evita deixar notícias do Worker escondidas
+      // até o utilizador chegar ao fundo do Home. A lista continua a ser emitida
+      // por página para que os primeiros artigos apareçam imediatamente.
+      final workerArticles = <NewsArticle>[];
       final nonCommunityArticles = _cachedArticles
           .where((article) => !article.isCommunityPost)
           .toList(growable: false);
-      _cachedArticles = List<NewsArticle>.unmodifiable(
-        _mergeArticles(page.articles, nonCommunityArticles)
-            .where(_includeReaderArticle),
-      );
-      // Do not publish an empty intermediate update. fetchLatest may still
-      // need to request the fallback feed; emitting [] here made the UI flash
-      // an error state just before fallback headlines arrived.
-      if (_cachedArticles.isNotEmpty && !_feedUpdates.isClosed) {
-        _feedUpdates.add(_cachedArticles);
+      var cursor = page.cursor;
+      var cursorId = page.cursorId;
+      var hasMore = page.hasMore;
+      var pagesLoaded = 0;
+
+      while (true) {
+        workerArticles.addAll(page.articles);
+        _communityCursor = cursor;
+        _communityCursorId = cursorId;
+        _communityHasMore = hasMore;
+        _cachedArticles = List<NewsArticle>.unmodifiable(
+          _mergeArticles(workerArticles, nonCommunityArticles)
+              .where(_includeReaderArticle),
+        );
+        if (_cachedArticles.isNotEmpty && !_feedUpdates.isClosed) {
+          _feedUpdates.add(_cachedArticles);
+        }
+        if (workerArticles.isNotEmpty) unawaited(_persistFeedCache());
+
+        // Load up to 20 pages (1,000 Worker posts) on refresh. If the account
+        // has more, the existing near-end pagination continues the feed later.
+        if (!hasMore || cursor == null || cursorId == null || pagesLoaded >= 19) {
+          break;
+        }
+
+        final previousCursor = cursor;
+        final previousCursorId = cursorId;
+        final nextPage = await _fetchCommunityPosts(
+          before: previousCursor,
+          beforeId: previousCursorId,
+        );
+        if (nextPage == null) {
+          // Preserve hasMore and the last valid cursor; a later scroll can retry.
+          break;
+        }
+        if (nextPage.cursor == previousCursor && nextPage.cursorId == previousCursorId) {
+          _communityHasMore = false;
+          break;
+        }
+        page = nextPage;
+        cursor = nextPage.cursor;
+        cursorId = nextPage.cursorId;
+        hasMore = nextPage.hasMore;
+        pagesLoaded++;
       }
+
+      _communityCursor = cursor;
+      _communityCursorId = cursorId;
+      _communityHasMore = hasMore;
       return true;
     }();
 
@@ -382,9 +411,13 @@ class NewsService {
     if (!_communityHasMore || _communityCursor == null) return _cachedArticles;
 
     final request = () async {
-      final page = await _fetchCommunityPosts(before: _communityCursor);
+      final page = await _fetchCommunityPosts(
+        before: _communityCursor,
+        beforeId: _communityCursorId,
+      );
       if (page == null) return _cachedArticles;
       _communityCursor = page.cursor;
+      _communityCursorId = page.cursorId;
       _communityHasMore = page.hasMore;
       if (page.articles.isNotEmpty) {
         _cachedArticles = List<NewsArticle>.unmodifiable(
@@ -393,8 +426,6 @@ class NewsService {
         );
         if (!_feedUpdates.isClosed) _feedUpdates.add(_cachedArticles);
         unawaited(_persistFeedCache());
-      } else {
-        _communityHasMore = false;
       }
       return _cachedArticles;
     }();
@@ -764,16 +795,16 @@ class NewsService {
         final preferences = await SharedPreferences.getInstance();
         final previousEtag = preferences.getString(_workerEtagKey);
         final uri = Uri.parse('$base/api/v1/news/feed').replace(queryParameters: const <String, String>{
-          'limit': '100',
+          'limit': '500',
         });
         final headers = <String, String>{..._headers, 'Accept': 'application/json'};
-        // Keep conditional requests even on a manual refresh. A refresh asks
-        // the Worker for the newest version; it does not require downloading
-        // the same JSON payload again when the ETag has not changed.
-        if (previousEtag != null && previousEtag.isNotEmpty) {
+        // Normal startup can use the ETag. A manual refresh bypasses it so
+        // the Worker is asked for the latest complete feed payload.
+        if (!forceRefresh && previousEtag != null && previousEtag.isNotEmpty) {
           headers['If-None-Match'] = previousEtag;
         }
-        final response = await _httpClient.get(uri, headers: headers).timeout(const Duration(seconds: 6));
+        headers['Cache-Control'] = forceRefresh ? 'no-cache' : 'max-age=0';
+        final response = await _httpClient.get(uri, headers: headers).timeout(const Duration(seconds: 20));
         if (response.statusCode == HttpStatus.notModified) {
           _lastSuccessfulFetch = DateTime.now();
           return _cachedArticles;
@@ -781,14 +812,19 @@ class NewsService {
         if (response.statusCode == HttpStatus.notFound) {
           return _fetchGdelt();
         }
-        if (response.statusCode == HttpStatus.ok && response.bodyBytes.length <= 2 * 1024 * 1024) {
+        if (response.statusCode == HttpStatus.ok && response.bodyBytes.length <= 8 * 1024 * 1024) {
           final etag = response.headers['etag'];
           if (etag != null && etag.isNotEmpty) {
             unawaited(preferences.setString(_workerEtagKey, etag).then<void>((_) {}));
           }
           final decoded = jsonDecode(utf8.decode(response.bodyBytes));
           if (decoded is Map<String, dynamic>) {
-            final rawItems = decoded['items'] ?? decoded['articles'];
+            final nestedData = decoded['data'] is Map
+                ? Map<String, dynamic>.from(decoded['data'] as Map)
+                : const <String, dynamic>{};
+            final rawItems = decoded['items'] ?? decoded['articles'] ??
+                decoded['news'] ?? decoded['results'] ??
+                nestedData['items'] ?? nestedData['articles'] ?? nestedData['news'];
             if (rawItems is List) {
               // Empty-but-valid feed responses are cached too, so startup does
               // not repeatedly download the same JSON while catalog import is
@@ -801,7 +837,9 @@ class NewsService {
                 final item = _parseNormalizedArticle(Map<String, dynamic>.from(raw));
                 if (item == null || !seen.add(item.url)) continue;
                 articles.add(item);
-                if (articles.length >= 120) break;
+                // The Worker can contain several hundred published stories.
+                // Keep a generous safety ceiling without truncating at 120.
+                if (articles.length >= 1000) break;
               }
               if (articles.isNotEmpty) {
                 articles.sort((a, b) {

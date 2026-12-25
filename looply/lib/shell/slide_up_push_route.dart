@@ -1,70 +1,37 @@
-import 'package:animations/animations.dart' show standardEasing;
+import 'package:animations/animations.dart'
+    show SharedAxisTransition, SharedAxisTransitionType;
 import 'package:flutter/material.dart';
 
-/// Curva Material "standard" do pacote animations — suave e simétrica nos
-/// dois sentidos (abrir e fechar), sem precisar de uma reverseCurve manual
-/// ou de .flipped. É a mesma curva que o pacote usa internamente em
-/// SharedAxisTransition/FadeThroughTransition, aqui aplicada sem o fade,
-/// mantendo o efeito de parallax puro já existente.
-///
-/// Se o seu `animations` instalado não exportar `standardEasing` (nomes
-/// variaram entre versões do pacote), troque a linha de import acima por:
-///   import 'package:flutter/animation.dart';
-/// e substitua `standardEasing` por `Curves.easeInOutCubicEmphasized` abaixo
-/// — é a curva Material equivalente já embutida no Flutter.
-const Curve _browseItPushCurve = standardEasing;
-
-Widget _buildBrowseItPushTransition<T>(
+Widget _buildBrowseItPushTransition(
   BuildContext context,
   Animation<double> animation,
   Animation<double> secondaryAnimation,
-  Widget child,
-) {
-  // Mesma curva nos dois sentidos: por ser simétrica, não precisa de
-  // reverseCurve distinta — abrir e fechar têm a mesma suavidade percebida.
-  final incoming = CurvedAnimation(
-    parent: animation,
-    curve: _browseItPushCurve,
-  );
-  final outgoing = CurvedAnimation(
-    parent: secondaryAnimation,
-    curve: _browseItPushCurve,
-  );
-  final incomingSlide = Tween<Offset>(
-    begin: const Offset(1, 0),
-    end: Offset.zero,
-  ).animate(incoming);
-
-  // RepaintBoundary isola a árvore que está a animar (slide + translate) do
-  // resto da composição, para que o Flutter não precise repintar camadas
-  // vizinhas a cada frame da transição — reduz o risco de soluços/jank
-  // percebidos durante o gesto de voltar.
+  Widget child, {
+  SharedAxisTransitionType transitionType =
+      SharedAxisTransitionType.scaled,
+  Color? fillColor,
+}) {
   return RepaintBoundary(
-    child: AnimatedBuilder(
-      animation: outgoing,
-      child: RepaintBoundary(
-        child: SlideTransition(
-          position: incomingSlide,
-          child: child,
-        ),
-      ),
-      builder: (context, animatedChild) {
-        final width = MediaQuery.sizeOf(context).width;
-        return ClipRect(
-          child: Transform.translate(
-            offset: Offset(-width * .30 * outgoing.value, 0),
-            child: animatedChild,
-          ),
-        );
-      },
+    child: SharedAxisTransition(
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      transitionType: transitionType,
+      fillColor: fillColor,
+      child: child,
     ),
   );
 }
 
-/// Transição padrão para as rotas Material do BrowseIt.
-/// A rota anterior recua 30% enquanto a nova página entra pela direita.
+/// Transição padrão das rotas do BrowseIt com Shared Axis no eixo Z.
+/// Utiliza o zoom in/out e fade já implementados pelo pacote animations.
 class BrowseItPushPageTransitionsBuilder extends PageTransitionsBuilder {
-  const BrowseItPushPageTransitionsBuilder();
+  const BrowseItPushPageTransitionsBuilder({
+    this.transitionType = SharedAxisTransitionType.scaled,
+    this.fillColor,
+  });
+
+  final SharedAxisTransitionType transitionType;
+  final Color? fillColor;
 
   @override
   Widget buildTransitions<T>(
@@ -74,33 +41,43 @@ class BrowseItPushPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return _buildBrowseItPushTransition<T>(
+    return _buildBrowseItPushTransition(
       context,
       animation,
       secondaryAnimation,
       child,
+      transitionType: transitionType,
+      fillColor: fillColor,
     );
   }
 }
 
-/// Mantém o nome usado pelas telas existentes, mas agora usa o push horizontal
-/// parallax. A animação manual de Container Transform da grelha de separadores
-/// não depende desta classe e permanece intocada.
+/// Mantém compatibilidade com as telas existentes.
+/// A animação Container Transform da grelha de separadores
+/// continua independente desta transição.
 class BrowseItSlideUpRoute<T> extends PageRouteBuilder<T> {
   BrowseItSlideUpRoute({
     required WidgetBuilder builder,
     RouteSettings? settings,
+    SharedAxisTransitionType transitionType =
+        SharedAxisTransitionType.scaled,
+    Color? fillColor,
+    Duration transitionDuration = const Duration(milliseconds: 300),
+    Duration reverseTransitionDuration = const Duration(milliseconds: 300),
   }) : super(
           settings: settings,
-          pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-          transitionDuration: const Duration(milliseconds: 420),
-          reverseTransitionDuration: const Duration(milliseconds: 420),
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              builder(context),
+          transitionDuration: transitionDuration,
+          reverseTransitionDuration: reverseTransitionDuration,
           transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-              _buildBrowseItPushTransition<T>(
+              _buildBrowseItPushTransition(
             context,
             animation,
             secondaryAnimation,
             child,
+            transitionType: transitionType,
+            fillColor: fillColor,
           ),
         );
 }
