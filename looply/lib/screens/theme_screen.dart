@@ -21,7 +21,7 @@ class ThemeScreen extends StatelessWidget {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: isDark
               ? SystemUiOverlayStyle.light.copyWith(
-                  statusBarColor: Colors.transparent,
+                  statusBarColor: pageBg(context),
                   statusBarIconBrightness: Brightness.light,
                   systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness: Brightness.light,
@@ -29,7 +29,7 @@ class ThemeScreen extends StatelessWidget {
                   systemNavigationBarContrastEnforced: false,
                 )
               : SystemUiOverlayStyle.dark.copyWith(
-                  statusBarColor: Colors.transparent,
+                  statusBarColor: pageBg(context),
                   statusBarIconBrightness: Brightness.dark,
                   systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness: Brightness.dark,

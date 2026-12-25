@@ -99,7 +99,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark
           ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: Colors.transparent,
+              statusBarColor: pageBg(context),
               statusBarIconBrightness: Brightness.light,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.light,
@@ -107,7 +107,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
               systemNavigationBarContrastEnforced: false,
                           )
           : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: Colors.transparent,
+              statusBarColor: pageBg(context),
               statusBarIconBrightness: Brightness.dark,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.dark,

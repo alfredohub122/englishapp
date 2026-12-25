@@ -1,53 +1,31 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
-/// Translucent, blurred surface used by every pinned and standard app bar.
-///
-/// The overlay tint keeps labels readable in both themes while the backdrop
-/// filter softens scrolling content moving underneath the toolbar.
+/// Solid Material surface shared by standard and pinned AppBars.
+/// The name remains for compatibility with existing screen imports.
 class FrostedAppBarBackground extends StatelessWidget {
-  const FrostedAppBarBackground({
-    super.key,
-    this.blurSigma = 54,
-  });
-
-  final double blurSigma;
+  const FrostedAppBarBackground({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final background = pageBg(context);
-    final divider = lineColor(context);
-
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: blurSigma,
-          sigmaY: blurSigma,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: background.withOpacity(dark ? .72 : .74),
-            border: Border(
-              bottom: BorderSide(
-                color: divider.withOpacity(dark ? .28 : .38),
-                width: .6,
-              ),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: pageBg(context),
+        border: Border(
+          bottom: BorderSide(
+            color: lineColor(context).withOpacity(.45),
+            width: .6,
           ),
-          child: const SizedBox.expand(),
         ),
       ),
+      child: const SizedBox.expand(),
     );
   }
 }
 
 /// Reserves the same vertical space occupied by a standard primary AppBar.
-/// This keeps the original body starting position unchanged while the
-/// transparent AppBar paints its blurred material above the content.
+/// This keeps the original body position unchanged below the solid AppBar.
 class FrostedAppBarBody extends StatelessWidget {
   const FrostedAppBarBody({
     super.key,

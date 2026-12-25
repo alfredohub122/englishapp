@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature, ImageFilter;
+import 'dart:ui' show FontFeature;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
@@ -22,12 +22,12 @@ import '../cloud_sync.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets/category_pill.dart';
+import '../widgets/looply_loader.dart';
 import '../services/browseit_notifications.dart';
 import '../services/diagnostics_service.dart';
 import '../widgets/rich_ai_text.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_dialog.dart';
-import '../widgets/looply_loader.dart';
 import '../widgets/looply_popup.dart';
 import '../shell/slide_up_push_route.dart';
 import '../shell/browser_navigation.dart';
@@ -104,6 +104,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
   MethodChannel? _nativeChannel;
   int? _nativeViewId;
   bool _nativeDrawerOpen = false;
+  bool _nativePageLoaded = false;
+  bool _createNativeView = false;
+  Timer? _nativeCreateTimer;
+  bool _nativeWebViewReady = false;
+  bool _nativeWebViewFailed = false;
   bool _nativeRenderScheduled = false;
   int _nativeRenderRevision = 0;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
@@ -136,16 +141,18 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     _inputFocus.addListener(_onComposerFocusChanged);
     _historyFuture = _loadConversations();
 
+    // Paint the shared-route loader first. The Android WebView is created only
+    // after the 300 ms route transition, keeping its UI-thread initialization
+    // away from the entrance animation.
+    _nativeCreateTimer = Timer(const Duration(milliseconds: 340), () {
+      if (!mounted || _createNativeView) return;
+      setState(() => _createNativeView = true);
+    });
+
     final initial = widget.initialQuery.trim();
     if (initial.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_runSearch(initial));
-      });
-    } else {
-      Future<void>.delayed(const Duration(milliseconds: 560), () {
-        if (mounted && !_isLoading && !_isSpeechListening) {
-          unawaited(_nativeChannel?.invokeMethod<void>('focus') ?? Future<void>.value());
-        }
       });
     }
 
@@ -170,17 +177,61 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
   void _onNativePlatformViewCreated(int viewId) {
     _nativeViewId = viewId;
+    if (mounted) {
+      setState(() {
+        _nativePageLoaded = false;
+        _nativeWebViewReady = false;
+        _nativeWebViewFailed = false;
+      });
+    }
+
     final channel = MethodChannel('browseit/ai_webview/$viewId');
     _nativeChannel = channel;
     channel.setMethodCallHandler(_handleNativeMethodCall);
+
+    // Android can finish loading before Flutter registers this channel handler.
+    // Querying the page state closes that race without leaving the loader stuck.
+    unawaited(_checkNativePageLoaded(channel));
+
     _scheduleNativeRender();
     if (_controller.text.isNotEmpty) {
       unawaited(channel.invokeMethod<void>('setPrompt', _controller.text));
     }
   }
 
+  Future<void> _checkNativePageLoaded(MethodChannel channel) async {
+    try {
+      final loadState = await channel.invokeMapMethod<String, bool>('getLoadState');
+      if (!mounted || channel != _nativeChannel || loadState == null) return;
+      if (loadState['pageLoadFailed'] == true && !_nativeWebViewFailed) {
+        setState(() => _nativeWebViewFailed = true);
+      }
+      if (loadState['pageLoaded'] == true) {
+        await _onNativePageLoaded();
+      }
+    } catch (_) {
+      // The view may still be initializing its method channel.
+    }
+  }
+
+  Future<void> _onNativePageLoaded() async {
+    if (!mounted || _nativePageLoaded) return;
+    // This flag is internal to the bridge; avoiding setState here also avoids
+    // scheduling a competing render before the first native visual-state wait.
+    _nativePageLoaded = true;
+    await _renderNativeState();
+
+    final channel = _nativeChannel;
+    if (channel != null && mounted) {
+      await channel.invokeMethod<void>('prepareDisplay');
+    }
+  }
+
   void _scheduleNativeRender() {
-    if (!mounted || _nativeChannel == null || _nativeRenderScheduled) return;
+    if (!mounted ||
+        _nativeChannel == null ||
+        !_nativePageLoaded ||
+        _nativeRenderScheduled) return;
     _nativeRenderScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _nativeRenderScheduled = false;
@@ -190,7 +241,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
   Future<void> _renderNativeState() async {
     final channel = _nativeChannel;
-    if (!mounted || channel == null) return;
+    if (!mounted || channel == null || !_nativePageLoaded) return;
     final revision = ++_nativeRenderRevision;
     try {
       final history = await _historyFuture;
@@ -253,6 +304,29 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
     final name = event['event']?.toString() ?? '';
     switch (name) {
+      case 'pageLoaded':
+        await _onNativePageLoaded();
+        break;
+      case 'ready':
+        if (!_nativeWebViewReady) {
+          setState(() => _nativeWebViewReady = true);
+        }
+        if (widget.initialQuery.trim().isEmpty) {
+          Future<void>.delayed(const Duration(milliseconds: 180), () {
+            if (mounted && !_isLoading && !_isSpeechListening && !_nativeDrawerOpen) {
+              unawaited(
+                _nativeChannel?.invokeMethod<void>('focus') ??
+                    Future<void>.value(),
+              );
+            }
+          });
+        }
+        break;
+      case 'loadError':
+        if (!_nativeWebViewFailed) {
+          setState(() => _nativeWebViewFailed = true);
+        }
+        break;
       case 'sendPrompt':
         _submit(event['query']?.toString() ?? '');
         break;
@@ -396,6 +470,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     _crestRiseController.dispose();
     _waveDriftController.dispose();
     _composerEntranceController.dispose();
+    _nativeCreateTimer?.cancel();
     _scrollController.dispose();
     _nativeChannel?.setMethodCallHandler(null);
     _nativeChannel = null;
@@ -1453,13 +1528,10 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
             ]),
             Positioned(
               top: 0, left: 0, right: 0,
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                  child: Container(
-                    height: 52,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(color: pageBg(context).withOpacity(.78), border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10)))),
+              child: Container(
+                height: 52,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(color: pageBg(context), border: Border(bottom: BorderSide(color: lineColor(context).withOpacity(.10)))),
                     child: Row(children: [
                       _NexaPressable(
                         onTap: () => _openDrawerPage(const SettingsScreen()),
@@ -1481,8 +1553,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
                         child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), child: AppSvgIcon('chevron-right', size: 17, color: mainText(context))),
                       ),
                     ]),
-                  ),
-                ),
               ),
             ),
             Positioned(left: 0, right: 0, bottom: 0, child: _drawerBottomBar(context)),
@@ -2381,16 +2451,36 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: pageBg(context),
-        body: AndroidView(
-          viewType: 'browseit/ai_webview',
-          creationParams: <String, Object>{
-            'isDark': dark,
-            'safeTop': MediaQuery.viewPaddingOf(context).top.round(),
-            'safeBottom': 0,
-            'accent': _cssColor(accentColor(context)),
-          },
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onNativePlatformViewCreated,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_createNativeView)
+              AndroidView(
+                viewType: 'browseit/ai_webview',
+                creationParams: <String, Object>{
+                  'isDark': dark,
+                  'safeTop': MediaQuery.viewPaddingOf(context).top.round(),
+                  'safeBottom': 0,
+                  'accent': _cssColor(accentColor(context)),
+                },
+                creationParamsCodec: const StandardMessageCodec(),
+                onPlatformViewCreated: _onNativePlatformViewCreated,
+              ),
+            if (!_nativeWebViewReady)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: pageBg(context),
+                  child: Center(
+                    child: _nativeWebViewFailed
+                        ? Text(
+                            'Não foi possível carregar a IA.',
+                            style: TextStyle(color: mutedText(context), fontSize: 13),
+                          )
+                        : const BrowseItLoader(size: 34, strokeWidth: 3),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -2435,8 +2525,7 @@ class _AiOverlayWavePainter extends CustomPainter {
         radius: crest ? 1.05 : .98,
         colors: colors.map((color) => color.withOpacity(color.opacity * opacity)).toList(growable: false),
         stops: stops,
-      ).createShader(oval)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, crest ? 24 : 15);
+      ).createShader(oval);
     canvas.drawOval(oval, glow);
     final mask = Paint()
       ..shader = const LinearGradient(
@@ -2453,31 +2542,6 @@ class _AiOverlayWavePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _AiOverlayWavePainter oldDelegate) =>
       oldDelegate.crest != crest || oldDelegate.opacity != opacity || oldDelegate.drift != drift;
-}
-
-/// Full-screen slide-up route reserved for BrowseIt AI only.
-class BrowseItAiSlideRoute<T> extends PageRouteBuilder<T> {
-  BrowseItAiSlideRoute({required WidgetBuilder builder, RouteSettings? settings})
-      : super(
-          settings: settings,
-          transitionDuration: const Duration(milliseconds: 380),
-          reverseTransitionDuration: const Duration(milliseconds: 310),
-          pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            );
-            return SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 1),
-                end: Offset.zero,
-              ).animate(curved),
-              child: FadeTransition(opacity: curved, child: child),
-            );
-          },
-        );
 }
 
 class _AiInlineSourceCard extends StatelessWidget {
@@ -2913,8 +2977,7 @@ class _InsetAccentGlowPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = inset * 2 + 5
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, inset * .9);
+      ..strokeWidth = inset * 2 + 5;
     canvas.save();
     canvas.clipRRect(clip);
     canvas.drawRRect(glowPath, paint);

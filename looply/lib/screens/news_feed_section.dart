@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1227,18 +1226,6 @@ class _NewsTileState extends State<_NewsTile> {
     );
 
     Widget displayed = image;
-    if (first && _isSensitive) {
-      displayed = ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: Transform.scale(
-          scale: 1.12,
-          child: ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: image,
-          ),
-        ),
-      );
-    }
 
     if (first && _isVideo) {
       displayed = Stack(

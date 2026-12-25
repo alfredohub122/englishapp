@@ -103,7 +103,7 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark)
           .copyWith(
-        statusBarColor: Colors.transparent,
+        statusBarColor: pageBg(context),
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,

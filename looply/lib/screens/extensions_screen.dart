@@ -621,7 +621,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-          statusBarColor: Colors.transparent,
+          statusBarColor: pageBg(context),
           statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
           systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,

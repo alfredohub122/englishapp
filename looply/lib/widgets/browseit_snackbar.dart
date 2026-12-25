@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -130,22 +128,15 @@ class _BrowseItToastState extends State<_BrowseItToast>
       child: SlideTransition(
         position: Tween<Offset>(begin: const Offset(0, -.35), end: Offset.zero)
             .animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic)),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48, maxWidth: 620),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              decoration: BoxDecoration(
-                color: widget.background,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: widget.foreground.withOpacity(.10)),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(.16), blurRadius: 20, offset: const Offset(0, 6)),
-                ],
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, maxWidth: 620),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: widget.background,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: widget.foreground.withOpacity(.10)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Expanded(
                   child: DefaultTextStyle.merge(
                     style: TextStyle(color: widget.foreground, fontSize: 13.5, fontWeight: FontWeight.w500, height: 1.3),
@@ -168,9 +159,7 @@ class _BrowseItToastState extends State<_BrowseItToast>
                     child: Text(widget.action!.label),
                   ),
                 ],
-              ]),
-            ),
-          ),
+          ]),
         ),
       ),
     );

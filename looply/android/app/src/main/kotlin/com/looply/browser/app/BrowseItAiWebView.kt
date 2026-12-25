@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -52,6 +53,7 @@ private class BrowseItAiWebView(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val channel = MethodChannel(messenger, "browseit/ai_webview/$viewId")
     private var pageLoaded = false
+    private var pageLoadFailed = false
     private var pendingState: String? = null
     private var disposed = false
 
@@ -97,6 +99,25 @@ private class BrowseItAiWebView(
                     pageLoaded = true
                     pendingState?.let { renderJson -> evaluateRender(renderJson) }
                     pendingState = null
+                    channel.invokeMethod(
+                        "event",
+                        JSONObject(mapOf("event" to "pageLoaded")).toString()
+                    )
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && !pageLoaded) {
+                    pageLoadFailed = true
+                    channel.invokeMethod(
+                        "event",
+                        JSONObject(mapOf("event" to "loadError")).toString()
+                    )
                 }
             }
 
@@ -115,11 +136,46 @@ private class BrowseItAiWebView(
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getLoadState" -> result.success(
+                    mapOf("pageLoaded" to pageLoaded, "pageLoadFailed" to pageLoadFailed)
+                )
                 "render" -> {
                     val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
                     val json = JSONObject(args).toString()
-                    if (pageLoaded) evaluateRender(json) else pendingState = json
-                    result.success(null)
+                    if (pageLoaded) {
+                        evaluateRender(json) { result.success(null) }
+                    } else {
+                        pendingState = json
+                        result.success(null)
+                    }
+                }
+                "prepareDisplay" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        webView.postVisualStateCallback(
+                            SystemClock.uptimeMillis(),
+                            object : WebView.VisualStateCallback() {
+                                override fun onComplete(requestId: Long) {
+                                    if (!disposed) {
+                                        channel.invokeMethod(
+                                            "event",
+                                            JSONObject(mapOf("event" to "ready")).toString()
+                                        )
+                                    }
+                                    result.success(null)
+                                }
+                            }
+                        )
+                    } else {
+                        webView.post {
+                            if (!disposed) {
+                                channel.invokeMethod(
+                                    "event",
+                                    JSONObject(mapOf("event" to "ready")).toString()
+                                )
+                            }
+                            result.success(null)
+                        }
+                    }
                 }
                 "appendStreamChunk" -> {
                     val chunk = JSONObject.quote(call.arguments?.toString() ?: "")
@@ -143,6 +199,10 @@ private class BrowseItAiWebView(
                     webView.evaluateJavascript("window.BrowseItAI&&window.BrowseItAI.clearPrompt();", null)
                     result.success(null)
                 }
+                "openDrawer" -> {
+                    webView.evaluateJavascript("window.BrowseItAI&&window.BrowseItAI.openDrawer();", null)
+                    result.success(null)
+                }
                 "closeDrawer" -> {
                     webView.evaluateJavascript("window.BrowseItAI&&window.BrowseItAI.closeDrawer();", null)
                     result.success(null)
@@ -161,12 +221,15 @@ private class BrowseItAiWebView(
         )
     }
 
-    private fun evaluateRender(json: String) {
-        if (disposed) return
-        mainHandler.post {
-            if (!disposed) {
-                webView.evaluateJavascript("window.BrowseItAI&&window.BrowseItAI.render($json);", null)
-            }
+    private fun evaluateRender(json: String, onComplete: (() -> Unit)? = null) {
+        if (disposed) {
+            onComplete?.invoke()
+            return
+        }
+        webView.evaluateJavascript(
+            "window.BrowseItAI&&window.BrowseItAI.render($json);"
+        ) {
+            onComplete?.invoke()
         }
     }
 

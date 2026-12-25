@@ -1,7 +1,6 @@
 
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import '../shell/slide_up_push_route.dart';
 
@@ -147,8 +146,6 @@ class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMi
     return Scaffold(
       backgroundColor: bg,
 
-      // Permite que o conteúdo passe por baixo da barra inferior.
-      extendBody: true,
 
       body: Stack(
         fit: StackFit.expand,
@@ -220,6 +217,7 @@ class _HomeLandingState extends State<_HomeLanding> {
   void initState() {
     super.initState();
     _homeScroll.addListener(_onHomeScroll);
+    homeHeaderWallpaperVisible.addListener(_onHeaderWallpaperChanged);
     loadHomeAppearancePreferences();
   }
 
@@ -254,6 +252,10 @@ class _HomeLandingState extends State<_HomeLanding> {
     });
   }
 
+  void _onHeaderWallpaperChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onHomeScroll() {
     if (!_homeScroll.hasClients) return;
 
@@ -271,6 +273,7 @@ class _HomeLandingState extends State<_HomeLanding> {
   @override
   void dispose() {
     _homeScroll.removeListener(_onHomeScroll);
+    homeHeaderWallpaperVisible.removeListener(_onHeaderWallpaperChanged);
     _homeScroll.dispose();
     _searchController.dispose();
     super.dispose();
@@ -331,12 +334,14 @@ class _HomeLandingState extends State<_HomeLanding> {
         Theme.of(context).brightness == Brightness.dark;
 
     final statusInset = MediaQuery.viewPaddingOf(context).top;
+    final wallpaperVisible = homeHeaderWallpaperVisible.value;
+    final statusBarIsTransparent = wallpaperVisible && widget.isActive && !_hasScrolled;
 
     final systemOverlay = (isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark)
         .copyWith(
-      statusBarColor: Colors.transparent,
+      statusBarColor: statusBarIsTransparent ? Colors.transparent : bg,
       statusBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness:
@@ -396,32 +401,11 @@ class _HomeLandingState extends State<_HomeLanding> {
                 StaggeredTabItem(
                   active: widget.isActive,
                   index: 0,
-                  child: ClipRect(
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(
-                        end: _hasScrolled ? 54 : 0,
-                      ),
-                      duration: const Duration(milliseconds: 190),
-                      curve: Curves.easeOut,
-                      builder: (context, blur, child) {
-                        return BackdropFilter(
-                          filter: ui.ImageFilter.blur(
-                            sigmaX: blur,
-                            sigmaY: blur,
-                          ),
-                          child: child,
-                        );
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 190),
-                        curve: Curves.easeOut,
-
-                        // Material fosco, não uma superfície transparente.
-                        color: _hasScrolled
-                            ? bg.withOpacity(isDark ? .70 : .72)
-                            : Colors.transparent,
-
-                        child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 190),
+                    curve: Curves.easeOut,
+                    color: _hasScrolled ? bg : Colors.transparent,
+                    child: Container(
                           decoration: BoxDecoration(
                             border: _hasScrolled
                                 ? Border(
@@ -535,8 +519,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                               ),
                             ],
                           ),
-                        ),
-                      ),
                     ),
                   ),
                 ),
@@ -570,7 +552,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                                   onOpenSite: (site) {
                                     if (site.url == 'browseit://ai') {
                                       Navigator.of(context).push<void>(
-                                        BrowseItAiSlideRoute<void>(
+                                        BrowseItSlideUpRoute<void>(
                                           builder: (_) =>
                                               const BrowseItAiScreen(),
                                         ),
@@ -604,7 +586,7 @@ class _HomeLandingState extends State<_HomeLanding> {
 
                                   onOpenAi: () {
                                     Navigator.of(context).push<void>(
-                                      BrowseItAiSlideRoute<void>(
+                                      BrowseItSlideUpRoute<void>(
                                         builder: (_) =>
                                             const BrowseItAiScreen(),
                                       ),
@@ -727,32 +709,18 @@ class _NewsCategoryHeaderDelegate
     final extent =
         (maxExtent - shrinkOffset).clamp(minExtent, maxExtent).toDouble();
 
-    final shouldBlur = isScrolled || overlapsContent;
-
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: shouldBlur ? 52 : 0,
-          sigmaY: shouldBlur ? 52 : 0,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: shouldBlur
-                ? backgroundColor.withOpacity(.72)
-                : backgroundColor,
-          ),
-          alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(
-            vertical: math.max(
-              0.0,
-              (extent - 44) / 2,
-            ).toDouble(),
-          ),
-          child: SizedBox(
-            height: 44,
-            child: child,
-          ),
-        ),
+    return Container(
+      color: backgroundColor,
+      alignment: Alignment.center,
+      padding: EdgeInsets.symmetric(
+        vertical: math.max(
+          0.0,
+          (extent - 44) / 2,
+        ).toDouble(),
+      ),
+      child: SizedBox(
+        height: 44,
+        child: child,
       ),
     );
   }
@@ -824,107 +792,73 @@ class _PrimaryBottomBar extends StatelessWidget {
     final text = mainText(context);
     final line = lineColor(context);
 
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
-
     const items = <(String, String)>[
       ('home', 'home-bold'),
       ('tools', 'tools-bold'),
       ('profile', 'profile-bold'),
     ];
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: 52,
-          sigmaY: 52,
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          top: BorderSide(color: line.withOpacity(.7), width: .7),
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            // Superfície fosca com tonalidade própria de cada tema.
-            color: bg.withOpacity(isDark ? .70 : .72),
-            border: Border(
-              top: BorderSide(
-                color: line.withOpacity(.7),
-                width: .7,
-              ),
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                13,
-                5,
-                13,
-                4,
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final slotWidth =
-                      constraints.maxWidth / items.length;
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 5, 13, 4),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slotWidth = constraints.maxWidth / items.length;
+              final safeIndex = selectedIndex.clamp(0, items.length - 1);
 
-                  final safeIndex =
-                      selectedIndex.clamp(0, items.length - 1).toInt();
-
-                  return SizedBox(
-                    height: 48,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        AnimatedPositioned(
-                          duration:
-                              const Duration(milliseconds: 310),
-                          curve:
-                              Curves.easeInOutCubicEmphasized,
-                          left: slotWidth * safeIndex +
-                              (slotWidth - 68) / 2,
-                          top: 4,
-                          width: 68,
-                          height: 40,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: pillColor(context),
-                              borderRadius:
-                                  BorderRadius.circular(22),
-                            ),
-                          ),
+              return SizedBox(
+                height: 48,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 310),
+                      curve: Curves.easeInOutCubicEmphasized,
+                      left: slotWidth * safeIndex + (slotWidth - 68) / 2,
+                      top: 4,
+                      width: 68,
+                      height: 40,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: pillColor(context),
+                          borderRadius: BorderRadius.circular(22),
                         ),
-
-                        Row(
-                          children: [
-                            for (var i = 0;
-                                i < items.length;
-                                i++)
-                              Expanded(
-                                child: GestureDetector(
-                                  behavior:
-                                      HitTestBehavior.opaque,
-                                  onTap: () => onSelected(i),
-                                  child: SizedBox(
-                                    height: 48,
-                                    child: Center(
-                                      child:
-                                          _AnimatedPrimaryNavIcon(
-                                        key: ValueKey<int>(i),
-                                        icon: i == safeIndex
-                                            ? items[i].$2
-                                            : items[i].$1,
-                                        selected: i == safeIndex,
-                                        color: text,
-                                      ),
-                                    ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        for (var i = 0; i < items.length; i++)
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => onSelected(i),
+                              child: SizedBox(
+                                height: 48,
+                                child: Center(
+                                  child: _AnimatedPrimaryNavIcon(
+                                    key: ValueKey<int>(i),
+                                    icon: i == safeIndex ? items[i].$2 : items[i].$1,
+                                    selected: i == safeIndex,
+                                    color: text,
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
+                            ),
+                          ),
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),

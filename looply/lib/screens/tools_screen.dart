@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +8,6 @@ import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/browseit_snackbar.dart';
-import '../widgets/library_search_field.dart';
 import '../widgets/recent_tab_previews_card.dart';
 import '../widgets/staggered_tab_item.dart';
 import 'browseit_ai_screen.dart';
@@ -37,10 +35,6 @@ class ToolsScreen extends StatefulWidget {
 enum _ExploreSection { files, tools }
 
 class _ToolsScreenState extends State<ToolsScreen> {
-  bool _searchOpen = false;
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode();
-  String _query = '';
   bool _loadingMusic = true;
   List<MediaFileEntry> _music = const <MediaFileEntry>[];
   MediaFileEntry? _recentTrack;
@@ -50,13 +44,6 @@ class _ToolsScreenState extends State<ToolsScreen> {
   void initState() {
     super.initState();
     unawaited(_loadMusic());
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    _searchFocusNode.dispose();
-    super.dispose();
   }
 
   Future<void> _loadMusic() async {
@@ -130,140 +117,71 @@ class _ToolsScreenState extends State<ToolsScreen> {
         BrowseItSlideUpRoute<void>(builder: (_) => screen),
       );
 
-  void _openSearch() {
-    setState(() => _searchOpen = true);
-    _searchFocusNode.requestFocus();
-  }
-
-  void _closeSearch() {
-    _searchFocusNode.unfocus();
-    _searchController.clear();
-    setState(() {
-      _searchOpen = false;
-      _query = '';
-    });
-  }
-
-  void _handleBack() {
-    if (_searchOpen) {
-      _closeSearch();
-      return;
-    }
-    Navigator.of(context).maybePop();
-  }
-
   @override
   Widget build(BuildContext context) {
     final bg = pageBg(context);
     final text = mainText(context);
-    final q = _query.trim().toLowerCase();
 
-    return PopScope<void>(
-      canPop: !_searchOpen,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _handleBack();
-      },
-      child: Scaffold(
-        backgroundColor: bg,
-        body: SafeArea(
-          child: Column(
-            children: [
-              StaggeredTabItem(
-                active: widget.isActive,
-                index: 0,
-                child: Padding(
-                  // Igual ao cabeçalho da tela de Perfil.
-                  padding: const EdgeInsets.fromLTRB(18, 18, 15, 8),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SizeTransition(
-                        sizeFactor: animation,
-                        axis: Axis.horizontal,
-                        axisAlignment: -1,
-                        child: child,
-                      ),
-                    ),
-                    child: _searchOpen
-                        ? LibrarySearchField(
-                            key: const ValueKey<String>('search-field'),
-                            controller: _searchController,
-                            focusNode: _searchFocusNode,
-                            hintText: appText('search_in_explore', context),
-                            onChanged: (value) =>
-                                setState(() => _query = value),
-                            onBack: _closeSearch,
-                          )
-                        : Row(
-                            key: const ValueKey<String>('title'),
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  appText('explore', context),
-                                  style: TextStyle(
-                                    color: text,
-                                    fontSize: 29,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -.5,
-                                  ),
-                                ),
-                              ),
-                              GestureDetector(
-                                onTap: _openSearch,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: AppSvgIcon(
-                                    'search',
-                                    color: text,
-                                    size: 23,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                ),
-              ),
-              StaggeredTabItem(
-                active: widget.isActive,
-                index: 1,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
-                  child: _ExploreSectionSwitcher(
-                    selected: _section,
-                    onChanged: (value) => setState(() => _section = value),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 26),
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            StaggeredTabItem(
+              active: widget.isActive,
+              index: 0,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 15, 8),
+                child: Row(
                   children: [
-                    StaggeredTabItem(
-                      active: widget.isActive,
-                      index: 2,
-                      child: _recentAndMusicRow(context),
-                    ),
-                    const SizedBox(height: 16),
-                    if (_section == _ExploreSection.files)
-                      StaggeredTabItem(
-                        active: widget.isActive,
-                        index: 3,
-                        child: _filesCard(context, q),
-                      )
-                    else
-                      StaggeredTabItem(
-                        active: widget.isActive,
-                        index: 3,
-                        child: _toolsCard(context, q),
+                    Expanded(
+                      child: Text(
+                        appText('explore', context),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: text,
+                          fontSize: 29,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.5,
+                        ),
                       ),
+                    ),
+                    const SizedBox(width: 8),
+                    _ExploreSectionSwitcher(
+                      selected: _section,
+                      onChanged: (value) => setState(() => _section = value),
+                    ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 26),
+                children: [
+                  StaggeredTabItem(
+                    active: widget.isActive,
+                    index: 1,
+                    child: _recentAndMusicRow(context),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_section == _ExploreSection.files)
+                    StaggeredTabItem(
+                      active: widget.isActive,
+                      index: 2,
+                      child: _filesCard(context),
+                    )
+                  else
+                    StaggeredTabItem(
+                      active: widget.isActive,
+                      index: 2,
+                      child: _toolsCard(context),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -312,7 +230,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
     );
   }
 
-  Widget _filesCard(BuildContext context, String query) {
+  Widget _filesCard(BuildContext context) {
     final allShortcuts = <_ToolShortcutData>[
       _ToolShortcutData(
         title: appText('downloads', context),
@@ -361,28 +279,21 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
     ];
 
-    final visible = allShortcuts
-        .where((item) =>
-            query.isEmpty || item.title.toLowerCase().contains(query))
-        .toList(growable: false);
-
-    if (visible.isEmpty) return const SizedBox.shrink();
-
     return _sectionCard(
       context,
       title: appText('files', context),
-      child: _shortcutGrid(visible),
+      child: _shortcutGrid(allShortcuts),
     );
   }
 
-  Widget _toolsCard(BuildContext context, String query) {
+  Widget _toolsCard(BuildContext context) {
     final allShortcuts = <_ToolShortcutData>[
       _ToolShortcutData(
         title: appText('artificial_intelligence', context),
         icon: 'ai-models',
         color: const Color(0xFF397D99),
         onTap: () => Navigator.of(context).push<void>(
-          BrowseItAiSlideRoute<void>(
+          BrowseItSlideUpRoute<void>(
             builder: (_) => const BrowseItAiScreen(),
           ),
         ),
@@ -407,17 +318,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
     ];
 
-    final visible = allShortcuts
-        .where((item) =>
-            query.isEmpty || item.title.toLowerCase().contains(query))
-        .toList(growable: false);
-
-    if (visible.isEmpty) return const SizedBox.shrink();
-
     return _sectionCard(
       context,
       title: appText('tools', context),
-      child: _shortcutGrid(visible),
+      child: _shortcutGrid(allShortcuts),
     );
   }
 
@@ -815,18 +719,15 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
       );
     }
 
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-      child: Transform.scale(
-        scale: 1.14,
-        child: Image.memory(
-          artwork,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, __, ___) =>
-              const ColoredBox(color: Color(0xFF20332F)),
-        ),
+    return Transform.scale(
+      scale: 1.14,
+      child: Image.memory(
+        artwork,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, __, ___) =>
+            const ColoredBox(color: Color(0xFF20332F)),
       ),
     );
   }

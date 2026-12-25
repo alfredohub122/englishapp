@@ -358,7 +358,7 @@ class _LooplyModalSystemBarState extends State<LooplyModalSystemBar> {
   SystemUiOverlayStyle _styleFor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-      statusBarColor: Colors.transparent,
+      statusBarColor: pageBg(context),
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,

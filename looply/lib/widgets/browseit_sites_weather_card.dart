@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -91,27 +90,9 @@ class BrowseItSitesWeatherCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
+        color: panelColor(context),
         borderRadius: BorderRadius.circular(outerRadius),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? const <Color>[Color(0xFF292C30), Color(0xFF1A1C1F)]
-              : const <Color>[Color(0xFFF7F8F9), Color(0xFFECEEF0)],
-        ),
         border: Border.all(color: borderColor, width: .8),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? .34 : .13),
-            blurRadius: 38,
-            offset: const Offset(0, 16),
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? .18 : .05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(outerRadius),
@@ -303,42 +284,16 @@ class _SiteShortcutButtonState extends State<_SiteShortcutButton> {
                       width: iconSize,
                       height: iconSize,
                       decoration: BoxDecoration(
-                        color: _siteBackground(widget.kind),
+                        color: widget.kind == _SiteShortcutKind.browseItAi
+                            ? pillColor(context)
+                            : _siteBackground(widget.kind),
                         shape: BoxShape.circle,
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: const Color(0xFF223040).withOpacity(_pressed ? .07 : .10),
-                            blurRadius: _pressed ? 5 : 12,
-                            offset: Offset(0, _pressed ? 2 : 5),
-                          ),
-                        ],
                       ),
                       alignment: Alignment.center,
                       child: ClipOval(
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: <Widget>[
-                            SizedBox.square(
-                              dimension: iconSize,
-                              child: Center(child: _siteLogo(widget.kind, iconSize)),
-                            ),
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: RadialGradient(
-                                      center: const Alignment(-.5, -.9),
-                                      radius: 1.2,
-                                      colors: <Color>[
-                                        Colors.white.withOpacity(.16),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: SizedBox.square(
+                          dimension: iconSize,
+                          child: Center(child: _siteLogo(widget.kind, iconSize)),
                         ),
                       ),
                     ),
@@ -469,6 +424,7 @@ class _ActionCapsuleState extends State<_ActionCapsule> {
         final iconSize = (screenWidth * .05).clamp(17.0, 23.0).toDouble();
         final labelSize = (screenWidth * .032).clamp(10.0, 14.0).toDouble();
         final isDark = Theme.of(context).brightness == Brightness.dark;
+
         return Semantics(
           button: true,
           label: widget.label,
@@ -486,59 +442,37 @@ class _ActionCapsuleState extends State<_ActionCapsule> {
                 width: double.infinity,
                 height: double.infinity,
                 decoration: BoxDecoration(
+                  color: pillColor(context),
                   borderRadius: BorderRadius.circular(9999),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? const <Color>[Color(0xFF3A4047), Color(0xFF2A2F35)]
-                        : const <Color>[Color(0xFFD5DEE7), Color(0xFFC4D0DB)],
-                  ),
                   border: Border.all(
                     color: lineColor(context).withOpacity(isDark ? .50 : .70),
                     width: .8,
                   ),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? .24 : (_pressed ? .06 : .10)),
-                      blurRadius: _pressed ? 8 : 18,
-                      offset: Offset(0, _pressed ? 3 : 8),
-                    ),
-                  ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(9999),
-                  child: Stack(
+                alignment: Alignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
-                      const Positioned.fill(child: _PanelHighlight()),
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              SizedBox.square(
-                                dimension: iconSize,
-                                child: _ActionSvgIcon(kind: widget.icon),
-                              ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Text(
-                                  widget.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: mainText(context),
-                                    fontSize: labelSize,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -.2,
-                                    height: 1.1,
-                                  ),
-                                ),
-                              ),
-                            ],
+                      SizedBox.square(
+                        dimension: iconSize,
+                        child: _ActionSvgIcon(kind: widget.icon),
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: mainText(context),
+                            fontSize: labelSize,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.2,
+                            height: 1.1,
                           ),
                         ),
                       ),
@@ -586,152 +520,103 @@ class _WeatherPanel extends StatelessWidget {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final primaryText = mainText(context);
         final secondaryText = mutedText(context);
+
         return Container(
           decoration: BoxDecoration(
+            color: pillColor(context),
             borderRadius: BorderRadius.circular(radius),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? const <Color>[Color(0xFF363C43), Color(0xFF24292F)]
-                  : const <Color>[Color(0xFFD5DEE7), Color(0xFFC4D0DB)],
-            ),
             border: Border.all(
               color: lineColor(context).withOpacity(isDark ? .48 : .70),
               width: .8,
             ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withOpacity(isDark ? .22 : .10),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
-            child: Stack(
-              children: <Widget>[
-                Positioned(
-                  right: -width * .24,
-                  bottom: -height * .45,
-                  width: width * .70,
-                  height: width * .70,
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(isDark ? .08 : .28),
-                      ),
-                    ),
-                  ),
-                ),
-                const Positioned.fill(child: _PanelHighlight()),
-                Padding(
-                  padding: EdgeInsets.all(padding),
-                  child: Column(
+            child: Padding(
+              padding: EdgeInsets.all(padding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  'Clima',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: primaryText,
-                                    fontSize: titleSize,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -.25,
-                                    height: 1.1,
-                                  ),
-                                ),
-                                SizedBox(height: math.max(2.0, height * .025).toDouble()),
-                                Text(
-                                  'Previsão do tempo',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: secondaryText,
-                                    fontSize: captionSize,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.15,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(width: math.min(symbolSize, width * .28).toDouble(), height: symbolSize, child: SvgPicture.string(_weatherSvg, fit: BoxFit.contain)),
-                        ],
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: <Widget>[
-                          Text(
-                            '—°',
-                            style: TextStyle(
-                              color: primaryText,
-                              fontSize: temperatureSize,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -1.3,
-                              height: .95,
-                            ),
-                          ),
-                          Flexible(
-                            child: Text(
-                              'Ver previsão\ncompleta',
-                              textAlign: TextAlign.right,
-                              maxLines: 2,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Clima',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: secondaryText.withOpacity(.95),
-                                fontSize: captionSize,
-                                fontWeight: FontWeight.w700,
-                                height: 1.2,
+                                color: primaryText,
+                                fontSize: titleSize,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.25,
+                                height: 1.1,
                               ),
                             ),
-                          ),
-                        ],
+                            SizedBox(
+                              height: math.max(2.0, height * .025).toDouble(),
+                            ),
+                            Text(
+                              'Previsão do tempo',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: secondaryText,
+                                fontSize: captionSize,
+                                fontWeight: FontWeight.w600,
+                                height: 1.15,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(
+                        width: math.min(symbolSize, width * .28).toDouble(),
+                        height: symbolSize,
+                        child: SvgPicture.string(_weatherSvg, fit: BoxFit.contain),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Text(
+                        '—°',
+                        style: TextStyle(
+                          color: primaryText,
+                          fontSize: temperatureSize,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -1.3,
+                          height: .95,
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          'Ver previsão\ncompleta',
+                          textAlign: TextAlign.right,
+                          maxLines: 2,
+                          style: TextStyle(
+                            color: secondaryText,
+                            fontSize: captionSize,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
     );
-  }
-}
-
-class _PanelHighlight extends StatelessWidget {
-  const _PanelHighlight();
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(-.58, -.98),
-            radius: 1.38,
-            colors: <Color>[
-              Colors.white.withOpacity(dark ? .09 : .28),
-              Colors.white.withOpacity(dark ? .035 : .10),
-              Colors.transparent,
-            ],
-            stops: const <double>[0, .42, 1],
-          ),
-        ),
-      );
   }
 }
 

@@ -477,7 +477,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final systemOverlay = (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-      statusBarColor: Colors.transparent,
+      statusBarColor: pageBg(context),
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
@@ -740,7 +740,7 @@ class _CommentComposer extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           // Apenas o espaço atrás do composer recebe o fade. Não há blur nem
-          // BackdropFilter; o próprio input continua totalmente opaco.
+          // O input e a superfície abaixo dele permanecem sólidos e opacos.
           IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(

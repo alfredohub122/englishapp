@@ -307,7 +307,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark
           ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: Colors.transparent,
+              statusBarColor: pageBg(context),
               statusBarIconBrightness: Brightness.light,
               statusBarBrightness: Brightness.dark,
               systemNavigationBarColor: Colors.transparent,
@@ -316,7 +316,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
               systemNavigationBarContrastEnforced: false,
             )
           : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: Colors.transparent,
+              statusBarColor: pageBg(context),
               statusBarIconBrightness: Brightness.dark,
               statusBarBrightness: Brightness.light,
               systemNavigationBarColor: Colors.transparent,
