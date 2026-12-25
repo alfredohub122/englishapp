@@ -54,17 +54,90 @@ class HomeScreen extends StatefulWidget {
   HomeScreenState createState() => HomeScreenState();
 }
 
-class HomeScreenState extends State<HomeScreen> {
+class HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   int _section = 0;
+  int? _outgoingSection;
+  late final AnimationController _sectionTransitionController;
+
+  @override
+  void initState() {
+    super.initState();
+    _sectionTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 270),
+      value: 1,
+    );
+  }
+
+  @override
+  void dispose() {
+    _sectionTransitionController.dispose();
+    super.dispose();
+  }
+
+  void _finishSectionTransition() {
+    if (!mounted || _outgoingSection == null) return;
+    setState(() => _outgoingSection = null);
+  }
+
+  Widget _sectionPage({
+    required int index,
+    required Widget child,
+  }) {
+    final incoming = index == _section;
+    final outgoing = index == _outgoingSection;
+    final visible = incoming || outgoing;
+
+    return Offstage(
+      offstage: !visible,
+      child: TickerMode(
+        enabled: visible,
+        child: IgnorePointer(
+          ignoring: !incoming,
+          child: AnimatedBuilder(
+            animation: _sectionTransitionController,
+            child: child,
+            builder: (context, page) {
+              final progress = Curves.easeInOutCubic.transform(
+                _sectionTransitionController.value,
+              );
+              final opacity = incoming ? progress : 1 - progress;
+              final scale = incoming
+                  ? .965 + (.035 * progress)
+                  : 1 - (.025 * progress);
+              return Opacity(
+                opacity: opacity.clamp(0.0, 1.0).toDouble(),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.center,
+                  child: page,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 
   void showHomeSection() {
     if (_section == 0 || !mounted) return;
-    setState(() => _section = 0);
+    _sectionTransitionController.stop();
+    _sectionTransitionController.value = 1;
+    setState(() {
+      _outgoingSection = null;
+      _section = 0;
+    });
   }
 
   void _selectSection(int index) {
     if (_section == index) return;
-    setState(() => _section = index);
+    _sectionTransitionController.stop();
+    setState(() {
+      _outgoingSection = _section;
+      _section = index;
+    });
+    _sectionTransitionController.forward(from: 0).whenComplete(_finishSectionTransition);
   }
 
   @override
@@ -77,19 +150,28 @@ class HomeScreenState extends State<HomeScreen> {
       // Permite que o conteúdo passe por baixo da barra inferior.
       extendBody: true,
 
-      body: IndexedStack(
-        index: _section,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          _HomeLanding(
-            isActive: _section == 0,
-            tabCounterKey: widget.newTabButtonKey,
-            onOpenTabs: widget.onOpenTabs,
+          _sectionPage(
+            index: 0,
+            child: _HomeLanding(
+              isActive: _section == 0,
+              tabCounterKey: widget.newTabButtonKey,
+              onOpenTabs: widget.onOpenTabs,
+            ),
           ),
-          ToolsScreen(
-            previewKeys: widget.recentTabPreviewKeys,
-            isActive: _section == 1,
+          _sectionPage(
+            index: 1,
+            child: ToolsScreen(
+              previewKeys: widget.recentTabPreviewKeys,
+              isActive: _section == 1,
+            ),
           ),
-          ProfileScreen(isActive: _section == 2),
+          _sectionPage(
+            index: 2,
+            child: ProfileScreen(isActive: _section == 2),
+          ),
         ],
       ),
 
@@ -248,18 +330,13 @@ class _HomeLandingState extends State<_HomeLanding> {
     final isDark =
         Theme.of(context).brightness == Brightness.dark;
 
-    final statusInset = MediaQuery.of(context).padding.top;
-
-    final statusBarIsTransparent =
-        widget.isActive && !_hasScrolled;
+    final statusInset = MediaQuery.viewPaddingOf(context).top;
 
     final systemOverlay = (isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark)
         .copyWith(
-      statusBarColor: statusBarIsTransparent
-          ? Colors.transparent
-          : bg.withOpacity(isDark ? .84 : .82),
+      statusBarColor: Colors.transparent,
       statusBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness:
@@ -281,34 +358,37 @@ class _HomeLandingState extends State<_HomeLanding> {
         child: Stack(
           key: _homeStackKey,
           children: [
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: _headerBackgroundHeight,
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: .82,
-                  child: ShaderMask(
-                    shaderCallback: (rect) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white,
-                        Colors.transparent,
-                      ],
-                      stops: [0.55, 1.0],
-                    ).createShader(rect),
-                    blendMode: BlendMode.dstIn,
-                    child: Image.asset(
-                      'assets/images/home_header.png',
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: _headerBackgroundHeight,
+            ValueListenableBuilder<bool>(
+              valueListenable: homeHeaderWallpaperVisible,
+              builder: (context, visible, _) {
+                if (!visible) return const SizedBox.shrink();
+                return Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: _headerBackgroundHeight,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: .82,
+                      child: ShaderMask(
+                        shaderCallback: (rect) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.white, Colors.transparent],
+                          stops: [0.55, 1.0],
+                        ).createShader(rect),
+                        blendMode: BlendMode.dstIn,
+                        child: Image.asset(
+                          'assets/images/home_header.png',
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: _headerBackgroundHeight,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
 
             Column(
@@ -319,7 +399,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                   child: ClipRect(
                     child: TweenAnimationBuilder<double>(
                       tween: Tween<double>(
-                        end: _hasScrolled ? 24 : 0,
+                        end: _hasScrolled ? 54 : 0,
                       ),
                       duration: const Duration(milliseconds: 190),
                       curve: Curves.easeOut,
@@ -338,7 +418,7 @@ class _HomeLandingState extends State<_HomeLanding> {
 
                         // Material fosco, não uma superfície transparente.
                         color: _hasScrolled
-                            ? bg.withOpacity(isDark ? .84 : .82)
+                            ? bg.withOpacity(isDark ? .70 : .72)
                             : Colors.transparent,
 
                         child: Container(
@@ -490,7 +570,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                                   onOpenSite: (site) {
                                     if (site.url == 'browseit://ai') {
                                       Navigator.of(context).push<void>(
-                                        BrowseItAiOverlayRoute<void>(
+                                        BrowseItAiSlideRoute<void>(
                                           builder: (_) =>
                                               const BrowseItAiScreen(),
                                         ),
@@ -524,7 +604,7 @@ class _HomeLandingState extends State<_HomeLanding> {
 
                                   onOpenAi: () {
                                     Navigator.of(context).push<void>(
-                                      BrowseItSlideUpRoute<void>(
+                                      BrowseItAiSlideRoute<void>(
                                         builder: (_) =>
                                             const BrowseItAiScreen(),
                                       ),
@@ -551,9 +631,6 @@ class _HomeLandingState extends State<_HomeLanding> {
                         delegate: _NewsCategoryHeaderDelegate(
                           height: 52,
                           backgroundColor: bg,
-                          dividerColor: line.withOpacity(
-                            _hasScrolled ? .65 : .18,
-                          ),
                           isScrolled: _hasScrolled,
                           child: StaggeredTabItem(
                             active: widget.isActive,
@@ -594,7 +671,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(
                           0,
-                          18,
+                          2,
                           0,
                           0,
                         ),
@@ -626,14 +703,12 @@ class _NewsCategoryHeaderDelegate
   const _NewsCategoryHeaderDelegate({
     required this.height,
     required this.backgroundColor,
-    required this.dividerColor,
     required this.isScrolled,
     required this.child,
   });
 
   final double height;
   final Color backgroundColor;
-  final Color dividerColor;
   final bool isScrolled;
   final Widget child;
 
@@ -650,27 +725,21 @@ class _NewsCategoryHeaderDelegate
     bool overlapsContent,
   ) {
     final extent =
-        (maxExtent - shrinkOffset).clamp(minExtent, maxExtent);
+        (maxExtent - shrinkOffset).clamp(minExtent, maxExtent).toDouble();
 
     final shouldBlur = isScrolled || overlapsContent;
 
     return ClipRect(
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(
-          sigmaX: shouldBlur ? 24 : 0,
-          sigmaY: shouldBlur ? 24 : 0,
+          sigmaX: shouldBlur ? 52 : 0,
+          sigmaY: shouldBlur ? 52 : 0,
         ),
         child: Container(
           decoration: BoxDecoration(
             color: shouldBlur
-                ? backgroundColor.withOpacity(.84)
+                ? backgroundColor.withOpacity(.72)
                 : backgroundColor,
-            border: Border(
-              bottom: BorderSide(
-                color: dividerColor,
-                width: .7,
-              ),
-            ),
           ),
           alignment: Alignment.center,
           padding: EdgeInsets.symmetric(
@@ -694,7 +763,6 @@ class _NewsCategoryHeaderDelegate
   ) =>
       height != oldDelegate.height ||
       backgroundColor != oldDelegate.backgroundColor ||
-      dividerColor != oldDelegate.dividerColor ||
       isScrolled != oldDelegate.isScrolled ||
       child != oldDelegate.child;
 }
@@ -768,13 +836,13 @@ class _PrimaryBottomBar extends StatelessWidget {
     return ClipRect(
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(
-          sigmaX: 26,
-          sigmaY: 26,
+          sigmaX: 52,
+          sigmaY: 52,
         ),
         child: Container(
           decoration: BoxDecoration(
             // Superfície fosca com tonalidade própria de cada tema.
-            color: bg.withOpacity(isDark ? .84 : .82),
+            color: bg.withOpacity(isDark ? .70 : .72),
             border: Border(
               top: BorderSide(
                 color: line.withOpacity(.7),
@@ -797,7 +865,7 @@ class _PrimaryBottomBar extends StatelessWidget {
                       constraints.maxWidth / items.length;
 
                   final safeIndex =
-                      selectedIndex.clamp(0, items.length - 1);
+                      selectedIndex.clamp(0, items.length - 1).toInt();
 
                   return SizedBox(
                     height: 48,

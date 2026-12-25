@@ -101,6 +101,11 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
   List<Map<String, dynamic>> _aiSources = <Map<String, dynamic>>[];
   bool _isLoadingAiImages = false;
   String? _imagesQueryLoaded;
+  MethodChannel? _nativeChannel;
+  int? _nativeViewId;
+  bool _nativeDrawerOpen = false;
+  bool _nativeRenderScheduled = false;
+  int _nativeRenderRevision = 0;
   static const String _historyKey = 'browseit_ai_chat_history_v1';
 
   @override
@@ -115,7 +120,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     _waveRiseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1550),
-    )..forward();
+    );
     _crestRiseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1900),
@@ -127,15 +132,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     _composerEntranceController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 820),
-    )..forward();
-    _waveRiseController.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted && !_waveDriftController.isAnimating) {
-        _waveDriftController.repeat(reverse: true);
-      }
-    });
-    Future<void>.delayed(const Duration(milliseconds: 120), () {
-      if (mounted) _crestRiseController.forward();
-    });
+    );
     _inputFocus.addListener(_onComposerFocusChanged);
     _historyFuture = _loadConversations();
 
@@ -146,10 +143,230 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       });
     } else {
       Future<void>.delayed(const Duration(milliseconds: 560), () {
-        if (mounted && !_isLoading && !_isSpeechListening) _inputFocus.requestFocus();
+        if (mounted && !_isLoading && !_isSpeechListening) {
+          unawaited(_nativeChannel?.invokeMethod<void>('focus') ?? Future<void>.value());
+        }
       });
     }
 
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheduleNativeRender();
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _scheduleNativeRender();
+  }
+
+  String _cssColor(Color color) {
+    final rgb = color.toARGB32() & 0x00FFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0')}';
+  }
+
+  void _onNativePlatformViewCreated(int viewId) {
+    _nativeViewId = viewId;
+    final channel = MethodChannel('browseit/ai_webview/$viewId');
+    _nativeChannel = channel;
+    channel.setMethodCallHandler(_handleNativeMethodCall);
+    _scheduleNativeRender();
+    if (_controller.text.isNotEmpty) {
+      unawaited(channel.invokeMethod<void>('setPrompt', _controller.text));
+    }
+  }
+
+  void _scheduleNativeRender() {
+    if (!mounted || _nativeChannel == null || _nativeRenderScheduled) return;
+    _nativeRenderScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _nativeRenderScheduled = false;
+      if (mounted) unawaited(_renderNativeState());
+    });
+  }
+
+  Future<void> _renderNativeState() async {
+    final channel = _nativeChannel;
+    if (!mounted || channel == null) return;
+    final revision = ++_nativeRenderRevision;
+    try {
+      final history = await _historyFuture;
+      if (!mounted || channel != _nativeChannel || revision != _nativeRenderRevision) return;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final topInset = MediaQuery.viewPaddingOf(context).top.round();
+      final payload = <String, Object?>{
+        'messages': _messages.asMap().entries.map((entry) {
+          final index = entry.key;
+          final message = entry.value;
+          return <String, Object?>{
+            'role': message.role == _AiChatRole.user ? 'user' : 'assistant',
+            'text': message.text,
+            'isStreaming': message.isStreaming,
+            'sources': message.sources,
+            'liked': _messageLiked[index] ?? false,
+            'disliked': _messageDisliked[index] ?? false,
+          };
+        }).toList(growable: false),
+        'images': _aiImages,
+        'sources': _aiSources,
+        'history': history,
+        'loading': _isLoading,
+        'tab': _activeAiTab,
+        'pinned': _isCurrentConversationPinned,
+        'currentConversationId': _currentConversationId,
+        'greeting': _browseItGreetingForNow(context),
+        'isDark': dark,
+        'safeTop': topInset,
+        'safeBottom': 0,
+        'accent': _cssColor(accentColor(context)),
+        'background': _cssColor(pageBg(context)),
+        'surface': _cssColor(settingsCardColor(context)),
+        'input': _cssColor(inputBarTone(context)),
+        'text': _cssColor(mainText(context)),
+        'muted': _cssColor(mutedText(context)),
+        'line': _cssColor(lineColor(context)),
+        'transcribing': _isTranscribingSpeech,
+        'listening': _isSpeechListening,
+      };
+      await channel.invokeMethod<void>('render', payload);
+    } catch (_) {
+      // A WebView can be recreated while Flutter is synchronizing its state.
+    }
+  }
+
+  Future<void> _handleNativeMethodCall(MethodCall call) async {
+    if (!mounted || call.method != 'event') return;
+    final raw = call.arguments;
+    if (raw is! String || raw.isEmpty) return;
+
+    Map<String, dynamic> event;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      event = Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      return;
+    }
+
+    final name = event['event']?.toString() ?? '';
+    switch (name) {
+      case 'sendPrompt':
+        _submit(event['query']?.toString() ?? '');
+        break;
+      case 'promptChanged':
+        final value = event['value']?.toString() ?? '';
+        _controller.value = TextEditingValue(
+          text: value,
+          selection: TextSelection.collapsed(offset: value.length),
+        );
+        break;
+      case 'newConversation':
+        await _startNewConversation();
+        break;
+      case 'stopGeneration':
+        _cancelCurrentGeneration();
+        break;
+      case 'changeTab':
+        final index = (event['index'] as num?)?.toInt() ?? 0;
+        _selectAiTab(index.clamp(0, 2).toInt());
+        break;
+      case 'drawerState':
+        final open = event['open'] == true;
+        if (_nativeDrawerOpen != open) {
+          setState(() => _nativeDrawerOpen = open);
+        }
+        break;
+      case 'openConversation':
+        final id = event['id']?.toString();
+        if (id == null) break;
+        final history = await _historyFuture;
+        for (final item in history) {
+          if (item['id']?.toString() == id) {
+            await _openSavedConversation(item);
+            break;
+          }
+        }
+        break;
+      case 'historyAction':
+        final id = event['id']?.toString();
+        final action = event['action']?.toString();
+        if (id == null || action == null) break;
+        final history = await _historyFuture;
+        Map<String, dynamic>? item;
+        for (final candidate in history) {
+          if (candidate['id']?.toString() == id) {
+            item = candidate;
+            break;
+          }
+        }
+        final selectedItem = item;
+        if (selectedItem == null) break;
+        switch (action) {
+          case 'pin':
+            await _setConversationPinned(id, selectedItem['pinned'] != true);
+            break;
+          case 'rename':
+            await _renameSavedConversation(selectedItem);
+            break;
+          case 'delete':
+            await _deleteSavedConversation(selectedItem);
+            break;
+        }
+        break;
+      case 'conversationMenu':
+        await _handleConversationMenu(event['value']?.toString() ?? '');
+        break;
+      case 'messageAction':
+        final index = (event['index'] as num?)?.toInt();
+        final action = event['action']?.toString();
+        if (index == null || index < 0 || index >= _messages.length || action == null) break;
+        switch (action) {
+          case 'copy':
+            await Clipboard.setData(ClipboardData(text: _messages[index].text));
+            break;
+          case 'like':
+            setState(() {
+              final next = !(_messageLiked[index] ?? false);
+              _messageLiked[index] = next;
+              if (next) _messageDisliked[index] = false;
+            });
+            break;
+          case 'dislike':
+            setState(() {
+              final next = !(_messageDisliked[index] ?? false);
+              _messageDisliked[index] = next;
+              if (next) _messageLiked[index] = false;
+            });
+            break;
+          case 'regenerate':
+            await _regenerateAssistant(index);
+            break;
+        }
+        break;
+      case 'openLibrary':
+        await _showComposerActions();
+        break;
+      case 'startVoiceInput':
+        unawaited(_recordVoicePrompt(autoSubmit: true));
+        break;
+      case 'openUrl':
+        final rawUrl = event['url']?.toString() ?? '';
+        final uri = Uri.tryParse(rawUrl);
+        if (uri == null ||
+            (uri.scheme != 'https' && uri.scheme != 'http') ||
+            uri.host.isEmpty) {
+          break;
+        }
+        openOrbitTab(
+          context,
+          uri.toString(),
+          title: event['title']?.toString() ?? uri.host,
+        );
+        break;
+    }
   }
 
   @override
@@ -180,6 +397,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     _waveDriftController.dispose();
     _composerEntranceController.dispose();
     _scrollController.dispose();
+    _nativeChannel?.setMethodCallHandler(null);
+    _nativeChannel = null;
+    _nativeViewId = null;
     super.dispose();
   }
 
@@ -205,6 +425,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     if (query.isEmpty) return;
     FocusScope.of(context).unfocus();
     _controller.clear();
+    unawaited(_nativeChannel?.invokeMethod<void>('clearPrompt') ?? Future<void>.value());
     setState(() {});
     unawaited(_runSearch(query));
   }
@@ -216,6 +437,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     _controller.clear();
+    unawaited(_nativeChannel?.invokeMethod<void>('clearPrompt') ?? Future<void>.value());
     setState(() {
       _messages.clear();
       _messageLiked.clear();
@@ -280,6 +502,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       list.insert(0, jsonEncode(snapshot));
       await prefs.setStringList(_historyKey, list.take(60).toList(growable: false));
       _historyFuture = _loadConversations();
+      _scheduleNativeRender();
     } catch (_) {}
   }
 
@@ -721,20 +944,42 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     _historyFuture = _loadConversations();
-    try {
-      await _drawerController.animateTo(1, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
-    } on TickerCanceled {
-      // Um gesto de arrasto pode substituir a animação programática.
+    final channel = _nativeChannel;
+    if (channel != null) {
+      try {
+        await channel.invokeMethod<void>('openDrawer');
+        return;
+      } catch (_) {}
     }
+    try {
+      await _drawerController.animateTo(
+        1,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    } on TickerCanceled {}
   }
 
   Future<void> _closeDrawer() async {
-    if (!mounted || _drawerController.value <= 0) return;
-    try {
-      await _drawerController.animateTo(0, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
-    } on TickerCanceled {
-      // Outro gesto pode cancelar a animação sem constituir uma falha.
+    if (!mounted) return;
+    final channel = _nativeChannel;
+    if (channel != null) {
+      try {
+        await channel.invokeMethod<void>('closeDrawer');
+      } catch (_) {}
+      if (_nativeDrawerOpen && mounted) {
+        setState(() => _nativeDrawerOpen = false);
+      }
+      return;
     }
+    if (_drawerController.value <= 0) return;
+    try {
+      await _drawerController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    } on TickerCanceled {}
   }
 
   void _updateDrawerDrag(DragUpdateDetails details) {
@@ -1719,11 +1964,12 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
         text: combined,
         selection: TextSelection.collapsed(offset: combined.length),
       );
+      unawaited(_nativeChannel?.invokeMethod<void>('setPrompt', combined) ?? Future<void>.value());
       setState(() {});
       if (autoSubmit) {
         _submit(combined);
       } else {
-        _inputFocus.requestFocus();
+        unawaited(_nativeChannel?.invokeMethod<void>('focus'));
       }
     } catch (error, stackTrace) {
       if (mounted) {
@@ -2123,163 +2369,34 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
   @override
   Widget build(BuildContext context) {
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final drawerWidth = MediaQuery.sizeOf(context).width;
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final showResponse = _messages.isNotEmpty || _isLoading || _aiImages.isNotEmpty || _aiSources.isNotEmpty;
-    final bottomClearance = keyboardInset > 0
-        ? keyboardInset + 10
-        : math.max(18.0, safeBottom + 18.0).toDouble();
-    // bottomClearance já inclui o teclado; subtraí-lo apenas uma vez evita
-    // encolher o overlay em excesso quando o campo recebe foco.
-    final availableHeight = math.max(210.0, screenHeight - bottomClearance - 8).toDouble();
+    final dark = Theme.of(context).brightness == Brightness.dark;
 
-    final overlayStack = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              FocusScope.of(context).unfocus();
-              Navigator.of(context).maybePop();
-            },
-            child: const SizedBox.expand(),
-          ),
-        ),
-        Positioned.fill(child: IgnorePointer(child: _buildOverlayWaves())),
-        AnimatedBuilder(
-          animation: _drawerController,
-          builder: (context, child) => Transform.translate(
-            offset: Offset(drawerWidth * .25 * _drawerController.value, 0),
-            child: child,
-          ),
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: AnimatedPadding(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomClearance),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 470, maxHeight: availableHeight),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 34,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: mainText(context).withOpacity(.28),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _buildTopBar(context),
-                    if (showResponse) ...[
-                      const SizedBox(height: 10),
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: KeyedSubtree(
-                          key: const ValueKey<String>('ai-response-visible'),
-                          child: _buildResponseCard(context),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ] else
-                      const SizedBox(height: 12),
-                    AnimatedBuilder(
-                      animation: _composerEntranceController,
-                      child: _buildComposer(context),
-                      builder: (context, child) {
-                        final t = Curves.easeOutCubic.transform(_composerEntranceController.value);
-                        return Opacity(
-                          opacity: t,
-                          child: Transform.translate(
-                            offset: Offset(0, 18 * (1 - t)),
-                            child: Transform.scale(
-                              scale: .99 + .01 * t,
-                              child: child,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        AnimatedBuilder(
-          animation: _drawerController,
-          builder: (context, _) {
-            final t = _drawerController.value;
-            if (t <= .001) return const SizedBox.shrink();
-            return Positioned.fill(
-              child: IgnorePointer(
-                ignoring: false,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _closeDrawer,
-                  onHorizontalDragStart: (_) => _drawerController.stop(),
-                  onHorizontalDragUpdate: _updateDrawerDrag,
-                  onHorizontalDragEnd: _settleDrawerDrag,
-                  child: ColoredBox(color: Colors.black.withOpacity(.22 * t)),
-                ),
-              ),
-            );
-          },
-        ),
-        Positioned(
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: drawerWidth,
-          child: AnimatedBuilder(
-            animation: _drawerController,
-            builder: (context, child) => Transform.translate(
-              offset: Offset(-drawerWidth * (1 - _drawerController.value), 0),
-              child: child,
-            ),
-            child: GestureDetector(
-              onHorizontalDragStart: (_) => _drawerController.stop(),
-              onHorizontalDragUpdate: _updateDrawerDrag,
-              onHorizontalDragEnd: _settleDrawerDrag,
-              child: _buildDrawer(context),
-            ),
-          ),
-        ),
-      ],
-    );
-
-    return AnimatedBuilder(
-      animation: _drawerController,
-      builder: (context, _) {
-        final drawerOpen = _drawerController.value > .01;
-        return PopScope<void>(
-          canPop: !drawerOpen,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop && drawerOpen) unawaited(_closeDrawer());
-          },
-          child: Material(
-            type: MaterialType.transparency,
-            child: Scaffold(
-              resizeToAvoidBottomInset: false,
-              backgroundColor: Colors.transparent,
-              body: overlayStack,
-            ),
-          ),
-        );
+    return PopScope<void>(
+      canPop: !_nativeDrawerOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _nativeDrawerOpen) {
+          unawaited(_closeDrawer());
+        }
       },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        backgroundColor: pageBg(context),
+        body: AndroidView(
+          viewType: 'browseit/ai_webview',
+          creationParams: <String, Object>{
+            'isDark': dark,
+            'safeTop': MediaQuery.viewPaddingOf(context).top.round(),
+            'safeBottom': 0,
+            'accent': _cssColor(accentColor(context)),
+          },
+          creationParamsCodec: const StandardMessageCodec(),
+          onPlatformViewCreated: _onNativePlatformViewCreated,
+        ),
+      ),
     );
   }
 
 }
-
 class _AiOverlayWavePainter extends CustomPainter {
   const _AiOverlayWavePainter({required this.crest, required this.opacity, required this.drift});
 
@@ -2338,59 +2455,29 @@ class _AiOverlayWavePainter extends CustomPainter {
       oldDelegate.crest != crest || oldDelegate.opacity != opacity || oldDelegate.drift != drift;
 }
 
-/// Modal transparente da IA.
-///
-/// É uma PopupRoute não opaca: bloqueia a interação com a página anterior,
-/// mantém essa página visível por trás e deixa o próprio overlay controlar
-/// o toque exterior, o drawer e os efeitos de gradiente.
-class BrowseItAiOverlayRoute<T> extends PopupRoute<T> {
-  BrowseItAiOverlayRoute({required this.builder, RouteSettings? settings})
-      : super(settings: settings);
-
-  final WidgetBuilder builder;
-
-  @override
-  Color? get barrierColor => const Color(0x12000000);
-
-  @override
-  bool get barrierDismissible => false;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get opaque => false;
-
-  @override
-  bool get maintainState => true;
-
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 360);
-
-  @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => builder(context);
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-    return FadeTransition(opacity: curved, child: child);
-  }
+/// Full-screen slide-up route reserved for BrowseIt AI only.
+class BrowseItAiSlideRoute<T> extends PageRouteBuilder<T> {
+  BrowseItAiSlideRoute({required WidgetBuilder builder, RouteSettings? settings})
+      : super(
+          settings: settings,
+          transitionDuration: const Duration(milliseconds: 380),
+          reverseTransitionDuration: const Duration(milliseconds: 310),
+          pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final curved = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            );
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 1),
+                end: Offset.zero,
+              ).animate(curved),
+              child: FadeTransition(opacity: curved, child: child),
+            );
+          },
+        );
 }
 
 class _AiInlineSourceCard extends StatelessWidget {

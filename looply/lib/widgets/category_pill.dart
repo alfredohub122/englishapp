@@ -211,7 +211,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     if (labels.isEmpty) return const SizedBox.shrink();
 
-    final index = selectedIndex.clamp(0, labels.length - 1);
+    final index = selectedIndex.clamp(0, labels.length - 1).toInt();
     final text = mainText(context);
     final muted = mutedText(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;

@@ -1718,7 +1718,7 @@ class DownloadsController extends ChangeNotifier {
           if (signature.length < 1024) signature.addAll(chunk.take(1024 - signature.length));
           received += chunk.length;
           if (total > 0) {
-            entry.progress = (received / total).clamp(0.0, 1.0);
+            entry.progress = (received / total).clamp(0.0, 1.0).toDouble();
             final now = DateTime.now();
             if (now.difference(lastNotify).inMilliseconds > 120) {
               lastNotify = now;

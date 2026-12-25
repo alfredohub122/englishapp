@@ -666,7 +666,7 @@ class _MediaTileState extends State<_MediaTile> {
   Widget build(BuildContext context) {
     final muted = mutedText(context);
     final accent = accentColor(context);
-    final ratio = (_aspectRatio ?? 1.0).clamp(0.5, 2.2);
+    final ratio = (_aspectRatio ?? 1.0).clamp(0.5, 2.2).toDouble();
     final path = widget.entry.localPath;
 
     return Material(
@@ -842,7 +842,7 @@ class _DownloadCard extends StatelessWidget {
                           duration: const Duration(milliseconds: 260),
                           curve: Curves.easeOutBack,
                           builder: (context, value, child) => Opacity(
-                            opacity: value.clamp(0, 1),
+                            opacity: value.clamp(0.0, 1.0).toDouble(),
                             child: Transform.scale(scale: value, child: child),
                           ),
                           child: Container(

@@ -129,7 +129,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 Container(height: 1, color: lineColor(context).withOpacity(.45)),
                 Expanded(flex: 5, child: Padding(padding: const EdgeInsets.fromLTRB(11, 10, 11, 13), child: LayoutBuilder(builder: (context, constraints) {
                   final cellHeight = (constraints.maxHeight - 16) / 5;
-                  return Column(children: [for (final row in keys) Expanded(child: Row(children: [for (var i = 0; i < row.length; i++) Expanded(child: Center(child: _CalculatorKey(label: row[i], accent: ['C', '%', '⌫', '÷', '×', '−', '+', '='].contains(row[i]), highlighted: row[i] == '7', size: cellHeight.clamp(42.0, 76.0), onTap: () => _press(row[i]))))]))]);
+                  return Column(children: [for (final row in keys) Expanded(child: Row(children: [for (var i = 0; i < row.length; i++) Expanded(child: Center(child: _CalculatorKey(label: row[i], accent: ['C', '%', '⌫', '÷', '×', '−', '+', '='].contains(row[i]), highlighted: row[i] == '7', size: cellHeight.clamp(42.0, 76.0).toDouble(), onTap: () => _press(row[i]))))]))]);
                 }))),
               ]),
             ),

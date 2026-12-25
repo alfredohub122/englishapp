@@ -659,6 +659,8 @@ const Map<String, String> ptTranslations = <String, String>{
   'show_password': 'Mostrar palavra-passe',
   'show_sites_description': 'Oculta ou mostra os atalhos de sites apenas na página principal.',
   'show_sites_section': 'Mostrar secção de sites',
+  'show_header_wallpaper': 'Mostrar papel de parede do cabeçalho',
+  'show_header_wallpaper_description': 'Ativa ou desativa a imagem de fundo no topo da página principal.',
   'show_video_file_names': 'Mostrar nome dos vídeos',
   'shuffle_all': 'Embaralhar tudo',
   'sign_in': 'Iniciar sessão',

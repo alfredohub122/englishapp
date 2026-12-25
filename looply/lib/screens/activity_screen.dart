@@ -585,7 +585,7 @@ class _DayStreakCardState extends State<_DayStreakCard> {
                       duration: const Duration(milliseconds: 420),
                       curve: used ? Curves.elasticOut : Curves.easeOutQuint,
                       builder: (context, value, child) {
-                        final scale = used ? (0.6 + 0.4 * value).clamp(0.0, 1.15) : 1.0;
+                        final scale = used ? (0.6 + 0.4 * value).clamp(0.0, 1.15).toDouble() : 1.0;
                         return Transform.scale(
                           scale: scale,
                           child: child,

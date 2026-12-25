@@ -659,6 +659,8 @@ const Map<String, String> frTranslations = <String, String>{
   'show_password': 'Afficher le mot de passe',
   'show_sites_description': 'Afficher ou masquer les raccourcis de sites uniquement sur la page d’accueil.',
   'show_sites_section': 'Afficher la section des sites',
+  'show_header_wallpaper': 'Afficher le fond de l’en-tête',
+  'show_header_wallpaper_description': 'Afficher ou masquer l’image d’arrière-plan en haut de l’accueil.',
   'show_video_file_names': 'Afficher le nom des vidéos',
   'shuffle_all': 'Lecture aléatoire',
   'sign_in': 'Se connecter',

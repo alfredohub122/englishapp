@@ -659,6 +659,8 @@ const Map<String, String> hiTranslations = <String, String>{
   'show_password': 'पासवर्ड दिखाएं',
   'show_sites_description': 'केवल होम पेज पर साइट शॉर्टकट दिखाएँ या छिपाएँ।',
   'show_sites_section': 'साइट अनुभाग दिखाएँ',
+  'show_header_wallpaper': 'हेडर वॉलपेपर दिखाएँ',
+  'show_header_wallpaper_description': 'होम के शीर्ष पर पृष्ठभूमि छवि दिखाएँ या छिपाएँ।',
   'show_video_file_names': 'वीडियो के नाम दिखाएँ',
   'shuffle_all': 'सभी को शफल करें',
   'sign_in': 'साइन इन करें',

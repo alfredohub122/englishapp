@@ -659,6 +659,8 @@ const Map<String, String> esTranslations = <String, String>{
   'show_password': 'Mostrar contraseña',
   'show_sites_description': 'Muestra u oculta los accesos directos de sitios solo en la página principal.',
   'show_sites_section': 'Mostrar sección de sitios',
+  'show_header_wallpaper': 'Mostrar fondo del encabezado',
+  'show_header_wallpaper_description': 'Mostrar u ocultar la imagen de fondo en la parte superior de Inicio.',
   'show_video_file_names': 'Mostrar nombres de vídeos',
   'shuffle_all': 'Reproducir aleatoriamente',
   'sign_in': 'Iniciar sesión',

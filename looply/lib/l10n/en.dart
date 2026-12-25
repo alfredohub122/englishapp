@@ -659,6 +659,8 @@ const Map<String, String> enTranslations = <String, String>{
   'show_password': 'Show password',
   'show_sites_description': 'Show or hide site shortcuts on the home page only.',
   'show_sites_section': 'Show sites section',
+  'show_header_wallpaper': 'Show header wallpaper',
+  'show_header_wallpaper_description': 'Show or hide the background image at the top of Home.',
   'show_video_file_names': 'Show video names',
   'shuffle_all': 'Shuffle all',
   'sign_in': 'Sign in',

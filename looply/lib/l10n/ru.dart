@@ -659,6 +659,8 @@ const Map<String, String> ruTranslations = <String, String>{
   'show_password': 'Показать пароль',
   'show_sites_description': 'Показывать или скрывать ярлыки сайтов только на главной странице.',
   'show_sites_section': 'Показывать раздел сайтов',
+  'show_header_wallpaper': 'Показывать обои заголовка',
+  'show_header_wallpaper_description': 'Показывать или скрывать фоновое изображение в верхней части главной страницы.',
   'show_video_file_names': 'Показывать названия видео',
   'shuffle_all': 'Перемешать всё',
   'sign_in': 'Войти',

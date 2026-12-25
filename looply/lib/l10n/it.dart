@@ -659,6 +659,8 @@ const Map<String, String> itTranslations = <String, String>{
   'show_password': 'Mostra password',
   'show_sites_description': 'Mostra o nascondi le scorciatoie dei siti solo nella pagina iniziale.',
   'show_sites_section': 'Mostra sezione siti',
+  'show_header_wallpaper': 'Mostra sfondo intestazione',
+  'show_header_wallpaper_description': 'Mostra o nascondi l’immagine di sfondo nella parte superiore di Home.',
   'show_video_file_names': 'Mostra i nomi dei video',
   'shuffle_all': 'Riproduzione casuale',
   'sign_in': 'Accedi',

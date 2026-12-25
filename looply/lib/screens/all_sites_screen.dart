@@ -122,7 +122,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   void _scrollCategoryRail() {
     if (!_categoryScroll.hasClients) return;
     final max = _categoryScroll.position.maxScrollExtent;
-    _categoryScroll.animateTo((_categoryScroll.offset + 150).clamp(0.0, max), duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+    _categoryScroll.animateTo((_categoryScroll.offset + 150).clamp(0.0, max).toDouble(), duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
   }
 
   String _faviconUrl(QuickSite site) {
@@ -178,9 +178,33 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
         forceMaterialTransparency: true,
         toolbarHeight: 62,
         automaticallyImplyLeading: false,
-        leading: AppBackButton(tooltip: appText('back', context), color: text, onPressed: () => Navigator.of(context).maybePop()),
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Material(
+            color: pillColor(context),
+            shape: const CircleBorder(),
+            child: IconButton(
+              tooltip: appText('close', context),
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: AppSvgIcon('close', size: 20, color: text),
+            ),
+          ),
+        ),
         title: Text(appText('all_sites', context)),
-        actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site', context), color: text, icon: AppMaterialIcon(AppIcons.pencilSimple, size: 22, color: text), onPressed: _openAddSiteModal))],
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Material(
+              color: pillColor(context),
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: appText('add_site', context),
+                onPressed: _openAddSiteModal,
+                icon: AppSvgIcon('plus', size: 22, color: text),
+              ),
+            ),
+          ),
+        ],
       ),
       body: FrostedAppBarBody(
             toolbarHeight: 62,
@@ -225,7 +249,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
                 sites: _groupedSites[category]!,
                 isPinned: _isPinned,
                 onPin: _pinSite,
-                onOpen: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
+                onOpen: (site) { if (site.url == 'browseit://ai') { Navigator.of(context).push<void>(BrowseItAiSlideRoute<void>(builder: (_) => const BrowseItAiScreen())); } else { openOrbitTab(context, site.url, title: site.name); } },
               );
             },
           ),

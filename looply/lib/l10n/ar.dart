@@ -659,6 +659,8 @@ const Map<String, String> arTranslations = <String, String>{
   'show_password': 'إظهار كلمة المرور',
   'show_sites_description': 'إظهار أو إخفاء اختصارات المواقع في الصفحة الرئيسية فقط.',
   'show_sites_section': 'إظهار قسم المواقع',
+  'show_header_wallpaper': 'إظهار خلفية الرأس',
+  'show_header_wallpaper_description': 'إظهار أو إخفاء صورة الخلفية أعلى الصفحة الرئيسية.',
   'show_video_file_names': 'إظهار أسماء الفيديوهات',
   'shuffle_all': 'خلط الكل',
   'sign_in': 'تسجيل الدخول',

@@ -659,6 +659,8 @@ const Map<String, String> jaTranslations = <String, String>{
   'show_password': 'パスワードを表示',
   'show_sites_description': 'ホーム画面だけでサイトのショートカットを表示・非表示にします。',
   'show_sites_section': 'サイトセクションを表示',
+  'show_header_wallpaper': 'ヘッダー壁紙を表示',
+  'show_header_wallpaper_description': 'ホーム上部の背景画像を表示または非表示にします。',
   'show_video_file_names': '動画名を表示',
   'shuffle_all': 'すべてをシャッフル',
   'sign_in': 'ログイン',

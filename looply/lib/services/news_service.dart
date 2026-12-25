@@ -331,7 +331,7 @@ class NewsService {
       final initialPage = await _fetchCommunityPosts();
       // A failed request is not authoritative. Keep the previous feed intact.
       if (initialPage == null) return false;
-      var page = initialPage;
+      _CommunityPageData page = initialPage;
 
       // Importações em lote podem ultrapassar uma página. Buscar várias páginas
       // sequencialmente no refresh evita deixar notícias do Worker escondidas

@@ -517,7 +517,7 @@ class _SiteUsageItemContent extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
-            value: fraction.clamp(0.0, 1.0),
+            value: fraction.clamp(0.0, 1.0).toDouble(),
             minHeight: 4,
             color: accent,
             backgroundColor: pillColor(context),

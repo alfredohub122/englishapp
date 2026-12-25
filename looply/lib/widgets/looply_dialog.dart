@@ -340,8 +340,8 @@ class LooplyFloatingModalFrame extends StatelessWidget {
       );
 }
 
-/// Keeps Android system-bar icon contrast aligned with Looply's active theme
-/// while a modal surface is displayed.
+/// Keeps Android system-bar icon contrast aligned with the active theme while
+/// preserving the transparent status-bar surface above the modal.
 class LooplyModalSystemBar extends StatefulWidget {
   const LooplyModalSystemBar({super.key, required this.child, this.navigationBarColor});
 
@@ -358,7 +358,7 @@ class _LooplyModalSystemBarState extends State<LooplyModalSystemBar> {
   SystemUiOverlayStyle _styleFor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-      statusBarColor: widget.navigationBarColor ?? popupSurfaceColor(context),
+      statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
@@ -371,8 +371,8 @@ class _LooplyModalSystemBarState extends State<LooplyModalSystemBar> {
   void _applySystemBarStyle() {
     final nextStyle = _styleFor(context);
     _systemBarStyle = nextStyle;
-    // The modal's painted surface can stop above Android's navigation inset.
-    // Apply the same color to the actual window as well as the Flutter region.
+    // Reapply the transparent status-bar style to the actual window as well
+    // as the Flutter region. The immersive navigation-bar mode is unchanged.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _systemBarStyle == nextStyle) {
         SystemChrome.setSystemUIOverlayStyle(nextStyle);

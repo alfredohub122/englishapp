@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models.dart';
+import '../theme.dart';
 
 /// Home shortcuts + weather card, matching the approved BrowseIt HTML layout.
 ///
@@ -78,6 +79,8 @@ class BrowseItSitesWeatherCard extends StatelessWidget {
     final padding = width * .036;
     final innerHeight = math.max(0.0, height - padding * 2).toDouble();
     final sectionGap = innerHeight * .07;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = lineColor(context).withOpacity(isDark ? .52 : .75);
 
     final entries = <_SiteShortcutData>[
       for (var i = 0; i < featuredSites.length && i < _siteKinds.length; i++)
@@ -89,22 +92,24 @@ class BrowseItSitesWeatherCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(outerRadius),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFFF7F8F9), Color(0xFFECEEF0)],
+          colors: isDark
+              ? const <Color>[Color(0xFF292C30), Color(0xFF1A1C1F)]
+              : const <Color>[Color(0xFFF7F8F9), Color(0xFFECEEF0)],
         ),
-        border: Border.all(color: const Color(0xEFFFFFFF), width: 1),
-        boxShadow: const <BoxShadow>[
+        border: Border.all(color: borderColor, width: .8),
+        boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Color(0x21162332),
-            blurRadius: 48,
-            offset: Offset(0, 20),
+            color: Colors.black.withOpacity(isDark ? .34 : .13),
+            blurRadius: 38,
+            offset: const Offset(0, 16),
           ),
           BoxShadow(
-            color: Color(0x12162332),
+            color: Colors.black.withOpacity(isDark ? .18 : .05),
             blurRadius: 12,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -463,6 +468,7 @@ class _ActionCapsuleState extends State<_ActionCapsule> {
         final screenWidth = MediaQuery.sizeOf(context).width;
         final iconSize = (screenWidth * .05).clamp(17.0, 23.0).toDouble();
         final labelSize = (screenWidth * .032).clamp(10.0, 14.0).toDouble();
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         return Semantics(
           button: true,
           label: widget.label,
@@ -481,15 +487,20 @@ class _ActionCapsuleState extends State<_ActionCapsule> {
                 height: double.infinity,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(9999),
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: <Color>[Color(0xFFD5DEE7), Color(0xFFC4D0DB)],
+                    colors: isDark
+                        ? const <Color>[Color(0xFF3A4047), Color(0xFF2A2F35)]
+                        : const <Color>[Color(0xFFD5DEE7), Color(0xFFC4D0DB)],
                   ),
-                  border: Border.all(color: const Color(0x80FFFFFF), width: 1),
+                  border: Border.all(
+                    color: lineColor(context).withOpacity(isDark ? .50 : .70),
+                    width: .8,
+                  ),
                   boxShadow: <BoxShadow>[
                     BoxShadow(
-                      color: const Color(0xFF4D6074).withOpacity(_pressed ? .06 : .10),
+                      color: Colors.black.withOpacity(isDark ? .24 : (_pressed ? .06 : .10)),
                       blurRadius: _pressed ? 8 : 18,
                       offset: Offset(0, _pressed ? 3 : 8),
                     ),
@@ -519,7 +530,7 @@ class _ActionCapsuleState extends State<_ActionCapsule> {
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: const Color(0xFF263747),
+                                    color: mainText(context),
                                     fontSize: labelSize,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: -.2,
@@ -572,20 +583,28 @@ class _WeatherPanel extends StatelessWidget {
         final captionSize = (screenWidth * .022).clamp(8.0, 10.0).toDouble();
         final symbolSize = (screenWidth * .08).clamp(29.0, 42.0).toDouble();
         final temperatureSize = (screenWidth * .07).clamp(22.0, 36.0).toDouble();
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final primaryText = mainText(context);
+        final secondaryText = mutedText(context);
         return Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: <Color>[Color(0xFFD5DEE7), Color(0xFFC4D0DB)],
+              colors: isDark
+                  ? const <Color>[Color(0xFF363C43), Color(0xFF24292F)]
+                  : const <Color>[Color(0xFFD5DEE7), Color(0xFFC4D0DB)],
             ),
-            border: Border.all(color: const Color(0x80FFFFFF), width: 1),
-            boxShadow: const <BoxShadow>[
+            border: Border.all(
+              color: lineColor(context).withOpacity(isDark ? .48 : .70),
+              width: .8,
+            ),
+            boxShadow: <BoxShadow>[
               BoxShadow(
-                color: Color(0x1A4D6074),
+                color: Colors.black.withOpacity(isDark ? .22 : .10),
                 blurRadius: 18,
-                offset: Offset(0, 8),
+                offset: const Offset(0, 8),
               ),
             ],
           ),
@@ -600,10 +619,10 @@ class _WeatherPanel extends StatelessWidget {
                   height: width * .70,
                   child: ImageFiltered(
                     imageFilter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-                    child: const DecoratedBox(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Color(0x47FFFFFF),
+                        color: Colors.white.withOpacity(isDark ? .08 : .28),
                       ),
                     ),
                   ),
@@ -627,7 +646,7 @@ class _WeatherPanel extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: const Color(0xFF263747),
+                                    color: primaryText,
                                     fontSize: titleSize,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -.25,
@@ -640,7 +659,7 @@ class _WeatherPanel extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: const Color(0xFF647789),
+                                    color: secondaryText,
                                     fontSize: captionSize,
                                     fontWeight: FontWeight.w600,
                                     height: 1.15,
@@ -659,7 +678,7 @@ class _WeatherPanel extends StatelessWidget {
                           Text(
                             '—°',
                             style: TextStyle(
-                              color: const Color(0xFF263747),
+                              color: primaryText,
                               fontSize: temperatureSize,
                               fontWeight: FontWeight.w800,
                               letterSpacing: -1.3,
@@ -672,7 +691,7 @@ class _WeatherPanel extends StatelessWidget {
                               textAlign: TextAlign.right,
                               maxLines: 2,
                               style: TextStyle(
-                                color: const Color(0xFF58758F),
+                                color: secondaryText.withOpacity(.95),
                                 fontSize: captionSize,
                                 fontWeight: FontWeight.w700,
                                 height: 1.2,
@@ -697,20 +716,23 @@ class _PanelHighlight extends StatelessWidget {
   const _PanelHighlight();
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
         decoration: BoxDecoration(
           gradient: RadialGradient(
             center: const Alignment(-.58, -.98),
             radius: 1.38,
             colors: <Color>[
-              Colors.white.withOpacity(.28),
-              Colors.white.withOpacity(.10),
+              Colors.white.withOpacity(dark ? .09 : .28),
+              Colors.white.withOpacity(dark ? .035 : .10),
               Colors.transparent,
             ],
             stops: const <double>[0, .42, 1],
           ),
         ),
       );
+  }
 }
 
 enum _ActionIcon { searchAi, downloads }

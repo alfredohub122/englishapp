@@ -382,7 +382,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
         icon: 'ai-models',
         color: const Color(0xFF397D99),
         onTap: () => Navigator.of(context).push<void>(
-          BrowseItAiOverlayRoute<void>(
+          BrowseItAiSlideRoute<void>(
             builder: (_) => const BrowseItAiScreen(),
           ),
         ),
@@ -511,6 +511,8 @@ class _ExploreSectionSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = mutedText(context);
     final text = mainText(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selectedSurface = isDark ? settingsCardColor(context) : Colors.white;
 
     // Seletor mais compacto, mantendo a animação e as duas áreas de toque.
     return SizedBox(
@@ -536,7 +538,7 @@ class _ExploreSectionSwitcher extends StatelessWidget {
                   height: 33,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: settingsCardColor(context),
+                      color: selectedSurface,
                       borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(

@@ -518,19 +518,21 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
       );
     }
 
-    slivers.add(
-      SliverToBoxAdapter(
-        child: Container(
-          color: surface,
-          padding: EdgeInsets.symmetric(horizontal: sidePadding),
-          child: Divider(
-            height: 1,
-            thickness: 1,
-            color: divider,
+    if (widget.showCategoryBar) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Container(
+            color: surface,
+            padding: EdgeInsets.symmetric(horizontal: sidePadding),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: divider,
+            ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
     if (count == 0) {
       slivers.add(
@@ -570,7 +572,7 @@ class NewsFeedSectionState extends State<NewsFeedSection> {
     } else {
       slivers.add(
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(sidePadding, 12, sidePadding, 24),
+          padding: EdgeInsets.fromLTRB(sidePadding, widget.showCategoryBar ? 12 : 2, sidePadding, 24),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
               (context, index) {

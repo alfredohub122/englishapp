@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../localization.dart';
 import '../services/browseit_notifications.dart';
 import '../theme.dart';
-import '../widgets/frosted_app_bar.dart';
-import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
-import '../widgets/m3_switch.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/looply_loader.dart';
+import '../widgets/m3_switch.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -23,6 +24,7 @@ class _NotificationSettingsScreenState
     'notification_downloads_title': 'browseit_notification_downloads',
     'notification_browser_title': 'browseit_notification_browser',
   };
+
   late Future<Map<String, bool>> _settings;
   bool? _permission;
 
@@ -35,7 +37,7 @@ class _NotificationSettingsScreenState
 
   Future<Map<String, bool>> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    return {
+    return <String, bool>{
       for (final entry in _keys.entries)
         entry.value: prefs.getBool(entry.value) ?? true,
     };
@@ -50,7 +52,8 @@ class _NotificationSettingsScreenState
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, enabled);
     final values = await _load();
-    if (mounted) setState(() => _settings = Future.value(values));
+    if (mounted) setState(() => _settings = Future<Map<String, bool>>.value(values));
+
     if (enabled && _permission != true) {
       final granted = await BrowseItNotifications.requestPermission();
       if (!granted) await BrowseItNotifications.openSettings();
@@ -103,7 +106,6 @@ class _NotificationSettingsScreenState
             }
 
             final values = snapshot.data!;
-
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
               children: [
@@ -117,10 +119,7 @@ class _NotificationSettingsScreenState
                     children: [
                       for (final entry in _keys.entries) ...[
                         if (entry.key != _keys.keys.first)
-                          Container(
-                            height: 3,
-                            color: pageBg(context),
-                          ),
+                          Container(height: 3, color: pageBg(context)),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 15,
@@ -203,8 +202,8 @@ class _NotificationSettingsScreenState
                               ),
                             ),
                             onPressed: () async {
-                              final granted = await BrowseItNotifications
-                                  .requestPermission();
+                              final granted =
+                                  await BrowseItNotifications.requestPermission();
                               if (!granted) {
                                 await BrowseItNotifications.openSettings();
                               }

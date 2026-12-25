@@ -659,6 +659,8 @@ const Map<String, String> zhTranslations = <String, String>{
   'show_password': '显示密码',
   'show_sites_description': '仅在主页显示或隐藏网站快捷方式。',
   'show_sites_section': '显示网站区域',
+  'show_header_wallpaper': '显示页眉壁纸',
+  'show_header_wallpaper_description': '显示或隐藏主页顶部的背景图片。',
   'show_video_file_names': '显示视频名称',
   'shuffle_all': '随机播放全部',
   'sign_in': '登录',

@@ -659,6 +659,8 @@ const Map<String, String> deTranslations = <String, String>{
   'show_password': 'Passwort anzeigen',
   'show_sites_description': 'Website-Verknüpfungen nur auf der Startseite ein- oder ausblenden.',
   'show_sites_section': 'Website-Bereich anzeigen',
+  'show_header_wallpaper': 'Header-Hintergrund anzeigen',
+  'show_header_wallpaper_description': 'Das Hintergrundbild oben auf der Startseite ein- oder ausblenden.',
   'show_video_file_names': 'Videonamen anzeigen',
   'shuffle_all': 'Alles mischen',
   'sign_in': 'Anmelden',

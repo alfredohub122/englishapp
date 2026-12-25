@@ -154,7 +154,7 @@ class _GamesScreenState extends State<GamesScreen> {
 
     final overlay = (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
         .copyWith(
-      statusBarColor: bg,
+      statusBarColor: Colors.transparent,
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       systemStatusBarContrastEnforced: false,

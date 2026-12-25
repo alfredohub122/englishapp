@@ -659,6 +659,8 @@ const Map<String, String> trTranslations = <String, String>{
   'show_password': 'Şifreyi göster',
   'show_sites_description': 'Site kısayollarını yalnızca ana sayfada gösterin veya gizleyin.',
   'show_sites_section': 'Site bölümünü göster',
+  'show_header_wallpaper': 'Başlık duvar kâğıdını göster',
+  'show_header_wallpaper_description': 'Ana sayfanın üst kısmındaki arka plan görselini göster veya gizle.',
   'show_video_file_names': 'Video adlarını göster',
   'shuffle_all': 'Tümünü karıştır',
   'sign_in': 'Giriş yap',

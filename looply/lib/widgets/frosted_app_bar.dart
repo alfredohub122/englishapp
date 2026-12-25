@@ -11,7 +11,7 @@ import '../theme.dart';
 class FrostedAppBarBackground extends StatelessWidget {
   const FrostedAppBarBackground({
     super.key,
-    this.blurSigma = 24,
+    this.blurSigma = 54,
   });
 
   final double blurSigma;
@@ -30,7 +30,7 @@ class FrostedAppBarBackground extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: background.withOpacity(dark ? .74 : .78),
+            color: background.withOpacity(dark ? .72 : .74),
             border: Border(
               bottom: BorderSide(
                 color: divider.withOpacity(dark ? .28 : .38),
@@ -45,12 +45,9 @@ class FrostedAppBarBackground extends StatelessWidget {
   }
 }
 
-/// Keeps the first body item below a transparent, overlaying app bar.
-///
-/// The body itself remains scrollable through this top spacer, allowing its
-/// content to move behind the blurred toolbar. Existing SafeArea widgets inside
-/// [child] have their top padding removed because this widget already accounts
-/// for the status-bar and toolbar heights.
+/// Reserves the same vertical space occupied by a standard primary AppBar.
+/// This keeps the original body starting position unchanged while the
+/// transparent AppBar paints its blurred material above the content.
 class FrostedAppBarBody extends StatelessWidget {
   const FrostedAppBarBody({
     super.key,

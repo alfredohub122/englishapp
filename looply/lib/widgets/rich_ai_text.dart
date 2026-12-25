@@ -998,7 +998,7 @@ class MathInline extends StatelessWidget {
 
   double _estimateFracWidth(String num, String den, double fontSize) {
     final longer = num.length > den.length ? num.length : den.length;
-    return (longer * fontSize * 0.56).clamp(fontSize * 0.9, fontSize * 6);
+    return (longer * fontSize * 0.56).clamp(fontSize * 0.9, fontSize * 6).toDouble();
   }
 }
 
