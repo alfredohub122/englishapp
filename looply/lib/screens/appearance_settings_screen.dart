@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../home_appearance_preferences.dart';
 import '../localization.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/m3_switch.dart';
 
@@ -11,10 +12,13 @@ class AppearanceSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    extendBodyBehindAppBar: true,
         backgroundColor: pageBg(context),
         appBar: AppBar(
+          flexibleSpace: const FrostedAppBarBackground(),
+          forceMaterialTransparency: true,
           toolbarHeight: 64,
-          backgroundColor: pageBg(context),
+          backgroundColor: Colors.transparent,
           foregroundColor: mainText(context),
           surfaceTintColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -26,7 +30,10 @@ class AppearanceSettingsScreen extends StatelessWidget {
           ),
           title: Text(appText('appearance', context), style: TextStyle(color: mainText(context), fontSize: 22, fontWeight: FontWeight.w500)),
         ),
-        body: ListView(
+        body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
             Padding(
@@ -83,6 +90,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
               ),
             ),
           ],
-        ),
+        )
+          ),
       );
 }

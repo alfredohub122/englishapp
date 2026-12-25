@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/media_library_service.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
@@ -102,7 +103,7 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark)
           .copyWith(
-        statusBarColor: pageBg(context),
+        statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
@@ -111,9 +112,12 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: pageBg(context),
         appBar: AppBar(
-          backgroundColor: pageBg(context),
+          flexibleSpace: const FrostedAppBarBackground(),
+          forceMaterialTransparency: true,
+          backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
@@ -123,7 +127,10 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
           ),
           title: Text('${appText('settings', context)} · ${widget.title.toLowerCase()}', style: TextStyle(color: text, fontSize: 20, fontWeight: FontWeight.w700)),
         ),
-        body: _loading
+        body: FrostedAppBarBody(
+            toolbarHeight: 56,
+            bottomHeight: 0,
+            child: _loading
             ? const Center(child: BrowseItLoader(size: 32, strokeWidth: 3))
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
@@ -170,7 +177,8 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
                     ),
                   ],
                 ],
-              ),
+              )
+          ),
       ),
     );
   }

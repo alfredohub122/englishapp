@@ -5,6 +5,7 @@ import '../shell/slide_up_push_route.dart';
 import '../localization.dart';
 import '../security/browser_security_service.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/m3_switch.dart';
 import 'blocked_sites_screen.dart';
@@ -75,18 +76,24 @@ class _SecurityScreenState extends State<SecurityScreen> {
     final text = mainText(context);
     final muted = mutedText(context);
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: bg,
       appBar: AppBar(
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         toolbarHeight: 64,
         automaticallyImplyLeading: false,
-        backgroundColor: bg,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: AppBackButton(tooltip: appText('back', context), color: text),
         title: Text(appText('security_title', context), maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
       ),
-      body: SafeArea(
+      body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: SafeArea(
         top: false,
         bottom: true,
         child: _checking
@@ -136,7 +143,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
                     ),
                   ],
                 ),
-      ),
+      )
+          ),
     );
   }
 }

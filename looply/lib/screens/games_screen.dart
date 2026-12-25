@@ -116,14 +116,16 @@ class _GamesScreenState extends State<GamesScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(
+            message,
+            style: TextStyle(
+              color: dark ? Colors.white : const Color(0xFF202124),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           behavior: SnackBarBehavior.floating,
           backgroundColor: dark ? const Color(0xFF303236) : const Color(0xFFF1F3F4),
-          contentTextStyle: TextStyle(
-            color: dark ? Colors.white : const Color(0xFF202124),
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),

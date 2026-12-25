@@ -9,6 +9,7 @@ import 'bookmarks_screen.dart';
 import 'downloads_screen.dart';
 import 'history_screen.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import 'language_screen.dart';
 import '../widgets/looply_dialog.dart';
@@ -44,7 +45,7 @@ class SettingsScreen extends StatelessWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
           .copyWith(
-        statusBarColor: bg,
+        statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
@@ -53,12 +54,15 @@ class SettingsScreen extends StatelessWidget {
         systemNavigationBarContrastEnforced: false,
               ),
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: bg,
         appBar: AppBar(
+          flexibleSpace: const FrostedAppBarBackground(),
+          forceMaterialTransparency: true,
           toolbarHeight: 64,
           automaticallyImplyLeading: false,
           leadingWidth: 56,
-          backgroundColor: bg,
+          backgroundColor: Colors.transparent,
           foregroundColor: text,
           surfaceTintColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -76,7 +80,10 @@ class SettingsScreen extends StatelessWidget {
             style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600),
           ),
         ),
-        body: SafeArea(
+        body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: SafeArea(
           top: false,
           bottom: true,
           child: ListView(
@@ -348,7 +355,8 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        ),
+        )
+          ),
       ),
     );
   }

@@ -63,30 +63,33 @@ class _RecentTabPreviewsCardState extends State<RecentTabPreviewsCard> {
           final tabs = visible.take(10).toList(growable: false);
           widget.previewKeys.removeWhere((id, _) => !tabs.any((tab) => tab.id == id));
 
-          final titleHeight = widget.compact ? 28.0 : 30.0;
+          final titleHeight = widget.compact ? 0.0 : 30.0;
           final outerPadding = widget.compact ? 9.0 : 13.0;
           final previewHeight = widget.height == null
               ? (widget.compact ? 108.0 : 122.0)
-              : (widget.height! - titleHeight - outerPadding * 2).clamp(72.0, 360.0).toDouble();
+              : (widget.height! - titleHeight - outerPadding * 2)
+                  .clamp(72.0, 360.0)
+                  .toDouble();
 
           return SizedBox(
             height: widget.height,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Padding(
-                  padding: EdgeInsets.fromLTRB(5, 1, 5, widget.compact ? 7 : 9),
-                  child: Text(
-                    appText('recent', context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: mainText(context),
-                      fontSize: widget.compact ? 14.5 : 16,
-                      fontWeight: FontWeight.w700,
+                if (!widget.compact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(5, 1, 5, 9),
+                    child: Text(
+                      appText('recent', context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: mainText(context),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
                 Container(
                   padding: EdgeInsets.all(outerPadding),
                   decoration: BoxDecoration(

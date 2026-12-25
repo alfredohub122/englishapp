@@ -12,6 +12,7 @@ import '../localization.dart';
 import '../models.dart';
 import '../shell/browser_navigation.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/material_symbols.dart';
 
 /// Lista os domínios visitados com a mesma estrutura visual do Histórico.
@@ -108,8 +109,8 @@ class _SiteUsageDetailScreenState extends State<SiteUsageDetailScreen> {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: dark
-            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
         child: Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -264,13 +265,15 @@ class _SiteUsageSliverAppBar extends StatelessWidget {
     final text = mainText(context);
 
     return SliverAppBar(
+      flexibleSpace: const FrostedAppBarBackground(),
+      forceMaterialTransparency: true,
       pinned: true,
       floating: false,
       snap: false,
       primary: true,
       toolbarHeight: 64,
       titleSpacing: NavigationToolbar.kMiddleSpacing,
-      backgroundColor: bg,
+      backgroundColor: Colors.transparent,
       foregroundColor: text,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,

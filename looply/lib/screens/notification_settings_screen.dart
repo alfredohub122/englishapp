@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/browseit_notifications.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/m3_switch.dart';
@@ -58,13 +59,20 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     final permissionButtonFg = isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF5F5F5);
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: pageBg(context),
       appBar: AppBar(
-        backgroundColor: pageBg(context), surfaceTintColor: Colors.transparent, elevation: 0,
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
+        backgroundColor: Colors.transparent, surfaceTintColor: Colors.transparent, elevation: 0,
         leading: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: AppSvgIcon('back', color: mainText(context))),
         title: Text(appText('notifications', context), style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
       ),
-      body: FutureBuilder<Map<String, bool>>(
+      body: FrostedAppBarBody(
+            toolbarHeight: 56,
+            bottomHeight: 0,
+            child: FutureBuilder<Map<String
+          ), bool>>(
         future: _settings,
         builder: (context, snapshot) {
           if (!snapshot.hasData) return const Center(child: BrowseItLoader(size: 32, strokeWidth: 3));

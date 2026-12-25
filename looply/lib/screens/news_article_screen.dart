@@ -12,6 +12,7 @@ import '../browser_library.dart';
 import '../cloud_sync.dart';
 import '../shell/browser_navigation.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/looply_loader.dart';
@@ -476,7 +477,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final systemOverlay = (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-      statusBarColor: bg,
+      statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
@@ -488,13 +489,16 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemOverlay,
       child: Scaffold(
+        extendBodyBehindAppBar: true,
       backgroundColor: bg,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         toolbarHeight: 62,
         automaticallyImplyLeading: false,
         primary: true,
-        backgroundColor: bg,
+        backgroundColor: Colors.transparent,
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -513,7 +517,10 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
           child: Divider(height: 1, thickness: .7, color: divider.withOpacity(.55)),
         ),
       ),
-      body: LayoutBuilder(
+      body: FrostedAppBarBody(
+            toolbarHeight: 62,
+            bottomHeight: 1,
+            child: LayoutBuilder(
         builder: (_, constraints) {
           final contentWidth = constraints.maxWidth.clamp(0.0, 720.0).toDouble();
           return Stack(
@@ -687,7 +694,8 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
             ],
           );
         },
-      ),
+      )
+          ),
       ),
     );
   }

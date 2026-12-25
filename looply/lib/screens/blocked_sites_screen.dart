@@ -5,6 +5,7 @@ import '../widgets/app_svg_icon.dart';
 import '../localization.dart';
 import '../security/browser_security_service.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/material_symbols.dart';
 import 'activity_screen.dart' show SiteFaviconAvatar;
@@ -257,11 +258,14 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
     final filtered = _filteredSites;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: bg,
       appBar: AppBar(
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         toolbarHeight: 64,
         automaticallyImplyLeading: false,
-        backgroundColor: bg,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -283,7 +287,10 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
         onPressed: _addSite,
         child: const AppMaterialIcon(AppIcons.plus, size: 24, color: Colors.white),
       ),
-      body: SafeArea(
+      body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: SafeArea(
         top: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,7 +345,8 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
             ),
           ],
         ),
-      ),
+      )
+          ),
     );
   }
 }

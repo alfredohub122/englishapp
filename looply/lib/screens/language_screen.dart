@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart' show M3ERadio,
 
 import '../localization.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/material_symbols.dart';
 
 class LanguageScreen extends StatelessWidget {
@@ -13,8 +14,11 @@ class LanguageScreen extends StatelessWidget {
     final text = mainText(context);
     final muted = mutedText(context);
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: pageBg(context),
       appBar: AppBar(
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         leading: Padding(
           padding: const EdgeInsets.only(left: 4),
           child: AppBackButton(
@@ -23,10 +27,13 @@ class LanguageScreen extends StatelessWidget {
           ),
         ),
         title: Text(appText('select_language', context)),
-        backgroundColor: pageBg(context),
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
       ),
-      body: ValueListenableBuilder<AppLanguage>(
+      body: FrostedAppBarBody(
+            toolbarHeight: 56,
+            bottomHeight: 0,
+            child: ValueListenableBuilder<AppLanguage>(
         valueListenable: appLanguageController,
         builder: (context, selected, _) => ListView(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
@@ -71,7 +78,8 @@ class LanguageScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      )
+          ),
     );
   }
 }

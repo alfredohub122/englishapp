@@ -11,6 +11,7 @@ import '../localization.dart';
 import '../models.dart';
 import '../browser_library.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../shell/browser_navigation.dart';
 import 'history_screen.dart';
 import 'site_usage_detail_screen.dart';
@@ -98,7 +99,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark
           ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: bg,
+              statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.light,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.light,
@@ -106,7 +107,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
               systemNavigationBarContrastEnforced: false,
                           )
           : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: bg,
+              statusBarColor: Colors.transparent,
               statusBarIconBrightness: Brightness.dark,
               systemNavigationBarColor: Colors.transparent,
               systemNavigationBarIconBrightness: Brightness.dark,
@@ -114,8 +115,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
               systemNavigationBarContrastEnforced: false,
                           ),
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: bg,
         appBar: AppBar(
+          flexibleSpace: const FrostedAppBarBackground(),
+          forceMaterialTransparency: true,
           toolbarHeight: 64,
           automaticallyImplyLeading: false,
           leading: IconButton(
@@ -123,7 +127,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             onPressed: () => Navigator.of(context).maybePop(),
             icon: AppMaterialIcon(AppIcons.arrowLeft, color: text, size: 24),
           ),
-          backgroundColor: bg,
+          backgroundColor: Colors.transparent,
           foregroundColor: text,
           surfaceTintColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -133,7 +137,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
           title: Text(appText('activity', context),
               style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600)),
         ),
-        body: SafeArea(
+        body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: SafeArea(
           top: false,
           bottom: true,
           child: !hasActivity
@@ -197,7 +204,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
               }),
           ],
         ),
-        ),
+        )
+          ),
       ),
     );
   }

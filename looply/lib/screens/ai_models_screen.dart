@@ -8,6 +8,7 @@ import '../widgets/browseit_snackbar.dart';
 import '../services/local_ai_models_service.dart';
 import '../services/browseit_notifications.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/brand_svg_icon.dart';
@@ -260,7 +261,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: bg,
+        statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -268,12 +269,15 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: bg,
         appBar: AppBar(
+          flexibleSpace: const FrostedAppBarBackground(),
+          forceMaterialTransparency: true,
           toolbarHeight: 64,
           automaticallyImplyLeading: false,
           leadingWidth: 56,
-          backgroundColor: bg,
+          backgroundColor: Colors.transparent,
           foregroundColor: text,
           surfaceTintColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -291,7 +295,10 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
             style: TextStyle(color: text, fontSize: 22, fontWeight: FontWeight.w600),
           ),
         ),
-        body: SafeArea(
+        body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: SafeArea(
           top: false,
           bottom: true,
           child: RefreshIndicator.adaptive(
@@ -320,7 +327,8 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
                     ],
                   ),
           ),
-        ),
+        )
+          ),
       ),
     );
   }

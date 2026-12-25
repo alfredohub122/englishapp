@@ -7,6 +7,7 @@ import '../widgets/browseit_snackbar.dart';
 import '../models.dart';
 import '../services/catalog_api.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_popup.dart';
 import '../widgets/looply_loader.dart';
@@ -133,9 +134,12 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
     final coverUrl = BrowseItCatalogApi.instance.resolveRemote(game.cover.isNotEmpty ? game.cover : game.icon);
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: bg,
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
+        backgroundColor: Colors.transparent,
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -156,7 +160,10 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
           const SizedBox(width: 6),
         ],
       ),
-      body: SafeArea(top: false, bottom: true, child: CustomScrollView(
+      body: FrostedAppBarBody(
+            toolbarHeight: 56,
+            bottomHeight: 0,
+            child: SafeArea(top: false, bottom: true, child: CustomScrollView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         slivers: [
           SliverPadding(
@@ -272,7 +279,8 @@ class _GameDetailScreenState extends State<GameDetailScreen> {
             ),
           ),
         ],
-      )),
+      ))
+          ),
     );
   }
 }

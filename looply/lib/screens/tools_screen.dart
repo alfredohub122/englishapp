@@ -47,16 +47,16 @@ class _ToolsScreenState extends State<ToolsScreen> {
   _ExploreSection _section = _ExploreSection.files;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_loadMusic());
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_loadMusic());
   }
 
   Future<void> _loadMusic() async {
@@ -67,17 +67,25 @@ class _ToolsScreenState extends State<ToolsScreen> {
       final ordered = items.toList();
 
       final activeTrack = MediaLibraryService.currentTrack.value;
-      if (activeTrack != null && !ordered.any((item) => item.id == activeTrack.id)) {
+      if (activeTrack != null &&
+          !ordered.any((item) => item.id == activeTrack.id)) {
         ordered.insert(0, activeTrack);
       }
 
       final savedMatches = savedId == null
           ? <MediaFileEntry>[]
-          : ordered.where((item) => item.id == savedId).toList(growable: false);
-      MediaFileEntry? savedTrack = savedMatches.isEmpty ? null : savedMatches.first;
+          : ordered
+              .where((item) => item.id == savedId)
+              .toList(growable: false);
+      MediaFileEntry? savedTrack =
+          savedMatches.isEmpty ? null : savedMatches.first;
 
       if (savedId != null && savedTrack == null) {
-        final match = await MediaLibraryService.query('audio', id: savedId, limit: 1);
+        final match = await MediaLibraryService.query(
+          'audio',
+          id: savedId,
+          limit: 1,
+        );
         if (match.isNotEmpty) {
           savedTrack = match.first;
           ordered.insert(0, savedTrack);
@@ -90,8 +98,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
         return b.dateAdded.compareTo(a.dateAdded);
       });
 
-      final recent = savedTrack ?? activeTrack ?? (ordered.isEmpty ? null : ordered.first);
-      if (savedId != null && activeTrack == null && recent != null && recent.id == savedId) {
+      final recent = savedTrack ??
+          activeTrack ??
+          (ordered.isEmpty ? null : ordered.first);
+
+      if (savedId != null &&
+          activeTrack == null &&
+          recent != null &&
+          recent.id == savedId) {
         await MediaLibraryService.restore(recent, queue: ordered);
       }
 
@@ -159,7 +173,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 active: widget.isActive,
                 index: 0,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(19, 14, 15, 8),
+                  // Igual ao cabeçalho da tela de Perfil.
+                  padding: const EdgeInsets.fromLTRB(18, 18, 15, 8),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     transitionBuilder: (child, animation) => FadeTransition(
@@ -177,7 +192,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
                             controller: _searchController,
                             focusNode: _searchFocusNode,
                             hintText: appText('search_in_explore', context),
-                            onChanged: (value) => setState(() => _query = value),
+                            onChanged: (value) =>
+                                setState(() => _query = value),
                             onBack: _closeSearch,
                           )
                         : Row(
@@ -189,7 +205,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                                   style: TextStyle(
                                     color: text,
                                     fontSize: 29,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
                                     letterSpacing: -.5,
                                   ),
                                 ),
@@ -198,7 +214,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
                                 onTap: _openSearch,
                                 child: Padding(
                                   padding: const EdgeInsets.all(8),
-                                  child: AppSvgIcon('search', color: text, size: 23),
+                                  child: AppSvgIcon(
+                                    'search',
+                                    color: text,
+                                    size: 23,
+                                  ),
                                 ),
                               ),
                             ],
@@ -210,7 +230,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 active: widget.isActive,
                 index: 1,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 3, 18, 5),
+                  padding: const EdgeInsets.fromLTRB(18, 2, 18, 4),
                   child: _ExploreSectionSwitcher(
                     selected: _section,
                     onChanged: (value) => setState(() => _section = value),
@@ -252,10 +272,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Widget _recentAndMusicRow(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final gap = 10.0;
+        const gap = 10.0;
         final available = constraints.maxWidth - gap;
-        final musicWidth = (available * .52).clamp(135.0, 250.0).toDouble();
+        final musicWidth =
+            (available * .52).clamp(135.0, 250.0).toDouble();
         final recentWidth = available - musicWidth;
+
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -268,7 +290,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 height: musicWidth,
               ),
             ),
-            SizedBox(width: gap),
+            const SizedBox(width: gap),
             SizedBox(
               width: musicWidth,
               height: musicWidth,
@@ -277,7 +299,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 queue: _music,
                 loading: _loadingMusic,
                 onOpenLibrary: () => _open(
-                  MediaLibraryScreen(kind: 'audio', title: appText('library', context)),
+                  MediaLibraryScreen(
+                    kind: 'audio',
+                    title: appText('library', context),
+                  ),
                 ),
               ),
             ),
@@ -305,24 +330,42 @@ class _ToolsScreenState extends State<ToolsScreen> {
         title: appText('gallery', context),
         icon: 'photo',
         color: const Color(0xFF3F8572),
-        onTap: () => _open(MediaLibraryScreen(kind: 'image', title: appText('gallery', context))),
+        onTap: () => _open(
+          MediaLibraryScreen(
+            kind: 'image',
+            title: appText('gallery', context),
+          ),
+        ),
       ),
       _ToolShortcutData(
         title: appText('music', context),
         icon: 'music',
         color: const Color(0xFFB2586F),
-        onTap: () => _open(MediaLibraryScreen(kind: 'audio', title: appText('library', context))),
+        onTap: () => _open(
+          MediaLibraryScreen(
+            kind: 'audio',
+            title: appText('library', context),
+          ),
+        ),
       ),
       _ToolShortcutData(
         title: appText('videos', context),
         icon: 'video',
         color: const Color(0xFF7C6392),
-        onTap: () => _open(MediaLibraryScreen(kind: 'video', title: appText('videos', context))),
+        onTap: () => _open(
+          MediaLibraryScreen(
+            kind: 'video',
+            title: appText('videos', context),
+          ),
+        ),
       ),
     ];
+
     final visible = allShortcuts
-        .where((item) => query.isEmpty || item.title.toLowerCase().contains(query))
+        .where((item) =>
+            query.isEmpty || item.title.toLowerCase().contains(query))
         .toList(growable: false);
+
     if (visible.isEmpty) return const SizedBox.shrink();
 
     return _sectionCard(
@@ -339,7 +382,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
         icon: 'ai-models',
         color: const Color(0xFF397D99),
         onTap: () => Navigator.of(context).push<void>(
-          BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen()),
+          BrowseItAiOverlayRoute<void>(
+            builder: (_) => const BrowseItAiScreen(),
+          ),
         ),
       ),
       _ToolShortcutData(
@@ -361,9 +406,12 @@ class _ToolsScreenState extends State<ToolsScreen> {
         onTap: () => _open(const StopwatchScreen()),
       ),
     ];
+
     final visible = allShortcuts
-        .where((item) => query.isEmpty || item.title.toLowerCase().contains(query))
+        .where((item) =>
+            query.isEmpty || item.title.toLowerCase().contains(query))
         .toList(growable: false);
+
     if (visible.isEmpty) return const SizedBox.shrink();
 
     return _sectionCard(
@@ -383,7 +431,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
         mainAxisExtent: 80,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        children: [for (final shortcut in shortcuts) _FileToolTile(data: shortcut)],
+        children: [
+          for (final shortcut in shortcuts)
+            _FileToolTile(data: shortcut),
+        ],
       ),
     );
   }
@@ -397,6 +448,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }) {
     final text = mainText(context);
     final muted = mutedText(context);
+
     return Container(
       decoration: BoxDecoration(
         color: settingsCardColor(context),
@@ -411,7 +463,11 @@ class _ToolsScreenState extends State<ToolsScreen> {
                 Expanded(
                   child: Text(
                     title,
-                    style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 if (trailing != null)
@@ -419,9 +475,16 @@ class _ToolsScreenState extends State<ToolsScreen> {
                     onTap: onTrailing,
                     child: Row(
                       children: [
-                        Text(trailing, style: TextStyle(color: muted, fontSize: 12)),
+                        Text(
+                          trailing,
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
                         const SizedBox(width: 3),
-                        AppSvgIcon('chevron-right', color: muted, size: 17),
+                        AppSvgIcon(
+                          'chevron-right',
+                          color: muted,
+                          size: 17,
+                        ),
                       ],
                     ),
                   ),
@@ -436,7 +499,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
 }
 
 class _ExploreSectionSwitcher extends StatelessWidget {
-  const _ExploreSectionSwitcher({required this.selected, required this.onChanged});
+  const _ExploreSectionSwitcher({
+    required this.selected,
+    required this.onChanged,
+  });
 
   final _ExploreSection selected;
   final ValueChanged<_ExploreSection> onChanged;
@@ -445,14 +511,16 @@ class _ExploreSectionSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = mutedText(context);
     final text = mainText(context);
+
+    // Seletor mais compacto, mantendo a animação e as duas áreas de toque.
     return SizedBox(
-      width: 200,
-      height: 44,
+      width: 176,
+      height: 39,
       child: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: pillColor(context),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(13),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) => Stack(
@@ -465,15 +533,19 @@ class _ExploreSectionSwitcher extends StatelessWidget {
                 curve: const Cubic(0.22, 0.8, 0.25, 1),
                 child: SizedBox(
                   width: constraints.maxWidth / 2,
-                  height: 36,
+                  height: 33,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: settingsCardColor(context),
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(Theme.of(context).brightness == Brightness.dark ? .12 : .055),
-                          blurRadius: 8,
+                          color: Colors.black.withOpacity(
+                            Theme.of(context).brightness == Brightness.dark
+                                ? .12
+                                : .055,
+                          ),
+                          blurRadius: 7,
                           offset: const Offset(0, 2),
                         ),
                       ],
@@ -537,10 +609,15 @@ class _ExploreTabLabel extends StatelessWidget {
               curve: Curves.easeOut,
               style: TextStyle(
                 color: selected ? selectedColor : mutedColor,
-                fontSize: 13.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                fontSize: 12.5,
+                fontWeight:
+                    selected ? FontWeight.w700 : FontWeight.w500,
               ),
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ),
@@ -561,7 +638,8 @@ class _ExploreMusicPlayerCard extends StatefulWidget {
   final VoidCallback onOpenLibrary;
 
   @override
-  State<_ExploreMusicPlayerCard> createState() => _ExploreMusicPlayerCardState();
+  State<_ExploreMusicPlayerCard> createState() =>
+      _ExploreMusicPlayerCardState();
 }
 
 class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
@@ -575,7 +653,10 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
   void initState() {
     super.initState();
     MediaLibraryService.currentTrack.addListener(_handleTrackChanged);
-    _positionTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _refreshPosition());
+    _positionTimer = Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => _refreshPosition(),
+    );
     unawaited(_refreshPosition(force: true));
   }
 
@@ -598,7 +679,8 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
 
   void _handleTrackChanged() {
     if (!mounted) return;
-    final track = MediaLibraryService.currentTrack.value ?? widget.fallbackTrack;
+    final track =
+        MediaLibraryService.currentTrack.value ?? widget.fallbackTrack;
     setState(() {
       _position = 0;
       _duration = track?.duration ?? 0;
@@ -607,14 +689,21 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
   }
 
   Future<void> _refreshPosition({bool force = false}) async {
-    if (_refreshing || (MediaLibraryService.currentTrack.value == null && widget.fallbackTrack == null)) return;
+    if (_refreshing ||
+        (MediaLibraryService.currentTrack.value == null &&
+            widget.fallbackTrack == null)) {
+      return;
+    }
     if (!force && !MediaLibraryService.isPlaying.value) return;
+
     _refreshing = true;
     try {
       final state = await MediaLibraryService.state();
       if (!mounted || _dragging) return;
       final nextPosition = state['position'] ?? 0;
-      final nextDuration = state['duration'] ?? widget.fallbackTrack?.duration ?? 0;
+      final nextDuration =
+          state['duration'] ?? widget.fallbackTrack?.duration ?? 0;
+
       if (nextPosition != _position || nextDuration != _duration) {
         setState(() {
           _position = nextPosition;
@@ -633,11 +722,17 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
       widget.onOpenLibrary();
       return;
     }
+
     try {
       final active = MediaLibraryService.currentTrack.value;
       if (active == null || active.id != track.id) {
         await MediaLibraryService.play(track, queue: widget.queue);
-        if (mounted) setState(() { _position = 0; _duration = track.duration; });
+        if (mounted) {
+          setState(() {
+            _position = 0;
+            _duration = track.duration;
+          });
+        }
       } else if (MediaLibraryService.isPlaying.value) {
         await MediaLibraryService.pause();
       } else {
@@ -647,19 +742,30 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
       if (!mounted) return;
       showBrowseItSnackbar(
         context,
-        flutter_material.SnackBar(content: Text(appText('playback_failed', context).replaceAll('{error}', '').trim())),
+        flutter_material.SnackBar(
+          content: Text(
+            appText('playback_failed', context)
+                .replaceAll('{error}', '')
+                .trim(),
+          ),
+        ),
       );
     }
   }
 
   Future<void> _skipTrack(MediaFileEntry? current, int direction) async {
     if (widget.queue.isEmpty) return;
+
     final id = current?.id;
-    final index = id == null ? -1 : widget.queue.indexWhere((item) => item.id == id);
+    final index = id == null
+        ? -1
+        : widget.queue.indexWhere((item) => item.id == id);
     final nextIndex = index < 0
         ? (direction > 0 ? 0 : widget.queue.length - 1)
-        : (index + direction + widget.queue.length) % widget.queue.length;
+        : (index + direction + widget.queue.length) %
+            widget.queue.length;
     final nextTrack = widget.queue[nextIndex];
+
     try {
       await MediaLibraryService.play(nextTrack, queue: widget.queue);
       if (!mounted) return;
@@ -670,11 +776,15 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
     } catch (_) {}
   }
 
-  Future<void> _openFullPlayer(BuildContext context, MediaFileEntry? track) async {
+  Future<void> _openFullPlayer(
+    BuildContext context,
+    MediaFileEntry? track,
+  ) async {
     if (track == null) {
       widget.onOpenLibrary();
       return;
     }
+
     try {
       if (MediaLibraryService.currentTrack.value?.id != track.id) {
         await MediaLibraryService.play(track, queue: widget.queue);
@@ -693,9 +803,16 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
     if (artwork == null || artwork.isEmpty) {
       return const ColoredBox(
         color: Color(0xFF20332F),
-        child: Center(child: AppSvgIcon('music', color: Colors.white70, size: 50)),
+        child: Center(
+          child: AppSvgIcon(
+            'music',
+            color: Colors.white70,
+            size: 50,
+          ),
+        ),
       );
     }
+
     return ImageFiltered(
       imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
       child: Transform.scale(
@@ -705,7 +822,8 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
           fit: BoxFit.cover,
           gaplessPlayback: true,
           filterQuality: FilterQuality.medium,
-          errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF20332F)),
+          errorBuilder: (_, __, ___) =>
+              const ColoredBox(color: Color(0xFF20332F)),
         ),
       ),
     );
@@ -717,13 +835,20 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
       valueListenable: MediaLibraryService.currentTrack,
       builder: (context, activeTrack, _) {
         final track = activeTrack ?? widget.fallbackTrack;
+
         return ValueListenableBuilder<bool>(
           valueListenable: MediaLibraryService.isPlaying,
           builder: (context, playing, _) {
-            final duration = _duration > 0 ? _duration : (track?.duration ?? 0);
+            final duration =
+                _duration > 0 ? _duration : (track?.duration ?? 0);
             final maxValue = duration > 0 ? duration.toDouble() : 1.0;
-            final value = _position.clamp(0, duration > 0 ? duration : 0).toDouble();
-            final title = track?.title ?? (widget.loading ? appText('loading', context) : appText('no_music_found', context));
+            final value = _position
+                .clamp(0, duration > 0 ? duration : 0)
+                .toDouble();
+            final title = track?.title ??
+                (widget.loading
+                    ? appText('loading', context)
+                    : appText('no_music_found', context));
             final artist = track?.artist ?? appText('music', context);
 
             return ClipRRect(
@@ -766,7 +891,13 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
                                   fontSize: 12.5,
                                   height: 1.22,
                                   fontWeight: FontWeight.w700,
-                                  shadows: [Shadow(color: Colors.black54, blurRadius: 7, offset: Offset(0, 2))],
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 7,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: 3),
@@ -774,7 +905,10 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
                                 artist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 10.5,
+                                ),
                               ),
                             ],
                           ),
@@ -786,7 +920,8 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
                             _PlayerControl(
                               icon: 'previous',
                               size: 23,
-                              enabled: track != null && widget.queue.isNotEmpty,
+                              enabled: track != null &&
+                                  widget.queue.isNotEmpty,
                               onTap: () => _skipTrack(track, -1),
                             ),
                             const SizedBox(width: 15),
@@ -800,7 +935,8 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
                             _PlayerControl(
                               icon: 'next',
                               size: 23,
-                              enabled: track != null && widget.queue.isNotEmpty,
+                              enabled: track != null &&
+                                  widget.queue.isNotEmpty,
                               onTap: () => _skipTrack(track, 1),
                             ),
                           ],
@@ -814,21 +950,42 @@ class _ExploreMusicPlayerCardState extends State<_ExploreMusicPlayerCard> {
                               activeTrackColor: Colors.white,
                               inactiveTrackColor: Colors.white38,
                               thumbColor: Colors.white,
-                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
-                              trackShape: const RoundedRectSliderTrackShape(),
+                              thumbShape:
+                                  const RoundSliderThumbShape(
+                                enabledThumbRadius: 4.5,
+                              ),
+                              overlayShape:
+                                  const RoundSliderOverlayShape(
+                                overlayRadius: 8,
+                              ),
+                              trackShape:
+                                  const RoundedRectSliderTrackShape(),
                             ),
                             child: Slider(
                               value: value.clamp(0.0, maxValue).toDouble(),
                               min: 0,
                               max: maxValue,
-                              onChangeStart: track == null ? null : (_) => setState(() => _dragging = true),
-                              onChanged: track == null ? null : (next) => setState(() => _position = next.round()),
+                              onChangeStart: track == null
+                                  ? null
+                                  : (_) => setState(() {
+                                        _dragging = true;
+                                      }),
+                              onChanged: track == null
+                                  ? null
+                                  : (next) => setState(() {
+                                        _position = next.round();
+                                      }),
                               onChangeEnd: track == null
                                   ? null
                                   : (next) {
-                                      setState(() => _dragging = false);
-                                      unawaited(MediaLibraryService.seekTo(next.round()));
+                                      setState(() {
+                                        _dragging = false;
+                                      });
+                                      unawaited(
+                                        MediaLibraryService.seekTo(
+                                          next.round(),
+                                        ),
+                                      );
                                     },
                             ),
                           ),
@@ -870,7 +1027,11 @@ class _PlayerControl extends StatelessWidget {
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 150),
               opacity: enabled ? 1 : .35,
-              child: AppSvgIcon(icon, size: size, color: Colors.white),
+              child: AppSvgIcon(
+                icon,
+                size: size,
+                color: Colors.white,
+              ),
             ),
           ),
         ),
@@ -894,6 +1055,7 @@ class _ToolShortcutData {
 /// Atalho circular em grelha de quatro colunas, no formato de ícone de aplicação.
 class _FileToolTile extends StatelessWidget {
   const _FileToolTile({required this.data});
+
   final _ToolShortcutData data;
 
   @override
@@ -908,9 +1070,16 @@ class _FileToolTile extends StatelessWidget {
               Container(
                 width: 50,
                 height: 50,
-                decoration: BoxDecoration(color: data.color, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: data.color,
+                  shape: BoxShape.circle,
+                ),
                 alignment: Alignment.center,
-                child: AppSvgIcon(data.icon, size: 23, color: Colors.white),
+                child: AppSvgIcon(
+                  data.icon,
+                  size: 23,
+                  color: Colors.white,
+                ),
               ),
               const SizedBox(height: 5),
               Expanded(

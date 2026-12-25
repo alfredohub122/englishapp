@@ -9,6 +9,7 @@ import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../shell/browser_navigation.dart';
 import 'browseit_ai_screen.dart';
 import '../shell/slide_up_push_route.dart';
@@ -169,15 +170,22 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   Widget build(BuildContext context) {
     final text = mainText(context);
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: pageBg(context),
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         toolbarHeight: 62,
         automaticallyImplyLeading: false,
         leading: AppBackButton(tooltip: appText('back', context), color: text, onPressed: () => Navigator.of(context).maybePop()),
         title: Text(appText('all_sites', context)),
         actions: [Padding(padding: const EdgeInsets.only(right: 8), child: IconButton(tooltip: appText('add_site', context), color: text, icon: AppMaterialIcon(AppIcons.pencilSimple, size: 22, color: text), onPressed: _openAddSiteModal))],
       ),
-      body: Column(children: [
+      body: FrostedAppBarBody(
+            toolbarHeight: 62,
+            bottomHeight: 0,
+            child: Column(children: [
         SizedBox(
           height: 54,
           child: Stack(children: [
@@ -222,7 +230,8 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
             },
           ),
         ),
-      ]),
+      ])
+          ),
     );
   }
 }

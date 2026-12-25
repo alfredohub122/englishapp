@@ -6,6 +6,7 @@ import '../widgets/browseit_snackbar.dart';
 import '../auth_service.dart';
 import '../localization.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/material_symbols.dart';
 import '../widgets/looply_loader.dart';
 
@@ -180,11 +181,14 @@ class _AuthScreenState extends State<AuthScreen> {
     final googleBusy = _busy == _AuthBusy.google;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: pageBg(context),
       appBar: AppBar(
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         toolbarHeight: 62,
         automaticallyImplyLeading: false,
-        backgroundColor: pageBg(context),
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 0,
@@ -219,7 +223,10 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ),
       ),
-      body: SafeArea(
+      body: FrostedAppBarBody(
+            toolbarHeight: 62,
+            bottomHeight: 0,
+            child: SafeArea(
         top: false,
         child: Center(
           child: SingleChildScrollView(
@@ -387,7 +394,8 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ),
-      ),
+      )
+          ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' as material_ui show ThemeMode;
 
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/m3_switch.dart';
@@ -20,7 +21,7 @@ class ThemeScreen extends StatelessWidget {
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: isDark
               ? SystemUiOverlayStyle.light.copyWith(
-                  statusBarColor: pageBg(context),
+                  statusBarColor: Colors.transparent,
                   statusBarIconBrightness: Brightness.light,
                   systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness: Brightness.light,
@@ -28,7 +29,7 @@ class ThemeScreen extends StatelessWidget {
                   systemNavigationBarContrastEnforced: false,
                 )
               : SystemUiOverlayStyle.dark.copyWith(
-                  statusBarColor: pageBg(context),
+                  statusBarColor: Colors.transparent,
                   statusBarIconBrightness: Brightness.dark,
                   systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarIconBrightness: Brightness.dark,
@@ -36,9 +37,12 @@ class ThemeScreen extends StatelessWidget {
                   systemNavigationBarContrastEnforced: false,
                 ),
           child: Scaffold(
+            extendBodyBehindAppBar: true,
             backgroundColor: pageBg(context),
             appBar: AppBar(
-              backgroundColor: pageBg(context),
+              flexibleSpace: const FrostedAppBarBackground(),
+              forceMaterialTransparency: true,
+              backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               leading: GestureDetector(
@@ -48,7 +52,10 @@ class ThemeScreen extends StatelessWidget {
               ),
               title: Text(appText('theme', context), style: TextStyle(color: mainText(context), fontSize: 21, fontWeight: FontWeight.w700)),
             ),
-            body: ValueListenableBuilder<bool>(
+            body: FrostedAppBarBody(
+            toolbarHeight: 56,
+            bottomHeight: 0,
+            child: ValueListenableBuilder<bool>(
               valueListenable: themeController.pureDark,
               builder: (context, pureBlack, _) => ClipRRect(
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -101,7 +108,8 @@ class ThemeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
+            )
+          ),
           ),
         );
       },

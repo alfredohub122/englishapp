@@ -328,9 +328,10 @@ class NewsService {
     if (pending != null) return pending;
 
     final request = () async {
-      var page = await _fetchCommunityPosts();
+      final initialPage = await _fetchCommunityPosts();
       // A failed request is not authoritative. Keep the previous feed intact.
-      if (page == null) return false;
+      if (initialPage == null) return false;
+      var page = initialPage;
 
       // Importações em lote podem ultrapassar uma página. Buscar várias páginas
       // sequencialmente no refresh evita deixar notícias do Worker escondidas

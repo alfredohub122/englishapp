@@ -5,6 +5,7 @@ import '../shell/browser_navigation.dart';
 
 import '../localization.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/material_symbols.dart';
 
@@ -16,11 +17,14 @@ class AppInfoScreen extends StatelessWidget {
     final text = mainText(context);
     final muted = mutedText(context);
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: pageBg(context),
       appBar: AppBar(
+        flexibleSpace: const FrostedAppBarBackground(),
+        forceMaterialTransparency: true,
         toolbarHeight: 64,
         automaticallyImplyLeading: false,
-        backgroundColor: pageBg(context),
+        backgroundColor: Colors.transparent,
         foregroundColor: text,
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
@@ -32,7 +36,10 @@ class AppInfoScreen extends StatelessWidget {
         ),
         title: Text(appText('app_info', context), style: TextStyle(color: text, fontSize: 21, fontWeight: FontWeight.w700)),
       ),
-      body: FutureBuilder<PackageInfo>(
+      body: FrostedAppBarBody(
+            toolbarHeight: 64,
+            bottomHeight: 0,
+            child: FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
         builder: (context, snapshot) {
           final info = snapshot.data;
@@ -102,7 +109,8 @@ class AppInfoScreen extends StatelessWidget {
             ],
           );
         },
-      ),
+      )
+          ),
     );
   }
 }

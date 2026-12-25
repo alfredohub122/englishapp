@@ -9,6 +9,7 @@ import '../services/news_service.dart';
 import 'news_article_screen.dart';
 import '../shell/slide_up_push_route.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../localization.dart';
 import '../widgets/looply_dialog.dart';
 import '../widgets/material_symbols.dart';
@@ -182,8 +183,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: isDark
-            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
-            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: bg, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
+            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false)
+            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.dark, systemNavigationBarDividerColor: Colors.transparent, systemNavigationBarContrastEnforced: false),
         child: Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -299,13 +300,15 @@ class _HistorySliverAppBar extends StatelessWidget {
     final text = mainText(context);
 
     return SliverAppBar(
+      flexibleSpace: const FrostedAppBarBackground(),
+      forceMaterialTransparency: true,
       pinned: true,
       floating: false,
       snap: false,
       primary: true,
       toolbarHeight: 64,
       titleSpacing: NavigationToolbar.kMiddleSpacing,
-      backgroundColor: bg,
+      backgroundColor: Colors.transparent,
       foregroundColor: text,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,

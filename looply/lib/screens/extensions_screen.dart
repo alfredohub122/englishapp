@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../widgets/browseit_snackbar.dart';
 import '../localization.dart';
 import '../theme.dart';
+import '../widgets/frosted_app_bar.dart';
 import '../widgets/app_svg_icon.dart';
 import '../widgets/library_search_field.dart';
 import '../widgets/looply_dialog.dart';
@@ -620,7 +621,7 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-          statusBarColor: bg,
+          statusBarColor: Colors.transparent,
           statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
           systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
@@ -731,13 +732,15 @@ class _ExtensionsSliverAppBar extends StatelessWidget {
     final text = mainText(context);
 
     return SliverAppBar(
+      flexibleSpace: const FrostedAppBarBackground(),
+      forceMaterialTransparency: true,
       pinned: true,
       floating: false,
       snap: false,
       primary: true,
       toolbarHeight: 64,
       titleSpacing: NavigationToolbar.kMiddleSpacing,
-      backgroundColor: bg,
+      backgroundColor: Colors.transparent,
       foregroundColor: text,
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
