@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import '../shell/slide_up_push_route.dart';
@@ -23,10 +22,12 @@ import 'search_screen.dart';
 import 'tools_screen.dart';
 import 'all_sites_screen.dart';
 import 'media_library_screen.dart';
+import 'downloads_screen.dart';
 import '../widgets/brand_svg_icon.dart';
 import '../widgets/search_engine_picker.dart';
 import '../widgets/category_pill.dart';
 import '../widgets/staggered_tab_item.dart';
+import '../widgets/browseit_sites_weather_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -385,6 +386,12 @@ class _HomeLandingState extends State<_HomeLanding> {
                                     }
                                   },
                                   onOpenAll: () => _showAllSitesSheet(context),
+                                  onOpenAi: () => Navigator.of(context).push<void>(
+                                    BrowseItAiOverlayRoute<void>(builder: (_) => const BrowseItAiScreen()),
+                                  ),
+                                  onOpenDownloads: () => Navigator.of(context).push<void>(
+                                    BrowseItSlideUpRoute<void>(builder: (_) => const DownloadsScreen()),
+                                  ),
                                   onOpenMusic: () => Navigator.of(context).push<void>(
                                     BrowseItSlideUpRoute<void>(
                                       builder: (_) => MediaLibraryScreen(kind: 'audio', title: appText('library', context)),
@@ -602,10 +609,20 @@ class _PrimaryBottomBar extends StatelessWidget {
 }
 
 class _HomeSitesSection extends StatelessWidget {
-  const _HomeSitesSection({required this.onOpenSite, required this.onOpenAll, required this.onOpenMusic, this.sectionKey});
+  const _HomeSitesSection({
+    required this.onOpenSite,
+    required this.onOpenAll,
+    required this.onOpenMusic,
+    required this.onOpenAi,
+    required this.onOpenDownloads,
+    this.sectionKey,
+  });
+
   final ValueChanged<QuickSite> onOpenSite;
   final VoidCallback onOpenAll;
   final VoidCallback onOpenMusic;
+  final VoidCallback onOpenAi;
+  final VoidCallback onOpenDownloads;
   final Key? sectionKey;
 
   @override
@@ -613,99 +630,41 @@ class _HomeSitesSection extends StatelessWidget {
         animation: customSitesController,
         builder: (context, _) {
           const featuredHosts = <String>[
-            'facebook.com', 'x.com', 'vimeo.com', 'google.com', 'wikipedia.org', 'bbc.com', 'browseit://ai',
+            'facebook.com',
+            'x.com',
+            'vimeo.com',
+            'google.com',
+            'wikipedia.org',
+            'bbc.com',
+            'browseit://ai',
           ];
           final available = <QuickSite>[...allSites, ...customSitesController.sites];
-          final unique = <QuickSite>[];
+          final featured = <QuickSite>[];
           for (final host in featuredHosts) {
             QuickSite? match;
             for (final site in available) {
               final siteHost = Uri.tryParse(site.url)?.host.toLowerCase() ?? '';
-              if ((host == 'browseit://ai' && site.url == host) || (host != 'browseit://ai' && (siteHost == host || siteHost.endsWith('.$host')))) {
+              final matches = host == 'browseit://ai'
+                  ? site.url == host
+                  : siteHost == host || siteHost.endsWith('.$host');
+              if (matches) {
                 match = site;
                 break;
               }
             }
-            if (match != null) unique.add(match);
+            if (match != null) featured.add(match);
           }
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 1, 4, 8),
-              child: Row(children: [
-                Expanded(child: Text(appText('sites', context), style: TextStyle(color: mainText(context), fontSize: 16, fontWeight: FontWeight.w700))),
-                GestureDetector(onTap: onOpenAll, child: Row(children: [Text(appText('more', context), style: TextStyle(color: mutedText(context), fontSize: 12)), const SizedBox(width: 3), AppSvgIcon('chevron-right', size: 16, color: mutedText(context))])),
-              ]),
-            ),
-            Container(
-              key: sectionKey,
-              padding: const EdgeInsets.fromLTRB(5, 10, 5, 8),
-              decoration: BoxDecoration(color: settingsCardColor(context), borderRadius: BorderRadius.circular(20)),
-              child: GridView.count(
-                crossAxisCount: 5,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 2,
-                childAspectRatio: .82,
-                children: [
-                  for (final site in unique) _HomeSiteTile(site: site, onTap: () => onOpenSite(site)),
-                  _HomeActionTile(title: appText('music', context), icon: 'music', color: const Color(0xFFE84F78), onTap: onOpenMusic),
-                  _HomeActionTile(title: appText('more', context), icon: 'more', color: const Color(0xFF64748B), onTap: onOpenAll),
-                ],
-              ),
-            ),
-          ]);
+
+          return BrowseItSitesWeatherCard(
+            key: sectionKey,
+            featuredSites: featured,
+            onOpenSite: onOpenSite,
+            onOpenAi: onOpenAi,
+            onOpenMusic: onOpenMusic,
+            onOpenMore: onOpenAll,
+            onOpenDownloads: onOpenDownloads,
+          );
         },
-      );
-}
-
-class _HomeSiteTile extends StatelessWidget {
-  const _HomeSiteTile({required this.site, required this.onTap});
-  final QuickSite site;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final uri = Uri.tryParse(site.url);
-    final host = uri?.host ?? '';
-    final fav = site.faviconUrl ?? (host.isEmpty ? '' : 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=128');
-    Widget logo;
-    if (site.url == 'browseit://ai') {
-      logo = AppSvgIcon('ai-models', size: 34, color: accentColor(context));
-    } else if (site.iconBase64 != null && site.iconBase64!.isNotEmpty) {
-      try { logo = Image.memory(base64Decode(site.iconBase64!), width: 34, height: 34, fit: BoxFit.contain); }
-      catch (_) { logo = AppSvgIcon('search-engine', size: 30, color: mutedText(context)); }
-    } else if (site.assetPath != null && site.assetPath!.isNotEmpty) {
-      logo = Image.asset(site.assetPath!, width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => AppSvgIcon('search-engine', size: 30, color: mutedText(context)));
-    } else {
-      logo = Image.asset(faviconAssetForUrl(site.url), width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Image.network(fav, width: 34, height: 34, fit: BoxFit.contain, errorBuilder: (_, __, ___) => AppSvgIcon('search-engine', size: 30, color: mutedText(context))));
-    }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(mainAxisAlignment: MainAxisAlignment.start, children: [
-        Container(width: 43, height: 43, decoration: BoxDecoration(color: settingsCardColor(context), shape: BoxShape.circle), alignment: Alignment.center, child: ClipOval(child: SizedBox(width: 34, height: 34, child: logo))),
-        const SizedBox(height: 3),
-        Text(site.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: mainText(context), fontSize: 10.5)),
-      ]),
-    );
-  }
-}
-
-class _HomeActionTile extends StatelessWidget {
-  const _HomeActionTile({required this.title, required this.icon, required this.color, required this.onTap});
-  final String title, icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Column(children: [
-          Container(width: 43, height: 43, decoration: BoxDecoration(color: color, shape: BoxShape.circle), alignment: Alignment.center, child: AppSvgIcon(icon, size: 24, color: Colors.white)),
-          const SizedBox(height: 3),
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: mainText(context), fontSize: 10.5)),
-        ]),
       );
 }
 

@@ -345,12 +345,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
           'updatedAt': item['updatedAt']?.toString() ?? '',
           'pinned': item['pinned'] == true,
         }).toList(growable: false),
-        'shortcuts': _drawerShortcutSites().map((site) => <String, dynamic>{
-          'name': site.name,
-          'url': site.url,
-          'iconUrl': site.faviconUrl ?? '',
-          'iconData': (site.iconBase64?.length ?? 0) <= 32768 ? site.iconBase64 : null,
-        }).toList(growable: false),
         'loading': _isLoading,
         'tab': _activeAiTab,
         'pinned': _isCurrentConversationPinned,
@@ -1497,6 +1491,89 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
     await _openDrawerPage(action == 'library' ? const DocumentsScreen() : const SettingsScreen());
   }
 
+  Future<bool> _streamAssistantAnswer(String answer, int request) async {
+    if (_messages.isEmpty || _messages.last.role != _AiChatRole.assistant) return false;
+    final channel = _aiWebViewChannel;
+    if (channel == null) {
+      _messages.last.text = answer;
+      return true;
+    }
+
+    final runes = answer.runes.toList(growable: false);
+    const chunkSize = 18;
+    for (var offset = 0; offset < runes.length; offset += chunkSize) {
+      if (!mounted || request != _requestId || _messages.isEmpty || !_messages.last.isStreaming) {
+        return false;
+      }
+      final end = offset + chunkSize < runes.length ? offset + chunkSize : runes.length;
+      final chunk = String.fromCharCodes(runes.sublist(offset, end));
+      _messages.last.text += chunk;
+      try {
+        await channel.invokeMethod<void>('appendStreamChunk', chunk);
+      } on PlatformException {
+        // Se a WebView estiver a ser recriada, o texto completo é sincronizado no fim.
+      } on MissingPluginException {
+        // A lista Dart continua a guardar o texto mesmo sem a ponte nativa.
+      }
+      if (offset % (chunkSize * 3) == 0) {
+        _scrollToBottom(animate: false);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 18));
+    }
+    return mounted && request == _requestId;
+  }
+
+  List<Map<String, dynamic>> _normalizeAiImages(Iterable<dynamic> values) {
+    final normalized = <Map<String, dynamic>>[];
+    final seenUrls = <String>{};
+    for (final value in values) {
+      if (value is! Map) continue;
+      final item = Map<String, dynamic>.from(value);
+      final rawUrl = (item['imageUrl'] ?? item['image_url'] ?? item['url'] ??
+              item['thumbnailUrl'] ?? item['thumbnail_url'])
+          ?.toString()
+          .trim();
+      if (rawUrl == null || rawUrl.isEmpty) continue;
+      final uri = Uri.tryParse(rawUrl);
+      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) continue;
+      final url = uri.toString();
+      if (!seenUrls.add(url)) continue;
+      item['imageUrl'] = url;
+      normalized.add(item);
+    }
+    return normalized;
+  }
+
+  Future<void> _loadAllAiImages({
+    required String query,
+    required String? conversationId,
+    required int request,
+    required List<Map<String, dynamic>> initialImages,
+  }) async {
+    try {
+      // The dedicated image route is queried for every prompt. Merge it with
+      // the images already included in /ai/search without a client-side cap.
+      final fetched = await BrowseItCloudSync.searchAiImages(
+        query,
+        conversationId: conversationId,
+      );
+      if (!mounted || request != _requestId) return;
+      final combined = _normalizeAiImages(<dynamic>[...initialImages, ...fetched]);
+      final oldUrls = _aiImages.map((image) => image['imageUrl']).toList(growable: false);
+      final newUrls = combined.map((image) => image['imageUrl']).toList(growable: false);
+      final unchanged = oldUrls.length == newUrls.length &&
+          List<int>.generate(oldUrls.length, (index) => index)
+              .every((index) => oldUrls[index] == newUrls[index]);
+      if (unchanged) return;
+      setState(() => _aiImages = combined);
+      unawaited(_syncAiWebView());
+      unawaited(_saveConversation());
+    } catch (_) {
+      // Keep every usable image already returned by /ai/search if the
+      // dedicated image route is temporarily unavailable.
+    }
+  }
+
   Future<void> _runSearch(String query) async {
     if (_isLoading || !mounted) return;
     final clean = query.trim();
@@ -1526,11 +1603,9 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
 
       final answer = result['answer']?.toString().trim() ?? '';
       if (answer.isEmpty) throw StateError('O OpenRouter não devolveu uma resposta válida.');
-      final images = (result['images'] as List? ?? const <dynamic>[])
-          .whereType<Map>()
-          .take(100)
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList(growable: false);
+      final images = _normalizeAiImages(
+        result['images'] as List? ?? const <dynamic>[],
+      );
       final sources = (result['sources'] as List? ?? const <dynamic>[])
           .whereType<Map>()
           .take(50)
@@ -1541,7 +1616,19 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       setState(() {
         _aiImages = images;
         _aiSources = sources;
-        _messages.last.text = answer;
+      });
+      unawaited(_loadAllAiImages(
+        query: clean,
+        conversationId: _remoteConversationId,
+        request: request,
+        initialImages: images,
+      ));
+      // Primeiro sincroniza o estado de espera e os resultados auxiliares;
+      // depois apresenta a resposta progressivamente na WebView.
+      await _syncAiWebView();
+      final streamed = await _streamAssistantAnswer(answer, request);
+      if (!streamed || !mounted || request != _requestId) return;
+      setState(() {
         _messages.last.isStreaming = false;
         _isLoading = false;
       });
@@ -2206,7 +2293,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
       crossAxisCount: 2,
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
-      itemCount: _aiImages.length.clamp(0, 100).toInt(),
+      itemCount: _aiImages.length,
       itemBuilder: (context, index) {
         final item = _aiImages[index];
         final imageUrl = item['imageUrl']?.toString() ?? item['image_url']?.toString() ?? '';
@@ -2228,6 +2315,26 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
                 child: Image.network(
                   imageUrl,
                   fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                  gaplessPlayback: true,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return ColoredBox(
+                      color: settingsCardColor(context),
+                      child: Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            value: progress.expectedTotalBytes == null
+                                ? null
+                                : progress.cumulativeBytesLoaded / progress.expectedTotalBytes!,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                   errorBuilder: (_, __, ___) => ColoredBox(
                     color: settingsCardColor(context),
                     child: Center(child: AppSvgIcon('gallery', color: mutedText(context), size: 28)),
@@ -2317,6 +2424,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with SingleTickerPr
             'isDark': Theme.of(context).brightness == Brightness.dark,
             'safeTop': MediaQuery.paddingOf(context).top,
             'safeBottom': MediaQuery.paddingOf(context).bottom,
+            'accent': '#${(accentColor(context).value & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
           },
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _onAiWebViewCreated,
