@@ -47,6 +47,8 @@ private class BrowseItAiWebView(
     private val initialDark = initialParams["isDark"] == true
     private val initialSafeTop = (initialParams["safeTop"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
     private val initialSafeBottom = (initialParams["safeBottom"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+    private val initialAccent = (initialParams["accent"] as? String)
+        ?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) } ?: if (initialDark) "#0095F6" else "#1A73E8"
     private val mainHandler = Handler(Looper.getMainLooper())
     private val channel = MethodChannel(messenger, "browseit/ai_webview/$viewId")
     private var pageLoaded = false
@@ -119,6 +121,15 @@ private class BrowseItAiWebView(
                     if (pageLoaded) evaluateRender(json) else pendingState = json
                     result.success(null)
                 }
+                "appendStreamChunk" -> {
+                    val chunk = JSONObject.quote(call.arguments?.toString() ?: "")
+                    mainHandler.post {
+                        if (!disposed && pageLoaded) {
+                            webView.evaluateJavascript("window.BrowseItAI&&window.BrowseItAI.appendStreamChunk($chunk);", null)
+                        }
+                    }
+                    result.success(null)
+                }
                 "focus" -> {
                     webView.evaluateJavascript("window.BrowseItAI&&window.BrowseItAI.focus();", null)
                     result.success(null)
@@ -146,7 +157,7 @@ private class BrowseItAiWebView(
         }
         val darkParam = if (initialDark) "1" else "0"
         webView.loadUrl(
-            "file:///android_asset/browseit_ai/index.html?dark=$darkParam&top=$initialSafeTop&bottom=$initialSafeBottom"
+            "file:///android_asset/browseit_ai/index.html?dark=$darkParam&top=$initialSafeTop&bottom=$initialSafeBottom&accent=${initialAccent.removePrefix("#")}"
         )
     }
 

@@ -272,7 +272,6 @@ class BrowseItCloudSync {
     if (rows is! List) return <Map<String, dynamic>>[];
     return rows
         .whereType<Map>()
-        .take(100)
         .map((item) => Map<String, dynamic>.from(item))
         .toList(growable: false);
   }
