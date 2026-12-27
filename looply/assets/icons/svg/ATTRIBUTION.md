@@ -1,15 +1,8 @@
-# SVG icon assets
+# SVG icon attribution
 
-The shared `solar/` interface glyphs are from the Solar icon set by 480 Design,
-licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+The interface SVG artwork is from the Solar icon set by 480 Design and is licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). The original vector artwork is preserved; filenames and folders are normalized to BrowseIt feature names.
 
-- License: https://creativecommons.org/licenses/by/4.0/
-- Published source package: `@iconify-json/solar@1.2.13`
-- The `search-engines/` and `ai-models/` directories contain provider marks and
-  are trademarks/assets of their respective owners; they are not part of the
-  Solar icon set.
+License: https://creativecommons.org/licenses/by/4.0/
+Source package used for the existing artwork: `@iconify-json/solar@1.2.13`.
 
-The project renders these files as SVG in Flutter (`flutter_svg`) and Android
-(AndroidSVG). The Flutter asset manifest is still used to package the resource
-files into the application bundle; no separate YAML-based icon registry or
-runtime icon service is used.
+The `brands/` directory contains search-engine and AI-provider marks. These marks remain subject to the respective owners’ trademark and usage terms.
