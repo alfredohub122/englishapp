@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 def main() -> int:
     project = Path(__file__).resolve().parents[1]
-    models = project / "lib" / "models.dart"
+    models = project / "lib" / "core" / "models" / "parts" / "browser_state.dart"
     out = project / "assets" / "icons" / "favicons"
     text = models.read_text(encoding="utf-8")
     # Intentionally parse only the hard-coded curated allSites list; no user URLs.
@@ -20,7 +20,7 @@ def main() -> int:
     urls = re.findall(r"QuickSite\(name:\s*'[^']+'\s*,\s*url:\s*'([^']+)'", section)
     hosts = sorted({re.sub(r"^www\.", "", urlparse(url).hostname or "") for url in urls})
     if not hosts:
-        print("ERROR: no known sites were found in models.dart", file=sys.stderr)
+        print("ERROR: no known sites were found in browser_state.dart", file=sys.stderr)
         return 1
     out.mkdir(parents=True, exist_ok=True)
     failures: list[str] = []
