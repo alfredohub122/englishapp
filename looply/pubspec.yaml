@@ -46,16 +46,24 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/animations/game-illustration-dark-lottie.json
-    - assets/animations/game-illustration-light-lottie.json
-    - assets/animations/analytics-illustration-dark-lottie.json
-    - assets/animations/analytics-illustration-light-lottie.json
-    - assets/icons/svg/solar/
-    - assets/icons/nexa/
-    - assets/icons/favicons/
-    - assets/icons/svg/search-engines/
-    - assets/icons/svg/ai-models/
+    - assets/animations/analytics/
+    - assets/avatars/
+    - assets/backgrounds/
+    - assets/branding/
     - assets/games/
     - assets/games/covers/
-    - assets/images/
-    - images/avatar.png
+    - assets/icons/favicons/
+    - assets/icons/svg/actions/
+    - assets/icons/svg/ai/
+    - assets/icons/svg/brands/ai_models/
+    - assets/icons/svg/brands/search_engines/
+    - assets/icons/svg/browser/
+    - assets/icons/svg/data/
+    - assets/icons/svg/files/
+    - assets/icons/svg/games/
+    - assets/icons/svg/media/
+    - assets/icons/svg/navigation/
+    - assets/icons/svg/settings/
+    - assets/icons/svg/tools/
+    - assets/icons/svg/weather/
+    - assets/icons/svg/icon_registry.json
