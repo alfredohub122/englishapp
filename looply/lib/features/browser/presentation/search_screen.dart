@@ -756,7 +756,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                         tag: 'browseit-home-search-field',
                         child: Material(
                           color: pillColor(context),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(22),
                           clipBehavior: Clip.antiAlias,
                           child: SizedBox(
                             height: 44,

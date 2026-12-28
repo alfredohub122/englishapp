@@ -994,7 +994,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), 0)
-            background = rounded(toolbarPillColor(), 10)
+            background = rounded(toolbarPillColor(), 999)
             isClickable = !isExternalEntry
             isFocusable = !isExternalEntry
             // Open the address/search sheet over this exact WebView instance.
@@ -1108,7 +1108,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(4), dp(6), dp(4))
-            setBackgroundColor(toolbarBg)
+            background = rounded(toolbarPillColor(), 999)
             visibility = View.GONE
         }
 
@@ -2946,7 +2946,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(toolbarPillColor(), 12)
+            background = rounded(toolbarPillColor(), 999)
         }
         val dialog = orbitDialogBuilder()
             .setTitle(menuText("searchHint", "Search or open address"))
@@ -3294,7 +3294,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 reloadCurrentPage()
             }
             menuRow("archive", localizedBrowserText("Abrir projeto offline (ZIP)", "Open offline project (ZIP)")) { openOfflineProjectPicker() }
-            menuRow("archive", localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
+            menuRow("download", localizedBrowserText("Guardar página offline", "Save page offline")) { savePageOffline() }
             menuRow(
                 "image",
                 if (webView.settings.loadsImagesAutomatically)
@@ -3302,7 +3302,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 else localizedBrowserText("Ativar imagens", "Enable images"),
             ) { togglePageImages() }
             menuRow(
-                "code",
+                "eye",
                 if (webView.settings.javaScriptEnabled)
                     localizedBrowserText("Desativar JavaScript", "Disable JavaScript")
                 else localizedBrowserText("Ativar JavaScript", "Enable JavaScript"),
@@ -5297,7 +5297,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
             pageToolbarColor = null
             if (::toolbar.isInitialized) toolbar.setBackgroundColor(toolbarBg)
             if (::appBarContainer.isInitialized) appBarContainer.setBackgroundColor(toolbarBg)
-            if (::titlePill.isInitialized) titlePill.background = rounded(toolbarPillColor(), 10)
+            if (::titlePill.isInitialized) titlePill.background = rounded(toolbarPillColor(), 999)
             if (::titleView.isInitialized) titleView.setTextColor(toolbarText())
             tintTabCountButton(toolbarText())
             tintNewTabButton(toolbarText())
@@ -5334,7 +5334,7 @@ open class OrbitBrowserActivity : AppCompatActivity() {
                 applySystemBars()
                 toolbar.setBackgroundColor(toolbarBg)
                 appBarContainer.setBackgroundColor(toolbarBg)
-                titlePill.background = rounded(toolbarPillColor(), 10)
+                titlePill.background = rounded(toolbarPillColor(), 999)
 
                 titleView.setTextColor(toolbarText())
                 tintTabCountButton(toolbarText())

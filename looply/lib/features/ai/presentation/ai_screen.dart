@@ -35,6 +35,8 @@ import '../../settings/presentation/settings_screen.dart';
 import '../../files/presentation/documents_screen.dart';
 import 'ai_models_screen.dart';
 
+part 'parts/ai_screen_widgets.dart';
+
 enum _AiChatRole { user, assistant }
 
 class _AiChatMessage {
@@ -707,7 +709,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(999)),
             child: TextField(
               controller: searchController,
               autofocus: true,
@@ -1268,7 +1270,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
           const SizedBox(height: 16),
           Align(alignment: Alignment.centerLeft, child: Text(appText('add_shortcut', sheetContext), style: TextStyle(color: mainText(sheetContext), fontSize: 17, fontWeight: FontWeight.w700))),
           const SizedBox(height: 12),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(14)), child: TextField(controller: controller, autofocus: true, keyboardType: TextInputType.url, textInputAction: TextInputAction.done, onSubmitted: (value) => Navigator.pop(sheetContext, value), style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: 'https://exemplo.com', hintStyle: TextStyle(color: mutedText(sheetContext))))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: pillColor(sheetContext), borderRadius: BorderRadius.circular(999)), child: TextField(controller: controller, autofocus: true, keyboardType: TextInputType.url, textInputAction: TextInputAction.done, onSubmitted: (value) => Navigator.pop(sheetContext, value), style: TextStyle(color: mainText(sheetContext)), decoration: InputDecoration(border: InputBorder.none, hintText: 'https://exemplo.com', hintStyle: TextStyle(color: mutedText(sheetContext))))),
           const SizedBox(height: 12),
           _AiTextAction(label: appText('add', sheetContext), primary: true, onTap: () => Navigator.pop(sheetContext, controller.text.trim())),
         ]),
@@ -1894,7 +1896,6 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
       selectedIndex: _activeAiTab,
       height: 44,
       fontSize: 11.5,
-      borderRadius: 14,
       onSelected: _selectAiTab,
     );
   }
@@ -2166,7 +2167,7 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
     final surface = isDark ? const Color(0xFF202124) : Colors.white;
     final border = lineColor(context).withOpacity(isDark ? .62 : .72);
-    final composerRadius = isMultiline ? 27.0 : 9999.0;
+    final composerRadius = 9999.0;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -2488,4 +2489,3 @@ class _BrowseItAiScreenState extends State<BrowseItAiScreen> with TickerProvider
 
 }
 
-part 'parts/ai_screen_widgets.dart';

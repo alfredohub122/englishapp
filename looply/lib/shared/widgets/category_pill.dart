@@ -39,7 +39,7 @@ class BrowseItCategoryPill extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 15),
           decoration: BoxDecoration(
             color: selected ? pillColor(context) : Colors.transparent,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(999),
             border: outlined
                 ? Border.all(
                     color: lineColor(context).withOpacity(selected ? .9 : .72),
@@ -197,7 +197,6 @@ class BrowseItSlidingTabs extends StatelessWidget {
     required this.onSelected,
     this.height = 44,
     this.fontSize = 12.5,
-    this.borderRadius = 14,
   });
 
   final List<String> labels;
@@ -205,7 +204,6 @@ class BrowseItSlidingTabs extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final double height;
   final double fontSize;
-  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +223,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: track,
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(height / 2),
         border: Border.all(color: trackBorder, width: .8),
       ),
       child: LayoutBuilder(
@@ -243,7 +241,7 @@ class BrowseItSlidingTabs extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: activeSurface,
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(height / 2),
                     border: Border.all(color: activeBorder, width: .75),
                   ),
                 ),

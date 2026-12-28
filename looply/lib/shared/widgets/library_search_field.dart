@@ -35,13 +35,13 @@ class LibrarySearchField extends StatelessWidget {
       padding: const EdgeInsets.only(left: 2, right: 12),
       decoration: BoxDecoration(
         color: pillColor(context),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(height / 2),
       ),
       child: Row(
         children: [
           InkWell(
             onTap: onBack,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(999),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
               child: AppSvgIcon('back', color: muted, size: 21),
@@ -76,7 +76,7 @@ class LibrarySearchField extends StatelessWidget {
                 ? const SizedBox(width: 4)
                 : InkWell(
                     onTap: controller.clear,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(999),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
                       child: AppSvgIcon('close', color: muted, size: 17),

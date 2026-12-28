@@ -954,12 +954,10 @@ class MainActivity : FlutterFragmentActivity() {
             else -> Color.rgb(15, 15, 15)
         }
 
-        // A cor visível da status bar é controlada pelo AnnotatedRegion no
-        // Flutter: #FFFFFF no tema claro, #0F0F0F no escuro e #000000 em AMOLED.
-        // A janela nativa fica transparente para permitir que o cabeçalho
-        // ilustrado do Início passe por trás do relógio e dos ícones.
+        // Mantém a status bar com a mesma superfície do tema ativo.
+        // A barra permanece visível e os ícones continuam a acompanhar o tema.
         window.setBackgroundDrawable(ColorDrawable(background))
-        window.statusBarColor = Color.TRANSPARENT
+        window.statusBarColor = background
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false

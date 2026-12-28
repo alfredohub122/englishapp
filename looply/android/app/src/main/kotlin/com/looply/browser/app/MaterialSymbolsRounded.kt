@@ -16,68 +16,68 @@ import com.caverock.androidsvg.SVG
 import io.flutter.FlutterInjector
 
 /**
- * Ponte de compatibilidade: mantém a API usada pelo browser Kotlin, mas todos
- * os símbolos visuais são carregados da coleção Solar incluída no APK.
- * Os nomes antigos do código nativo são convertidos para os slugs Solar usados
- * pelo AppSvgIcon do Flutter.
+ * Ponte de compatibilidade: mantém a API usada pelo browser Kotlin e carrega
+ * os símbolos vetoriais do catálogo SVG partilhado com a interface Flutter.
+ * Os nomes históricos dos controlos nativos são resolvidos para caminhos
+ * funcionais estáveis dentro de assets/icons/svg/.
  */
 internal object MaterialSymbolsRounded {
     private val svgSourceCache = mutableMapOf<String, String>()
 
-    private val solarBySymbol = mapOf(
-        "home" to "home-smile-linear",
-        "more_vert" to "menu-dots-vertical-bold-duotone",
-        "menu" to "menu-2-linear",
-        "arrow_upward" to "alt-arrow-up-linear",
-        "arrow_downward" to "download-minimalistic-bold-duotone",
-        "close" to "close-linear",
-        "arrow_back" to "alt-arrow-left-linear",
-        "arrow_forward" to "alt-arrow-right-linear",
-        "chevron_left" to "alt-arrow-left-linear",
-        "chevron_right" to "alt-arrow-right-linear",
-        "add" to "add-linear",
-        "add_box" to "add-linear",
-        "tab" to "square-linear",
-        "tabs" to "square-linear",
-        "bookmark" to "bookmark-linear",
-        "bookmarks" to "bookmark-linear",
-        "history" to "history-linear",
-        "download" to "download-minimalistic-linear",
-        "downloads" to "download-minimalistic-linear",
-        "refresh" to "refresh-linear",
-        "search" to "magnifer-linear",
-        "desktop_windows" to "monitor-linear",
-        "translate" to "translation-linear",
-        "text_decrease" to "minus-circle-linear",
-        "text_increase" to "add-circle-linear",
-        "text_fields" to "document-linear",
-        "zoom_in" to "magnifer-zoom-in-linear",
-        "print" to "printer-linear",
-        "content_copy" to "copy-linear",
-        "share" to "share-linear",
-        "info" to "info-circle-linear",
-        "settings" to "settings-minimalistic-linear",
-        "open_in_new" to "square-top-down-linear",
-        "link" to "link-linear",
-        "archive" to "archive-linear",
-        "code" to "code-square-linear",
-        "code_blocks" to "code-square-linear",
-        "visibility" to "eye-linear",
-        "play_circle" to "play-linear",
-        "image" to "gallery-linear",
-        "audio_file" to "music-library-2-linear",
-        "description" to "document-text-linear",
-        "play_arrow" to "play-linear",
-        "pause" to "pause-linear",
-        "star" to "star-linear",
-        "domino_mask" to "incognito-linear",
-        "extension" to "puzzle-linear",
-        "find" to "text-search-linear",
-        "football" to "football-linear",
-        "forward" to "alt-arrow-right-linear",
-        "site_info" to "info-circle-linear",
-        "eye" to "eye-linear",
-        "zoom_out" to "magnifer-zoom-out-linear",
+    private val assetBySymbol = mapOf(
+        "home" to "navigation/home_outlined.svg",
+        "more_vert" to "actions/more_vertical.svg",
+        "menu" to "navigation/menu.svg",
+        "arrow_upward" to "actions/arrow_up.svg",
+        "arrow_downward" to "actions/arrow_down.svg",
+        "close" to "actions/close.svg",
+        "arrow_back" to "navigation/chevron_left.svg",
+        "arrow_forward" to "navigation/chevron_right.svg",
+        "chevron_left" to "navigation/chevron_left.svg",
+        "chevron_right" to "navigation/chevron_right.svg",
+        "add" to "actions/add_circle.svg",
+        "add_box" to "actions/add_circle.svg",
+        "tab" to "navigation/tabs.svg",
+        "tabs" to "navigation/tabs.svg",
+        "bookmark" to "actions/bookmark_filled.svg",
+        "bookmarks" to "actions/bookmark_filled.svg",
+        "history" to "actions/history_filled.svg",
+        "download" to "files/download_filled.svg",
+        "downloads" to "files/download_filled.svg",
+        "refresh" to "actions/redo.svg",
+        "search" to "browser/search.svg",
+        "desktop_windows" to "browser/desktop.svg",
+        "translate" to "settings/translate_filled.svg",
+        "text_decrease" to "actions/remove_circle.svg",
+        "text_increase" to "actions/add_circle.svg",
+        "text_fields" to "actions/text.svg",
+        "zoom_in" to "browser/zoom_in.svg",
+        "zoom_out" to "browser/zoom_out.svg",
+        "print" to "files/printer_filled.svg",
+        "content_copy" to "actions/copy.svg",
+        "share" to "actions/share.svg",
+        "info" to "actions/info.svg",
+        "settings" to "settings/settings_filled.svg",
+        "open_in_new" to "browser/browser_filled.svg",
+        "link" to "actions/link.svg",
+        "archive" to "files/archive_filled.svg",
+        "code" to "browser/code.svg",
+        "code_blocks" to "browser/code.svg",
+        "visibility" to "browser/eye.svg",
+        "eye" to "browser/eye.svg",
+        "play_circle" to "media/play_filled.svg",
+        "play_arrow" to "media/play_filled.svg",
+        "image" to "media/gallery_filled.svg",
+        "audio_file" to "media/music_filled.svg",
+        "description" to "files/document_text_filled.svg",
+        "pause" to "media/pause_filled.svg",
+        "star" to "actions/star.svg",
+        "domino_mask" to "browser/incognito_outlined.svg",
+        "extension" to "actions/extensions_filled.svg",
+        "find" to "browser/find_in_page.svg",
+        "football" to "actions/football.svg",
+        "forward" to "navigation/chevron_right.svg",
+        "site_info" to "actions/info.svg",
     )
 
     /**
@@ -86,27 +86,20 @@ internal object MaterialSymbolsRounded {
      * Keep a deterministic vector fallback for the critical tab/menu symbols
      * and a neutral info glyph for any other missing icon.
      */
-    private fun fallbackSvg(slug: String): String = when (slug) {
-        "square-linear" -> """
+    private fun fallbackSvg(name: String): String = when (name) {
+        "tab" -> """
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-              <rect x="3.5" y="3.5" width="17" height="17" rx="2.2" fill="none" stroke="#000000" stroke-width="1.7"/>
+              <rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="#000000" stroke-width="1.8"/>
             </svg>
         """.trimIndent()
-        "menu-dots-vertical-bold-duotone" -> """
+        "more_vert" -> """
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-              <circle cx="12" cy="5" r="2" fill="#000000"/>
-              <circle cx="12" cy="12" r="2" fill="#000000"/>
-              <circle cx="12" cy="19" r="2" fill="#000000"/>
+              <circle cx="12" cy="5" r="1.8" fill="#000000"/>
+              <circle cx="12" cy="12" r="1.8" fill="#000000"/>
+              <circle cx="12" cy="19" r="1.8" fill="#000000"/>
             </svg>
         """.trimIndent()
-        "menu-dots-linear" -> """
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-              <circle cx="12" cy="5" r="1.7" fill="#000000"/>
-              <circle cx="12" cy="12" r="1.7" fill="#000000"/>
-              <circle cx="12" cy="19" r="1.7" fill="#000000"/>
-            </svg>
-        """.trimIndent()
-        "menu-2-linear" -> """
+        "menu" -> """
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
               <path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
@@ -119,33 +112,36 @@ internal object MaterialSymbolsRounded {
         """.trimIndent()
     }
 
-    private fun solarSvg(context: Context, name: String, color: Int): SVG {
-        val slug = solarBySymbol[name] ?: "info-circle-linear"
+    private fun iconSvg(context: Context, name: String, color: Int): SVG {
+        val asset = assetBySymbol[name] ?: "actions/info.svg"
+        val cacheKey = "assets/icons/svg/$asset"
         val source = synchronized(svgSourceCache) {
-            svgSourceCache[slug] ?: run {
+            svgSourceCache[cacheKey] ?: run {
                 val loaded = try {
                     val lookup = FlutterInjector.instance().flutterLoader()
-                        .getLookupKeyForAsset("assets/icons/svg/solar/$slug.svg")
+                        .getLookupKeyForAsset(cacheKey)
                     context.assets.open(lookup).bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } catch (_: Exception) {
-                    fallbackSvg(slug)
+                    fallbackSvg(name)
                 }
-                svgSourceCache[slug] = loaded
+                svgSourceCache[cacheKey] = loaded
                 loaded
             }
         }
         val hex = String.format(Locale.US, "#%06X", color and 0x00FFFFFF)
-        val tinted = source.replace("currentColor", hex, ignoreCase = true)
+        val tinted = source
+            .replace("currentColor", hex, ignoreCase = true)
             .replace("#000000", hex, ignoreCase = true)
+            .replace("#000", hex, ignoreCase = true)
         return try {
             SVG.getFromString(tinted)
         } catch (_: Exception) {
-            SVG.getFromString(fallbackSvg(slug).replace("#000000", hex, ignoreCase = true))
+            SVG.getFromString(fallbackSvg(name).replace("#000000", hex, ignoreCase = true))
         }
     }
 
-    private fun solarDrawable(context: Context, name: String, color: Int, sizePx: Int): Drawable {
-        val svg = solarSvg(context, name, color)
+    private fun iconDrawable(context: Context, name: String, color: Int, sizePx: Int): Drawable {
+        val svg = iconSvg(context, name, color)
         return NativeSvgDrawable(svg).apply {
             val dimension = sizePx.coerceAtLeast(1)
             setBounds(0, 0, dimension, dimension)
@@ -247,7 +243,7 @@ internal object MaterialSymbolsRounded {
         description: String? = null,
     ): TextView {
         val sizePx = (sizeSp * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-        val drawable = solarDrawable(context, name, color, sizePx)
+        val drawable = iconDrawable(context, name, color, sizePx)
         return TextView(context).apply {
             text = ""
             gravity = Gravity.CENTER
@@ -264,7 +260,7 @@ internal object MaterialSymbolsRounded {
     }
 
     fun svgDrawable(context: Context, name: String, color: Int, sizePx: Int): Drawable =
-        solarDrawable(context, name, color, sizePx)
+        iconDrawable(context, name, color, sizePx)
 
     fun menuOptionsDrawable(context: Context, color: Int, sizePx: Int): Drawable =
         svgDrawable(context, "more_vert", color, sizePx)

@@ -7,6 +7,7 @@ import '../../media/services/media_library_service.dart';
 import '../../../app/navigation/page_transitions.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_icon.dart';
+import '../../../shared/widgets/svg_asset_icon.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../tabs/widgets/recent_tabs_card.dart';
 import '../../../shared/animations/staggered_entry.dart';
@@ -231,23 +232,20 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _filesCard(BuildContext context) {
-    final allShortcuts = <_ToolShortcutData>[
+    final shortcuts = <_ToolShortcutData>[
       _ToolShortcutData(
         title: appText('downloads', context),
-        icon: 'downloads',
-        color: const Color(0xFF4A79A8),
+        assetPath: 'assets/icons/svg/tools/download.svg',
         onTap: () => _open(const DownloadsScreen()),
       ),
       _ToolShortcutData(
         title: appText('documents', context),
-        icon: 'document-text',
-        color: const Color(0xFFA68A3B),
+        assetPath: 'assets/icons/svg/tools/documents.svg',
         onTap: () => _open(const DocumentsScreen()),
       ),
       _ToolShortcutData(
         title: appText('gallery', context),
-        icon: 'photo',
-        color: const Color(0xFF3F8572),
+        assetPath: 'assets/icons/svg/tools/image.svg',
         onTap: () => _open(
           MediaLibraryScreen(
             kind: 'image',
@@ -257,8 +255,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
       _ToolShortcutData(
         title: appText('music', context),
-        icon: 'music',
-        color: const Color(0xFFB2586F),
+        assetPath: 'assets/icons/svg/tools/song.svg',
         onTap: () => _open(
           MediaLibraryScreen(
             kind: 'audio',
@@ -268,8 +265,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
       _ToolShortcutData(
         title: appText('videos', context),
-        icon: 'video',
-        color: const Color(0xFF7C6392),
+        assetPath: 'assets/icons/svg/tools/video.svg',
         onTap: () => _open(
           MediaLibraryScreen(
             kind: 'video',
@@ -282,16 +278,15 @@ class _ToolsScreenState extends State<ToolsScreen> {
     return _sectionCard(
       context,
       title: appText('files', context),
-      child: _shortcutGrid(allShortcuts),
+      child: _shortcutGrid(shortcuts),
     );
   }
 
   Widget _toolsCard(BuildContext context) {
-    final allShortcuts = <_ToolShortcutData>[
+    final shortcuts = <_ToolShortcutData>[
       _ToolShortcutData(
         title: appText('artificial_intelligence', context),
         icon: 'ai-models',
-        color: const Color(0xFF397D99),
         onTap: () => Navigator.of(context).push<void>(
           BrowseItSlideUpRoute<void>(
             builder: (_) => const BrowseItAiScreen(),
@@ -300,20 +295,17 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
       _ToolShortcutData(
         title: appText('calculator', context),
-        icon: 'calculator',
-        color: const Color(0xFF4F6598),
+        assetPath: 'assets/icons/svg/tools/calculator.svg',
         onTap: () => _open(const CalculatorScreen()),
       ),
       _ToolShortcutData(
         title: appText('converter', context),
-        icon: 'convert',
-        color: const Color(0xFF357A72),
+        assetPath: 'assets/icons/svg/tools/convert.svg',
         onTap: () => _open(const UnitConverterScreen()),
       ),
       _ToolShortcutData(
         title: appText('stopwatch', context),
-        icon: 'timer',
-        color: const Color(0xFFA8793F),
+        assetPath: 'assets/icons/svg/tools/clock.svg',
         onTap: () => _open(const StopwatchScreen()),
       ),
     ];
@@ -321,7 +313,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
     return _sectionCard(
       context,
       title: appText('tools', context),
-      child: _shortcutGrid(allShortcuts),
+      child: _shortcutGrid(shortcuts),
     );
   }
 
@@ -426,7 +418,7 @@ class _ExploreSectionSwitcher extends StatelessWidget {
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: pillColor(context),
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) => Stack(
@@ -443,7 +435,7 @@ class _ExploreSectionSwitcher extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: selectedSurface,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(999),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(
@@ -944,18 +936,18 @@ class _PlayerControl extends StatelessWidget {
 class _ToolShortcutData {
   const _ToolShortcutData({
     required this.title,
-    required this.icon,
-    required this.color,
     required this.onTap,
+    this.assetPath,
+    this.icon,
   });
 
   final String title;
-  final String icon;
-  final Color color;
+  final String? assetPath;
+  final String? icon;
   final VoidCallback onTap;
 }
 
-/// Atalho circular em grelha de quatro colunas, no formato de ícone de aplicação.
+/// App shortcut with its original multi-colour SVG artwork.
 class _FileToolTile extends StatelessWidget {
   const _FileToolTile({required this.data});
 
@@ -970,21 +962,22 @@ class _FileToolTile extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: data.color,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: AppSvgIcon(
-                  data.icon,
-                  size: 23,
-                  color: Colors.white,
-                ),
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: data.assetPath != null
+                    ? SvgAssetIcon(
+                        assetPath: data.assetPath!,
+                        size: 48,
+                        fit: BoxFit.contain,
+                      )
+                    : AppSvgIcon(
+                        data.icon ?? 'tools',
+                        size: 34,
+                        preserveDuotone: true,
+                      ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
               Expanded(
                 child: Text(
                   data.title,

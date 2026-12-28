@@ -192,7 +192,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: track,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Stack(
             children: [
@@ -206,7 +206,7 @@ class _TabsGridScreenState extends State<TabsGridScreen> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: selectedSurface,
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
