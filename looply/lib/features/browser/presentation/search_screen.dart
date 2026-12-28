@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:m3e_segmented_list/m3e_segmented_list.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../shared/widgets/app_snackbar.dart';
@@ -657,40 +656,34 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
-          child: Text(
-            appText('recent_searches', context),
-            style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-        ),
-        ClipRRect(
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(28),
-            topRight: Radius.circular(28),
-            bottomLeft: Radius.circular(8),
-            bottomRight: Radius.circular(8),
-          ),
-          child: M3ESegmentedColumn(
-            color: settingsCardColor(context),
-            outerRadius: 8,
-            innerRadius: 8,
-            gap: 2,
-            padding: EdgeInsets.zero,
-            onTap: (index) => _submitSelectedSearch(queries[index]),
-            children: [
-              for (final query in queries)
-                M3EListItem(
-                  leading: AppMaterialIcon(AppIcons.clockCounterClockwise, color: muted, size: 20),
-                  headline: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
-                  trailing: IconButton(
-                    tooltip: appText('fill_search', context),
-                    icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
-                    onPressed: () => _fillText(query),
-                  ),
-                ),
-            ],
-          ),
+        _searchSectionLabel(appText('recent_searches', context)),
+        _settingsStyleSearchCard(
+          itemCount: queries.length,
+          itemBuilder: (index) {
+            final query = queries[index];
+            return _settingsStyleSearchRow(
+              leading: AppMaterialIcon(
+                AppIcons.clockCounterClockwise,
+                color: muted,
+                size: 20,
+              ),
+              title: Text(
+                query,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: text, fontSize: 14),
+              ),
+              onTap: () => _submitSelectedSearch(query),
+              trailing: IconButton(
+                tooltip: appText('fill_search', context),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                padding: EdgeInsets.zero,
+                icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
+                onPressed: () => _fillText(query),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -698,32 +691,106 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _suggestionList(Color text, Color muted) {
     if (_suggestions.isEmpty) return const SizedBox.shrink();
-    return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(8),
-        topRight: Radius.circular(8),
-        bottomLeft: Radius.circular(28),
-        bottomRight: Radius.circular(28),
-      ),
-      child: M3ESegmentedColumn(
+    return _settingsStyleSearchCard(
+      itemCount: _suggestions.length,
+      itemBuilder: (index) {
+        final suggestion = _suggestions[index];
+        final photo = _suggestionTrailingPhoto(suggestion);
+        return _settingsStyleSearchRow(
+          leading: _suggestionLeading(suggestion, muted),
+          title: Text(
+            suggestion,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: text, fontSize: 14, height: 1.25),
+          ),
+          onTap: () => _submitSelectedSearch(suggestion),
+          trailing: photo ?? IconButton(
+            tooltip: appText('fill_search', context),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+            padding: EdgeInsets.zero,
+            icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
+            onPressed: () => _fillText(suggestion),
+          ),
+          minHeight: 60,
+        );
+      },
+    );
+  }
+
+  Widget _searchSectionLabel(String label) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 2, 4, 9),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: mutedText(context),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: .15,
+          ),
+        ),
+      );
+
+  Widget _settingsStyleSearchCard({
+    required int itemCount,
+    required Widget Function(int index) itemBuilder,
+  }) {
+    final radius = itemCount == 1 ? 30.0 : 22.0;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
         color: settingsCardColor(context),
-        outerRadius: 8,
-        innerRadius: 8,
-        gap: 2,
-        padding: EdgeInsets.zero,
-        onTap: (index) => _submitSelectedSearch(_suggestions[index]),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          for (final suggestion in _suggestions)
-            M3EListItem(
-              leading: _suggestionLeading(suggestion, muted),
-              headline: Text(suggestion, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14)),
-              trailing: _suggestionTrailingPhoto(suggestion) ?? IconButton(
-                tooltip: appText('fill_search', context),
-                icon: AppSvgIcon('suggestion-arrow', color: muted, size: 20),
-                onPressed: () => _fillText(suggestion),
+          for (var index = 0; index < itemCount; index++) ...[
+            if (index > 0)
+              Container(
+                height: 3,
+                color: pageBg(context),
               ),
-            ),
+            itemBuilder(index),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _settingsStyleSearchRow({
+    required Widget leading,
+    required Widget title,
+    required VoidCallback onTap,
+    Widget? trailing,
+    double minHeight = 56,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Center(child: leading),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: title),
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
+                  trailing,
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

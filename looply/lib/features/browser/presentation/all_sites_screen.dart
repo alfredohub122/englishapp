@@ -170,7 +170,7 @@ class _AllSitesScreenState extends State<AllSitesScreen> {
   Widget build(BuildContext context) {
     final text = mainText(context);
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       backgroundColor: pageBg(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,

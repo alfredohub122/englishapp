@@ -258,7 +258,7 @@ class _BlockedSitesScreenState extends State<BlockedSitesScreen> {
     final filtered = _filteredSites;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       backgroundColor: bg,
       appBar: AppBar(
         flexibleSpace: const FrostedAppBarBackground(),

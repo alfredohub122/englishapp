@@ -54,7 +54,7 @@ class SettingsScreen extends StatelessWidget {
         systemNavigationBarContrastEnforced: false,
               ),
       child: Scaffold(
-        extendBodyBehindAppBar: true,
+        extendBodyBehindAppBar: false,
         backgroundColor: bg,
         appBar: AppBar(
           flexibleSpace: const FrostedAppBarBackground(),

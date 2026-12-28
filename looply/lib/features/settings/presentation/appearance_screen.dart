@@ -12,7 +12,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    extendBodyBehindAppBar: true,
+    extendBodyBehindAppBar: false,
         backgroundColor: pageBg(context),
         appBar: AppBar(
           flexibleSpace: const FrostedAppBarBackground(),

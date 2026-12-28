@@ -76,7 +76,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
     final text = mainText(context);
     final muted = mutedText(context);
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       backgroundColor: bg,
       appBar: AppBar(
         flexibleSpace: const FrostedAppBarBackground(),

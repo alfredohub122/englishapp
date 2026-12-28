@@ -181,7 +181,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final googleBusy = _busy == _AuthBusy.google;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       backgroundColor: pageBg(context),
       appBar: AppBar(
         flexibleSpace: const FrostedAppBarBackground(),

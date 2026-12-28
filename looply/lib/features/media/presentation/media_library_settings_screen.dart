@@ -112,7 +112,7 @@ class _MediaLibrarySettingsScreenState extends State<MediaLibrarySettingsScreen>
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
-        extendBodyBehindAppBar: true,
+        extendBodyBehindAppBar: false,
         backgroundColor: pageBg(context),
         appBar: AppBar(
           flexibleSpace: const FrostedAppBarBackground(),

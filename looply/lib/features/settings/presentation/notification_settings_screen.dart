@@ -72,7 +72,7 @@ class _NotificationSettingsScreenState
         : const Color(0xFFF5F5F5);
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       backgroundColor: pageBg(context),
       appBar: AppBar(
         flexibleSpace: const FrostedAppBarBackground(),

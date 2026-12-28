@@ -269,7 +269,7 @@ class _AiModelsScreenState extends State<AiModelsScreen> {
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
-        extendBodyBehindAppBar: true,
+        extendBodyBehindAppBar: false,
         backgroundColor: bg,
         appBar: AppBar(
           flexibleSpace: const FrostedAppBarBackground(),

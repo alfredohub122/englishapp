@@ -17,7 +17,7 @@ class AppInfoScreen extends StatelessWidget {
     final text = mainText(context);
     final muted = mutedText(context);
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       backgroundColor: pageBg(context),
       appBar: AppBar(
         flexibleSpace: const FrostedAppBarBackground(),

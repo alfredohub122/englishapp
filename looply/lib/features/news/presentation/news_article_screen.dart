@@ -489,7 +489,7 @@ class _NewsArticleScreenState extends State<NewsArticleScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemOverlay,
       child: Scaffold(
-        extendBodyBehindAppBar: true,
+        extendBodyBehindAppBar: false,
       backgroundColor: bg,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
