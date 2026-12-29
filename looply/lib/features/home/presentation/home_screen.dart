@@ -335,11 +335,13 @@ class _HomeLandingState extends State<_HomeLanding> {
 
     final statusInset = MediaQuery.viewPaddingOf(context).top;
     final wallpaperVisible = homeHeaderWallpaperVisible.value;
+    final statusBarIsTransparent = wallpaperVisible && widget.isActive && !_hasScrolled;
+
     final systemOverlay = (isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark)
         .copyWith(
-      statusBarColor: bg,
+      statusBarColor: statusBarIsTransparent ? Colors.transparent : bg,
       statusBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness:
@@ -430,7 +432,7 @@ class _HomeLandingState extends State<_HomeLanding> {
                                     child: Material(
                                       color: settingsCardColor(context),
                                       borderRadius:
-                                          BorderRadius.circular(22),
+                                          BorderRadius.circular(10),
                                       clipBehavior: Clip.antiAlias,
                                       child: SizedBox(
                                         height: 44,

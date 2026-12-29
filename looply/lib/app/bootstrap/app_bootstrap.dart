@@ -13,8 +13,6 @@ import '../../core/notifications/notification_service.dart';
 import '../../core/platform/system_ui_mode.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/auth/data/auth_service.dart';
-import '../../features/browser/data/browser_library.dart';
-import '../../features/settings/presentation/error_reports_screen.dart';
 import '../../shared/widgets/material_symbols.dart';
 import '../navigation/page_transitions.dart';
 import '../shell/browseit_shell.dart';

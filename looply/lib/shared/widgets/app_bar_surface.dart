@@ -24,8 +24,9 @@ class FrostedAppBarBackground extends StatelessWidget {
   }
 }
 
-/// Reserves the same vertical space occupied by a standard primary AppBar.
-/// This keeps the original body position unchanged below the solid AppBar.
+/// Compatibility wrapper for screens migrated to the normal Scaffold layout.
+/// The Scaffold reserves the status-bar inset and AppBar height automatically;
+/// this widget must not add another top offset or the body will be displaced.
 class FrostedAppBarBody extends StatelessWidget {
   const FrostedAppBarBody({
     super.key,
@@ -39,18 +40,5 @@ class FrostedAppBarBody extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final topInset = MediaQuery.of(context).viewPadding.top;
-
-    return Padding(
-      padding: EdgeInsets.only(
-        top: topInset + toolbarHeight + bottomHeight,
-      ),
-      child: MediaQuery.removePadding(
-        context: context,
-        removeTop: true,
-        child: child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => child;
 }

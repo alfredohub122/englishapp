@@ -14,6 +14,8 @@ import '../../../shared/animations/staggered_entry.dart';
 import '../../ai/presentation/ai_screen.dart';
 import '../../files/presentation/documents_screen.dart';
 import '../../files/presentation/downloads_screen.dart';
+import 'native_editor_screen.dart';
+import 'pdf_converter_screen.dart';
 import '../../media/presentation/media_library_screen.dart';
 import 'native_utilities_screen.dart';
 
@@ -235,17 +237,17 @@ class _ToolsScreenState extends State<ToolsScreen> {
     final shortcuts = <_ToolShortcutData>[
       _ToolShortcutData(
         title: appText('downloads', context),
-        assetPath: 'assets/icons/svg/tools/download.svg',
+        assetPath: 'assets/icons/svg/files/download_filled.svg',
         onTap: () => _open(const DownloadsScreen()),
       ),
       _ToolShortcutData(
         title: appText('documents', context),
-        assetPath: 'assets/icons/svg/tools/documents.svg',
+        assetPath: 'assets/icons/svg/files/document_text_filled.svg',
         onTap: () => _open(const DocumentsScreen()),
       ),
       _ToolShortcutData(
         title: appText('gallery', context),
-        assetPath: 'assets/icons/svg/tools/image.svg',
+        assetPath: 'assets/icons/svg/media/gallery_filled.svg',
         onTap: () => _open(
           MediaLibraryScreen(
             kind: 'image',
@@ -255,7 +257,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
       _ToolShortcutData(
         title: appText('music', context),
-        assetPath: 'assets/icons/svg/tools/song.svg',
+        assetPath: 'assets/icons/svg/media/music_filled.svg',
         onTap: () => _open(
           MediaLibraryScreen(
             kind: 'audio',
@@ -265,7 +267,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
       _ToolShortcutData(
         title: appText('videos', context),
-        assetPath: 'assets/icons/svg/tools/video.svg',
+        assetPath: 'assets/icons/svg/media/video.svg',
         onTap: () => _open(
           MediaLibraryScreen(
             kind: 'video',
@@ -300,13 +302,28 @@ class _ToolsScreenState extends State<ToolsScreen> {
       ),
       _ToolShortcutData(
         title: appText('converter', context),
-        assetPath: 'assets/icons/svg/tools/convert.svg',
+        assetPath: 'assets/icons/svg/actions/transfer_horizontal.svg',
         onTap: () => _open(const UnitConverterScreen()),
       ),
       _ToolShortcutData(
         title: appText('stopwatch', context),
-        assetPath: 'assets/icons/svg/tools/clock.svg',
+        assetPath: 'assets/icons/svg/data/stopwatch.svg',
         onTap: () => _open(const StopwatchScreen()),
+      ),
+      _ToolShortcutData(
+        title: appText('document_editor', context),
+        assetPath: 'assets/icons/svg/tools/document-editor.svg',
+        onTap: () => _open(const DocumentEditorScreen()),
+      ),
+      _ToolShortcutData(
+        title: appText('spreadsheet_editor', context),
+        assetPath: 'assets/icons/svg/tools/spreadsheet.svg',
+        onTap: () => _open(const SpreadsheetEditorScreen()),
+      ),
+      _ToolShortcutData(
+        title: appText('pdf_converter', context),
+        assetPath: 'assets/icons/svg/tools/pdf-converter.svg',
+        onTap: () => _open(const PdfConverterScreen()),
       ),
     ];
 

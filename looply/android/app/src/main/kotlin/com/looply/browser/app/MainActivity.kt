@@ -248,6 +248,12 @@ class MainActivity : FlutterFragmentActivity() {
             BrowseItAiWebViewFactory(flutterEngine.dartExecutor.binaryMessenger),
         )
 
+        // WebViews nativas dos editores de documentos e folhas de cálculo.
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "browseit/editor_webview",
+            BrowseItEditorWebViewFactory(flutterEngine.dartExecutor.binaryMessenger),
+        )
+
         // RSS generation runs on-device. The crawler uses OkHttp + Jsoup and
         // writes an RSS 2.0 file inside the app's private files directory.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "browseit/news_rss")
