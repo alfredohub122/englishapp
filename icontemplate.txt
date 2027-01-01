@@ -1,0 +1,68 @@
+{
+"name": "IconTemplate",
+"viewBox": "0 0 512 512",
+"styleSpec": {
+"stroke": "#000000",
+"strokeWidth": 20,
+"linecap": "round",
+"linejoin": "round",
+"fill": "none",
+"safeArea": {
+"minX": 54,
+"maxX": 458,
+"minY": 52,
+"maxY": 459
+},
+"arcRatio": {
+"spanX": 204,
+"anchorY": 306,
+"bulgeY": 438
+},
+"center": {
+"x": 256,
+"y": 256
+},
+"strokeRule": "fixed"
+},
+"shapes": [
+{
+"id": "s-1",
+"type": "path",
+"name": "Forma principal",
+"visible": true,
+"locked": false,
+"tx": 0,
+"ty": 0,
+"rotation": 0,
+"scale": 1,
+"flipH": false,
+"flipV": false,
+"mode": "auto",
+"fill": "none",
+"fillEnd": "#000000",
+"gradType": "none",
+"gradAngle": 45,
+"fillRule": "evenodd",
+"stroke": "#000000",
+"strokeWidth": 20,
+"linecap": "round",
+"linejoin": "round",
+"dash": "",
+"opacity": 1,
+"shadow": false,
+"closed": true,
+"nodes": [],
+"d": "",
+"anim": {
+"enabled": false,
+"type": "pulse",
+"duration": 1.4,
+"easing": "ease-in-out",
+"loop": true,
+"gesturePath": "",
+"gestureOrigin": null,
+"followRotate": true
+}
+}
+]
+}

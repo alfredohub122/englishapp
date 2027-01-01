@@ -1,0 +1,45 @@
+{
+  "name": "Heart",
+  "viewBox": "0 0 512 512",
+  "shapes": [
+    {
+      "id": "s-1",
+      "type": "path",
+      "name": "Coração",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": [],
+      "d": "M 256 430 C 224 400 104 306 78 226 C 49 137 98 82 171 82 C 211 82 241 104 256 137 C 271 104 301 82 341 82 C 414 82 463 137 434 226 C 408 306 288 400 256 430 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}

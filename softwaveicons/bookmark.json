@@ -1,0 +1,131 @@
+{
+  "name": "Bookmark",
+  "viewBox": "0 0 512 512",
+  "shapes": [
+    {
+      "id": "s-5",
+      "type": "path",
+      "name": "Traçado Caneta",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#d0bcff",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": [
+        {
+          "x": 124,
+          "y": 438,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 124,
+          "y": 116,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 164,
+          "y": 76,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 348,
+          "y": 76,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 388,
+          "y": 116,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 388,
+          "y": 438,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 256,
+          "y": 352,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 124 438 C 122 448 132 452 140 445 L 244 358 C 251 352 261 352 268 358 L 372 445 C 380 452 390 448 388 438 L 388 116 C 388 92 372 76 348 76 L 164 76 C 140 76 124 92 124 116 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-6",
+      "type": "line",
+      "name": "line",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#d0bcff",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": null,
+      "d": "",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      },
+      "x1": 164,
+      "y1": 128,
+      "x2": 348,
+      "y2": 128
+    }
+  ]
+}

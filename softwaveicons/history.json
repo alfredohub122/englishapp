@@ -1,0 +1,318 @@
+{
+  "name": "History",
+  "viewBox": "0 0 512 512",
+  "shapes": [
+    {
+      "id": "s-2",
+      "type": "path",
+      "name": "Ponteiro vertical",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 256,
+          "y": 256,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 256,
+          "y": 148,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 256 256 L 256 148",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-3",
+      "type": "path",
+      "name": "Ponteiro horizontal",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 256,
+          "y": 256,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 321.2,
+          "y": 321.2,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 256 256 L 321.2 321.2",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-11",
+      "type": "path",
+      "name": "Traço livre",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 76,
+          "y": 217.7,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 90.6,
+          "y": 175.3,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 76.0 217.7 A 184 184 0 0 1 90.6 175.3",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-12",
+      "type": "path",
+      "name": "Traço livre",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 111,
+          "y": 142.7,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 142.7,
+          "y": 111,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 111.0 142.7 A 184 184 0 0 1 142.7 111.0",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-13",
+      "type": "path",
+      "name": "Traço livre",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 175.3,
+          "y": 90.6,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 217.7,
+          "y": 76,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 175.3 90.6 A 184 184 0 0 1 217.7 76.0",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-25",
+      "type": "path",
+      "name": "Traçado Caneta",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#d0bcff",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 256,
+          "y": 72,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 72,
+          "y": 256,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 256 72 A 184 184 0 1 1 72 256",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}

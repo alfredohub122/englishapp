@@ -1,0 +1,68 @@
+{
+  "name": "Launch",
+  "viewBox": "0 0 512 512",
+  "styleSpec": {
+    "stroke": "#000000",
+    "strokeWidth": 20,
+    "linecap": "round",
+    "linejoin": "round",
+    "fill": "none",
+    "safeArea": {
+      "minX": 54,
+      "maxX": 458,
+      "minY": 52,
+      "maxY": 459
+    },
+    "arcRatio": {
+      "spanX": 204,
+      "anchorY": 306,
+      "bulgeY": 438
+    },
+    "center": {
+      "x": 256,
+      "y": 256
+    },
+    "strokeRule": "fixed"
+  },
+  "shapes": [
+    {
+      "id": "s-1",
+      "type": "path",
+      "name": "Forma principal",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [],
+      "d": "M 246 90 H 152 C 117.758 90 90 117.758 90 152 V 360 C 90 394.242 117.758 422 152 422 H 360 C 394.242 422 422 394.242 422 360 V 278 M 222 290 L 422 90 M 310 90 H 422 V 202",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+"name": "Settings",
+"viewBox": "0 0 512 512",
+"styleSpec": {
+"stroke": "#000000",
+"strokeWidth": 20,
+"linecap": "round",
+"linejoin": "round",
+"fill": "none",
+"safeArea": {
+"minX": 54,
+"maxX": 458,
+"minY": 52,
+"maxY": 459
+},
+"arcRatio": {
+"spanX": 204,
+"anchorY": 306,
+"bulgeY": 438
+},
+"center": {
+"x": 256,
+"y": 256
+},
+"strokeRule": "fixed"
+},
+"shapes": [
+{
+"id": "s-1",
+"type": "path",
+"name": "Engrenagem",
+"visible": true,
+"locked": false,
+"tx": 0,
+"ty": 0,
+"rotation": 0,
+"scale": 1,
+"flipH": false,
+"flipV": false,
+"mode": "auto",
+"fill": "none",
+"fillEnd": "#000000",
+"gradType": "none",
+"gradAngle": 45,
+"fillRule": "evenodd",
+"stroke": "#000000",
+"strokeWidth": 20,
+"linecap": "round",
+"linejoin": "round",
+"dash": "",
+"opacity": 1,
+"shadow": false,
+"closed": true,
+"nodes": [],
+"d": "M 200.5 122.1 L 213.6 117.3 L 217.8 76 L 294.2 76 L 298.4 117.3 L 311.5 122.1 L 324.1 128 L 356.1 101.5 L 410.4 155.7 L 384.1 188 L 389.9 200.5 L 394.6 213.6 L 436 217.8 L 436 294.2 L 394.6 298.4 L 389.9 311.5 L 383.9 324.1 L 410.4 356.3 L 356.1 410.5 L 324.1 384 L 311.5 389.9 L 298.4 394.6 L 294.2 436 L 217.8 436 L 213.6 394.6 L 200.5 389.9 L 187.9 384 L 155.7 410.3 L 101.5 356.2 L 128 324.1 L 122.1 311.5 L 117.3 298.4 L 76 294.2 L 76 217.8 L 117.3 213.6 L 122.1 200.5 L 128 187.9 L 101.5 155.7 L 155.7 101.5 L 187.9 128 Z M 256 198 A 58 58 0 1 0 256 314 A 58 58 0 1 0 256 198 Z",
+"anim": {
+"enabled": false,
+"type": "pulse",
+"duration": 1.4,
+"easing": "ease-in-out",
+"loop": true,
+"gesturePath": "",
+"gestureOrigin": null,
+"followRotate": true
+}
+}
+]
+}

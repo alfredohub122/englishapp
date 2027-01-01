@@ -1,0 +1,107 @@
+{
+  "name": "Settings Hexagon",
+  "viewBox": "0 0 512 512",
+  "styleSpec": {
+    "stroke": "#000000",
+    "strokeWidth": 20,
+    "linecap": "round",
+    "linejoin": "round",
+    "fill": "none",
+    "safeArea": {
+      "minX": 54,
+      "maxX": 458,
+      "minY": 52,
+      "maxY": 459
+    },
+    "arcRatio": {
+      "spanX": 204,
+      "anchorY": 306,
+      "bulgeY": 438
+    },
+    "center": {
+      "x": 256,
+      "y": 256
+    },
+    "strokeRule": "fixed"
+  },
+  "shapes": [
+    {
+      "id": "s-1",
+      "type": "path",
+      "name": "Hexágono",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": [],
+      "d": "M 256 96 Q 264 96 271 100 L 397 172 Q 410 180 410 196 L 410 316 Q 410 332 397 340 L 271 412 Q 256 421 241 412 L 115 340 Q 102 332 102 316 L 102 196 Q 102 180 115 172 L 241 100 Q 248 96 256 96 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-2",
+      "type": "path",
+      "name": "Círculo central",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 17,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": [],
+      "d": "M 256 213 A 43 43 0 1 1 256 299 A 43 43 0 1 1 256 213 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}

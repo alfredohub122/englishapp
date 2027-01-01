@@ -1,0 +1,172 @@
+{
+  "name": "Bell",
+  "viewBox": "0 0 512 512",
+  "shapes": [
+    {
+      "id": "s-7",
+      "type": "path",
+      "name": "Argola",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": null,
+      "d": "M 226 84 A 30 30 0 1 1 286 84",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-4",
+      "type": "path",
+      "name": "Corpo do sino",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": [
+        {
+          "x": 256,
+          "y": 86,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 168,
+          "y": 146,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 134,
+          "y": 256,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 88,
+          "y": 356,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 256,
+          "y": 362,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 424,
+          "y": 356,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 378,
+          "y": 256,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 344,
+          "y": 146,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 256 86 C 176 86 144 142 134 232 C 127 294 106 326 84 348 Q 76 356 88 360 C 142 368 198 370 256 370 C 314 370 370 368 424 360 Q 436 356 428 348 C 406 326 385 294 378 232 C 368 142 336 86 256 86 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-5",
+      "type": "path",
+      "name": "Badalo",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "#000000",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 12,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": null,
+      "d": "M 204 390 C 208 418 228 432 256 432 C 284 432 304 418 308 390 Q 256 394 204 390 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}

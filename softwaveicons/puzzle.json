@@ -1,0 +1,68 @@
+{
+  "name": "Puzzle",
+  "viewBox": "0 0 512 512",
+  "styleSpec": {
+    "stroke": "#000000",
+    "strokeWidth": 20,
+    "linecap": "round",
+    "linejoin": "round",
+    "fill": "none",
+    "safeArea": {
+      "minX": 54,
+      "maxX": 458,
+      "minY": 52,
+      "maxY": 459
+    },
+    "arcRatio": {
+      "spanX": 204,
+      "anchorY": 306,
+      "bulgeY": 438
+    },
+    "center": {
+      "x": 256,
+      "y": 256
+    },
+    "strokeRule": "fixed"
+  },
+  "shapes": [
+    {
+      "id": "s-1",
+      "type": "path",
+      "name": "Peça de puzzle",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#000000",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": true,
+      "nodes": [],
+      "d": "M 136 136 H 216 C 216 112 224 96 256 96 C 288 96 296 112 296 136 H 376 Q 416 136 416 176 V 216 C 392 216 376 224 376 256 C 376 288 392 296 416 296 V 336 Q 416 376 376 376 H 296 C 296 400 288 416 256 416 C 224 416 216 400 216 376 H 136 Q 96 376 96 336 V 296 C 120 296 136 288 136 256 C 136 224 120 216 96 216 V 176 Q 96 136 136 136 Z",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}

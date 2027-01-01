@@ -1,0 +1,158 @@
+{
+  "name": "Stats",
+  "viewBox": "0 0 512 512",
+  "shapes": [
+    {
+      "id": "s-8",
+      "type": "path",
+      "name": "Traçado Caneta",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#d0bcff",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 64,
+          "y": 76,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 64,
+          "y": 392,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 104,
+          "y": 432,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 456,
+          "y": 432,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 64 76 L 64 392 Q 64 432 104 432 L 456 432",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    },
+    {
+      "id": "s-9",
+      "type": "path",
+      "name": "Traçado Caneta",
+      "visible": true,
+      "locked": false,
+      "tx": 0,
+      "ty": 0,
+      "rotation": 0,
+      "scale": 1,
+      "flipH": false,
+      "flipV": false,
+      "mode": "auto",
+      "fill": "none",
+      "fillEnd": "#d0bcff",
+      "gradType": "none",
+      "gradAngle": 45,
+      "fillRule": "evenodd",
+      "stroke": "#000000",
+      "strokeWidth": 20,
+      "linecap": "round",
+      "linejoin": "round",
+      "dash": "",
+      "opacity": 1,
+      "shadow": false,
+      "closed": false,
+      "nodes": [
+        {
+          "x": 104,
+          "y": 168,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 152,
+          "y": 116,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 196,
+          "y": 236,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 248,
+          "y": 316,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 316,
+          "y": 244,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 368,
+          "y": 336,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 412,
+          "y": 368,
+          "in": null,
+          "out": null
+        },
+        {
+          "x": 448,
+          "y": 284,
+          "in": null,
+          "out": null
+        }
+      ],
+      "d": "M 104 168 C 122 128 142 112 158 116 C 178 122 188 188 206 268 C 218 312 246 322 268 296 C 292 264 304 240 328 242 C 354 244 364 328 386 364 C 406 384 432 356 448 284",
+      "anim": {
+        "enabled": false,
+        "type": "pulse",
+        "duration": 1.4,
+        "easing": "ease-in-out",
+        "loop": true,
+        "gesturePath": "",
+        "gestureOrigin": null,
+        "followRotate": true
+      }
+    }
+  ]
+}
